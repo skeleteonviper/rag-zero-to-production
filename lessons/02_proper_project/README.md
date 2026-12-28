@@ -4,6 +4,12 @@
 
 The answers do not get better in this lesson. We build a solid base first, so that every later improvement is safe.
 
+## Watch it
+
+[![Play the lesson 2 walkthrough](video/poster.png)](https://skeleteonviper.github.io/rag-zero-to-production/lessons/02_proper_project/video/)
+
+The video has a voice and captions. You can also [read it as text](video/captions.md).
+
 ## What was wrong with one file?
 
 | Problem in lesson 1 | What we do now |
@@ -35,6 +41,7 @@ rag-zero-to-production/
   uv.lock                    the exact version of every package
   .env.example               every setting, explained
   .github/workflows/         the automatic checks
+  tools/video/               makes the lesson videos (not part of the application)
 ```
 
 **How to read it:** start with [assistant.py](../../src/handbook_assistant/assistant.py). It is short and shows the whole flow. Then open the file of any step you want to understand.

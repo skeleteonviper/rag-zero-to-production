@@ -1,15 +1,19 @@
-// Turns walkthrough.html into walkthrough.webm, with a spoken voice, and poster.png.
+// Turns a lesson's walkthrough.html into walkthrough.webm, with a spoken voice, and poster.png.
+// All lessons share this program. Tell it which lesson to record:
 //
-// Pass each setting as an argument or as an environment variable:
+//   node tools/video/record.mjs --folder lessons/02_proper_project/video
 //
-//   node record.mjs --playwright <folder of the playwright-core package>       or PLAYWRIGHT_CORE
-//                   --chromium   <Chromium or Chrome program>                  or CHROMIUM
-//                   --ffmpeg     <ffmpeg program with the libvpx-vp9 encoder>  or FFMPEG
-//                   --voice      <folder for the spoken lines>                 or VOICE_FOLDER
+// It also needs these settings, as an argument or as an environment variable:
 //
-// The voice folder holds one WAV file per caption: 01.wav, 02.wav and so on.
-// Missing files are spoken by a free Windows voice (see speak.ps1). To use your own voice,
-// record the lines yourself, save them under those names, and run this again.
+//   --playwright <folder of the playwright-core package>       or PLAYWRIGHT_CORE
+//   --chromium   <Chromium or Chrome program>                  or CHROMIUM
+//   --ffmpeg     <ffmpeg program with the libvpx-vp9 encoder>  or FFMPEG
+//   --voice      <folder for the spoken lines>                 or VOICE_FOLDER
+//
+// The voice folder holds one WAV file per caption: 01.wav, 02.wav and so on. Use a different
+// folder for each lesson, and delete a file when its line changes, because files that exist are
+// used as they are. Missing files are spoken by a free Windows voice (see speak.ps1). To use your
+// own voice, record the lines yourself, save them under those names, and run this again.
 
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -24,12 +28,14 @@ import { soundFile } from "./webm-sound.mjs";
 const FRAMES_PER_SECOND = 12;
 const PAUSE_BEFORE = 0.3; // silence before each spoken line, in seconds
 const PAUSE_AFTER = 0.5; // silence after it, so that the lines do not run together
-const folder = path.dirname(fileURLToPath(import.meta.url));
+const toolsFolder = path.dirname(fileURLToPath(import.meta.url));
 
 const text = { type: "string" };
 const { values } = parseArgs({
-  options: { playwright: text, chromium: text, ffmpeg: text, voice: text },
+  options: { folder: text, playwright: text, chromium: text, ffmpeg: text, voice: text },
 });
+if (!values.folder) throw new Error("Missing --folder. See the top of record.mjs.");
+const folder = path.resolve(values.folder);
 const tools = {
   playwright: values.playwright ?? process.env.PLAYWRIGHT_CORE,
   chromium: values.chromium ?? process.env.CHROMIUM,
@@ -50,7 +56,7 @@ function speakMissingLines(lines) {
   if (process.platform !== "win32") throw new Error(`Please record ${missing[0].file} first.`);
   const list = path.join(tools.voice, "lines.json");
   writeFileSync(list, JSON.stringify(missing));
-  const script = path.join(folder, "speak.ps1");
+  const script = path.join(toolsFolder, "speak.ps1");
   const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Lines", list];
   const { status } = spawnSync("powershell", args, { stdio: "inherit" });
   if (status !== 0) throw new Error("Windows could not speak the lines.");

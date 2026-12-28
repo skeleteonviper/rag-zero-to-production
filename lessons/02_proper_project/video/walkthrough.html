@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 2 walkthrough: A proper project</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<style>
+  code { font-family:Consolas, monospace; }
+  .row { position:absolute; left:24px; right:24px; height:62px; border:2px solid var(--line); border-radius:10px; background:#fff; display:flex; align-items:center; justify-content:center; font-size:30px; }
+  .row.on { border:4px solid var(--good); background:var(--goodbg); color:var(--good); font-weight:700; }
+  .row.warn.on { border-color:var(--bad); background:var(--badbg); color:var(--bad); }
+  .name { position:absolute; left:0; right:0; top:14px; text-align:center; font-size:32px; font-weight:700; }
+  .part { position:absolute; width:276px; height:150px; }
+  .part code { font-size:32px; font-weight:700; }
+  .screen { position:absolute; left:20px; width:1160px; background:var(--ink); color:#fff; border-radius:14px; padding:20px 28px; font:26px/1.45 Consolas, monospace; white-space:pre-wrap; }
+  .screen .dim { color:#c3c9d4; }
+  .screen b { color:#9fd9ca; }
+  .source.on { box-shadow:0 0 0 4px #9fd9ca; background:#9fd9ca; color:var(--ink); }
+  .label { position:absolute; font-size:28px; color:var(--soft); }
+</style>
+</head>
+<body>
+<div id="top"><b>Lesson 2: A proper project</b><div id="steps"><span>1 Files</span><span>2 Settings</span><span>3 Tests</span><span>4 Run</span></div></div>
+
+<!-- 1. One file -->
+<div class="scene" id="onefile">
+  <div class="box" style="left:60px;top:10px;width:500px;height:480px"><div class="name"><code>tiny_rag.py</code></div>
+    <div class="row" style="top:76px">Settings</div>
+    <div class="row" style="top:154px">1 Split</div>
+    <div class="row" data-on="1:0.3" style="top:232px">2 Retrieve</div>
+    <div class="row" style="top:310px">3 Augment</div>
+    <div class="row warn" data-on="1:2.6" style="top:388px">4 Generate</div>
+  </div>
+  <div class="box mid" data-out="1:0" style="left:680px;top:150px;width:460px;height:190px"><div class="big">Lesson 1</div><div style="margin-top:8px">answers questions<br>from a company handbook</div></div>
+  <div class="abs good big" data-in="1:0.3" style="left:590px;top:240px">← you change this</div>
+  <div class="abs bad big" data-in="1:2.6" style="left:590px;top:396px">← this can break</div>
+</div>
+
+<!-- 2. The birthday rule -->
+<div class="scene" id="birthday">
+  <div class="box" style="left:60px;top:40px;width:480px;height:420px"><div class="name">Handbook: <code>leave.md</code></div>
+    <div class="row" style="top:84px">Annual leave</div>
+    <div class="row" style="top:162px">Sick leave</div>
+    <div class="row" style="top:240px">Parental leave</div>
+    <div class="row" data-in="0:3" data-on="0:3" style="top:318px">+ Birthday leave</div>
+  </div>
+  <div class="arrow" data-in="1:0" style="left:540px;top:215px;width:120px">→</div>
+  <div class="box mid badbox" data-in="1:0" style="left:660px;top:40px;width:480px;height:420px">
+    <div class="big">Lesson 1's test</div>
+    <div class="bad" style="font-size:44px;font-weight:700;margin:14px 0">✕ failed</div>
+    <div data-in="2:0" style="font-size:32px">expected <b>9</b> pieces<br>found <b>10</b> pieces</div>
+  </div>
+</div>
+
+<!-- 3. One file for each step -->
+<div class="scene" id="files">
+  <div class="box part mid" style="left:0;top:50px"><code>documents.py</code><div class="good" data-in="1:0.2" style="margin-top:8px"><b>1 Split</b></div></div>
+  <div class="box part mid" style="left:308px;top:50px"><code>search.py</code><div class="good" data-in="1:0.2" style="margin-top:8px"><b>2 Retrieve</b></div></div>
+  <div class="box part mid" style="left:616px;top:50px"><code>prompt.py</code><div class="good" data-in="1:0.2" style="margin-top:8px"><b>3 Augment</b></div></div>
+  <div class="box part mid" style="left:924px;top:50px"><code>model.py</code><div class="good" data-in="1:0.2" style="margin-top:8px"><b>4 Generate</b></div></div>
+  <div data-in="1:0.2">
+    <div class="abs mid" style="left:0;top:210px;width:276px;height:80px">cut the handbook<br>into pieces</div>
+    <div class="abs mid" style="left:308px;top:210px;width:276px;height:80px">find the<br>right pieces</div>
+    <div class="abs mid" style="left:616px;top:210px;width:276px;height:80px">add them to<br>the question</div>
+    <div class="abs mid" style="left:924px;top:210px;width:276px;height:80px">write<br>the answer</div>
+  </div>
+  <div data-in="2:0">
+    <div class="arrow" style="left:308px;top:300px;width:276px">↑</div><div class="arrow" style="left:616px;top:300px;width:276px">↑</div><div class="arrow" style="left:924px;top:300px;width:276px">↑</div>
+    <div class="box mid goodbox" style="left:308px;top:370px;width:892px;height:116px"><div style="font-size:32px"><code><b>assistant.py</b></code></div><div>runs search, prompt and model, in that order</div></div>
+  </div>
+</div>
+
+<!-- 4. Replace one file -->
+<div class="scene" id="swap">
+  <div class="box part mid" style="left:0;top:170px"><code>documents.py</code><div class="soft" data-in="1:0" style="margin-top:8px">stays the same</div></div>
+  <div class="box part mid" style="left:616px;top:170px"><code>prompt.py</code><div class="soft" data-in="1:0" style="margin-top:8px">stays the same</div></div>
+  <div class="box part mid" style="left:924px;top:170px"><code>model.py</code><div class="soft" data-in="1:0" style="margin-top:8px">stays the same</div></div>
+  <div class="box part mid" data-out="0:4" style="left:308px;top:170px"><code>search.py</code><div class="soft" style="margin-top:8px">old search</div></div>
+  <div class="box part mid goodbox" data-in="0:4" data-from="-120" data-move="0:4" style="left:308px;top:170px"><code>search.py</code><div class="good" style="margin-top:8px"><b>better search</b></div></div>
+  <div class="abs soft" style="left:0;top:390px;width:1200px;text-align:center;font-size:32px">Lesson 4: a better search</div>
+</div>
+
+<!-- 5. Settings -->
+<div class="scene" id="settings">
+  <div class="label" style="left:20px;top:6px">The settings file <code><b>.env</b></code>, and what each line is for:</div>
+  <div class="screen" style="top:48px;height:160px"><span class="dim">MODEL_PROVIDER=</span><b>who runs the model</b>
+<span class="dim">MODEL_NAME=</span><b>which model</b>
+<span class="dim">MODEL_API_KEY=</span><b>your secret key, if it needs one</b></div>
+  <div data-in="1:0">
+    <div class="box mid goodbox" style="left:20px;top:240px;width:272px;height:140px"><div class="big">Ollama</div><div>free, on your<br>own computer</div></div>
+    <div class="box mid" style="left:316px;top:240px;width:272px;height:140px"><div class="big">OpenAI</div><div>online</div></div>
+    <div class="box mid" style="left:612px;top:240px;width:272px;height:140px"><div class="big">Gemini</div><div>online</div></div>
+    <div class="box mid" style="left:908px;top:240px;width:272px;height:140px"><div class="big">Claude</div><div>online</div></div>
+  </div>
+  <div class="abs mid soft" data-in="1:0" data-out="2:0" style="left:20px;top:404px;width:1160px;height:86px">The written lesson lists the exact lines for each one.</div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:404px;width:1160px;height:90px"><div style="font-size:32px"><b>Git</b> does not publish <code><b>.env</b></code>, so your key stays private</div></div>
+</div>
+
+<!-- 6. Mistakes -->
+<div class="scene" id="mistakes">
+  <div class="label" style="left:20px;top:10px">In <code><b>.env</b></code> we fill in only this line:</div>
+  <div class="screen" style="top:54px">MODEL_PROVIDER=<b>openai</b></div>
+  <div class="label" data-in="1:0" style="left:20px;top:186px">The program answers:</div>
+  <div class="screen" data-in="1:0" style="top:230px">Error: Please check your settings (.env file or environment variables):
+  - <b>MODEL_NAME is needed when MODEL_PROVIDER is openai</b></div>
+  <div class="box mid" data-in="1:3" style="left:20px;top:386px;width:1160px;height:100px"><div style="font-size:32px"><b>What to do:</b> fill in <code>MODEL_NAME</code>, and your key</div></div>
+</div>
+
+<!-- 7. Tests -->
+<div class="scene" id="tests">
+  <div data-out="1:0">
+    <div class="box mid" style="left:60px;top:40px;width:460px;height:190px"><div class="big">Real handbook</div><div class="good" data-in="0:1" style="margin-top:8px"><b>+ Birthday leave</b></div></div>
+    <div class="arrow" style="left:520px;top:105px;width:160px">→</div>
+    <div class="box mid" style="left:680px;top:40px;width:460px;height:190px"><div class="big">The assistant</div><div style="margin-top:8px">answers real questions</div></div>
+    <div data-in="0:3">
+      <div class="box mid goodbox" style="left:60px;top:280px;width:460px;height:190px"><div class="big">Small test handbook</div><div style="margin-top:8px">stays the same</div></div>
+      <div class="arrow" style="left:520px;top:345px;width:160px">→</div>
+      <div class="box mid goodbox" style="left:680px;top:280px;width:460px;height:190px"><div class="big">The new tests</div><div class="good" style="margin-top:8px;font-size:32px"><b>✓ still pass</b></div></div>
+    </div>
+  </div>
+  <div data-in="1:0">
+    <div class="box mid" style="left:60px;top:40px;width:300px;height:190px"><div class="big">You change<br>something</div></div>
+    <div class="arrow" style="left:360px;top:105px;width:120px">→</div>
+    <div class="box mid goodbox" style="left:480px;top:40px;width:660px;height:190px"><div class="big">GitHub runs all checks</div><div style="margin-top:8px;font-size:32px">on <b>Windows</b> and on <b>Linux</b></div></div>
+    <div data-in="1:4">
+      <div class="box mid goodbox" style="left:60px;top:290px;width:520px;height:170px"><div class="big good">✓ All passed</div><div style="margin-top:8px">the change looks fine</div></div>
+      <div class="box mid badbox" style="left:620px;top:290px;width:520px;height:170px"><div class="big bad">✕ One failed</div><div style="margin-top:8px">look before you go on</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 8. A real run -->
+<div class="scene" id="run">
+  <div class="label" style="left:20px;top:6px">We type this in a terminal, a window for typing commands:</div>
+  <div class="screen" style="top:50px">uv run handbook ask <b>"How many days of annual leave do I get?"</b></div>
+  <div class="label" data-out="1:0" style="left:20px;top:206px"><b>uv</b> is a free tool that installs and runs our program.</div>
+  <div class="label" data-in="1:0" style="left:20px;top:156px">The real answer from our run:</div>
+  <div class="screen" data-in="1:0" style="top:200px;height:282px;font-size:28px"><b>You get 24 days of annual leave each calendar year [1].</b>
+
+Sources given to the model:
+  <span data-on="2:0" class="source">[1] leave.md > Annual leave</span>
+  [2] leave.md > Sick leave
+  [3] expenses.md > Claim deadline</div>
+  <div class="abs big" data-in="2:0" style="left:580px;top:336px;color:#9fd9ca">← the source of the answer</div>
+</div>
+
+<!-- 9. The takeaway -->
+<div class="scene" id="takeaway">
+  <div class="box mid" style="left:120px;top:30px;width:960px;height:120px"><div style="font-size:32px"><b>The answers:</b> not better yet. “Vacation” still finds nothing.</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:120px;top:180px;width:960px;height:150px"><div class="big good">The project: safer to improve</div><div style="margin-top:8px">change one part, then the checks look for mistakes</div></div>
+  <div class="box mid" data-in="2:0" style="left:120px;top:360px;width:960px;height:120px"><div style="font-size:32px"><b>Lesson 3:</b> measure the search and the answers</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 2", title: "A proper project", line: "One big file → small parts that are safer to change" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "onefile", captions: [
+    { show: "Lesson 1 worked, but it was all in one file.", say: "Our program from lesson one worked, but it was all in one file.", seconds: 5.5 },
+    { show: "One big file is hard to change safely.", say: "One big file is hard to change safely. Change one part, and another can break.", seconds: 7 }] },
+  { id: "birthday", captions: [
+    { show: "We add one new rule to the handbook.", say: "For example, we add one new rule to the handbook: birthday leave.", seconds: 6 },
+    { show: "A test fails, although nothing is wrong.", say: "A test is an automatic check. Now one test fails, although nothing is wrong.", seconds: 6.75 },
+    { show: "It expected 9 pieces of the handbook, and found 10.", say: "Why? It expected nine pieces of the handbook, and found ten.", seconds: 6 }] },
+  { id: "files", step: 1, captions: [
+    { show: "Now each step has its own file.", say: "So now, each step has its own file.", seconds: 4 },
+    { show: "Four steps, four files.", say: "Documents splits the handbook. Search finds the right pieces. Prompt adds them to the question. Model writes the answer.", seconds: 10 },
+    { show: "assistant.py runs the steps in order.", say: "Once the handbook is split, the assistant file runs the other steps in order.", seconds: 6 }] },
+  { id: "swap", step: 1, captions: [
+    { show: "In lesson 4, we replace only search.py.", say: "Why does this help? In lesson four, we replace only the search file.", seconds: 6.25 },
+    { show: "The other files stay as they are.", say: "The other files stay as they are.", seconds: 4 }] },
+  { id: "settings", step: 2, captions: [
+    { show: "Settings live in their own file, called .env", say: "Settings, like which language model to use, now live in their own file, called dot env.", seconds: 7.75 },
+    { show: "Choose another model without changing the code.", say: "You can choose Ollama, OpenAI, Gemini, or Claude, without changing the code.", seconds: 6.5 },
+    { show: "Your key stays private: Git ignores .env", say: "The online ones need a key, which is like a password. Git, the tool that shares our code, ignores this file, so your key stays private.", seconds: 10.5 }] },
+  { id: "mistakes", step: 2, captions: [
+    { show: "What if a setting is missing?", say: "What if you make a mistake? Here, we choose OpenAI, and nothing else.", seconds: 6.5 },
+    { show: "The program says what is missing.", say: "The program tells you what is missing: the name of the model.", seconds: 5.75 }] },
+  { id: "tests", step: 3, captions: [
+    { show: "The new tests have their own small handbook.", say: "The new tests have their own small handbook, so adding birthday leave to the real one does not break them.", seconds: 7.25 },
+    { show: "GitHub runs the checks on every change.", say: "GitHub, the website that stores our code, runs the checks on every change, on Windows and Linux.", seconds: 8 }] },
+  { id: "run", step: 4, captions: [
+    { show: "A real run: we ask a question.", say: "Now a real run. We ask: how many days of annual leave do I get?", seconds: 6.5 },
+    { show: "The answer: 24 days.", say: "The answer is twenty-four days each calendar year.", seconds: 4.5 },
+    { show: "[1] shows where the answer came from.", say: "The number one in brackets shows the source: the annual leave part of the handbook.", seconds: 6.25 }] },
+  { id: "takeaway", captions: [
+    { show: "The answers are not better yet.", say: "The answers are not better yet. Asking about vacation still finds nothing.", seconds: 6.5 },
+    { show: "But every improvement is now safer.", say: "But every improvement is now safer, because the checks look for mistakes after each change.", seconds: 6.75 },
+    { show: "Next, lesson 3: measure how good it is.", say: "Next, in lesson three, we measure how good it really is.", seconds: 5.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
