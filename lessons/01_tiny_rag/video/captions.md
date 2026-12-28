@@ -1,6 +1,6 @@
 # Lesson 1 walkthrough in words
 
-Everything the video [walkthrough.webm](walkthrough.webm) says and shows, as text. It lasts 2 minutes 10 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
+Everything the video [lesson 1 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/01_tiny_rag/video/) says and shows, as text. It lasts 2 minutes 10 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
 
 ## The problem
 

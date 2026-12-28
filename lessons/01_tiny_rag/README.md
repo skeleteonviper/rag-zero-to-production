@@ -6,7 +6,7 @@ The whole program is [tiny_rag.py](tiny_rag.py). It uses only Python itself and 
 
 ## Watch it
 
-[![Play the lesson 1 walkthrough](video/poster.png)](video/walkthrough.webm)
+[![Play the lesson 1 walkthrough](video/poster.png)](https://skeleteonviper.github.io/rag-zero-to-production/lessons/01_tiny_rag/video/)
 
 The video has a voice and captions. You can also [read it as text](video/captions.md).
 
