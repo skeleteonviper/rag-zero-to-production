@@ -1,6 +1,7 @@
 """Step 1: reading PDF files."""
 
 import logging
+import zlib
 from pathlib import Path
 
 import pytest
@@ -175,13 +176,26 @@ def test_lost_part_of_a_page_gives_a_warning(
     assert "a.pdf: a part of the file is damaged" in caplog.text
 
 
-def test_unreadable_sentence_gives_a_warning(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("text", [r"\(cid:4\)\(cid:9\)\(cid:2\)", r"The o\(cid:1\)ce is open."])
+def test_unreadable_words_give_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
 ) -> None:
-    page = PdfPage().write(*["This is a normal line of text."] * 9, r"\(cid:4\)\(cid:9\)\(cid:2\)")
+    page = PdfPage().write(*["This is a normal line of text."] * 9, text)
     with caplog.at_level(logging.WARNING):
         read_pdf(save_pdf(tmp_path / "a.pdf", page))
     assert "some letters on page 1 have no known meaning" in caplog.text
+
+
+def test_empty_part_of_a_page_is_not_damage(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = save_pdf(tmp_path / "a.pdf", PdfPage().write("Dogs are welcome."), PdfPage())
+    content = path.read_bytes().replace(b"/Contents 4 0 R", b"/Contents [4 0 R 6 0 R]")
+    empty = b"<< /Filter /FlateDecode /Length 8 >>\nstream\n" + zlib.compress(b"")
+    path.write_bytes(content.replace(b"<< /Length 0 >>\nstream\n", empty))
+    with caplog.at_level(logging.WARNING):
+        read_pdf(path)
+    assert "damaged" not in caplog.text
 
 
 def test_one_unknown_sign_does_not_stop_us(tmp_path: Path) -> None:

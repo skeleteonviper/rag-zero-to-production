@@ -128,14 +128,20 @@ def _check_all_pages_found(document: PDF) -> None:
 def _has_lost_part(page: Page) -> bool:
     """A page can keep its text in several parts. The library leaves out one it cannot unpack."""
     parts = [resolve1(part) for part in page.page_obj.contents]
-    return any(resolve1(part.get("Length", 0)) and not part.get_data() for part in parts)
+    # Even an empty part has a few bytes when it is compressed. That is not damage.
+    return any(
+        part is None or (resolve1(part.get("Length", 0)) > 20 and not part.get_data())
+        for part in parts
+    )
 
 
 def _has_unreadable(lines: list[Line]) -> bool:
-    """One unknown sign is normal, but several together were a word."""
+    """An unknown sign alone is normal, but inside a word, or several together, it is not."""
+    sign = r"\(cid:\d+\)"
+    pattern = re.compile(rf"\w{sign}|{sign}\w|({sign}\s*){{3}}")
     texts = [line.text for line in lines]
     texts += [cell for line in lines for row in line.table for cell in row]
-    return any(re.search(r"(\(cid:\d+\)\s*){3}", text) for text in texts)
+    return any(pattern.search(text) for text in texts)
 
 
 def _read_page(page: Page) -> list[Line]:
