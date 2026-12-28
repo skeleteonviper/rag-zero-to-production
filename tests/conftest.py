@@ -22,7 +22,7 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 @pytest.fixture
 def chunks() -> list[Chunk]:
     """The pieces of the small test handbook."""
-    return load_chunks(TEST_HANDBOOK)
+    return load_chunks(TEST_HANDBOOK, limit=1200)
 
 
 @pytest.fixture

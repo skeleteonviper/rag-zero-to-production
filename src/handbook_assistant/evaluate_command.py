@@ -4,6 +4,7 @@ import argparse
 import time
 
 from handbook_assistant.assistant import HandbookAssistant
+from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import (
     Positions,
@@ -28,13 +29,13 @@ KINDS = {
 
 def run_evaluation(
     assistant: HandbookAssistant,
-    sources: list[str],
+    chunks: list[Chunk],
     settings: Settings,
     options: argparse.Namespace,
 ) -> None:
     """Measure search, then do what was asked with the score."""
     folder = settings.evaluation_folder
-    questions = load_questions(folder / "questions.toml", set(sources))
+    questions = load_questions(folder / "questions.toml", chunks)
 
     positions = _measure_search(assistant, questions, settings.search_limit)
     score = SavedScore(

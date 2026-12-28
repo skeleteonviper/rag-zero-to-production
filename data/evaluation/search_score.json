@@ -1,5 +1,5 @@
 {
-  "search_limit": 3,
+  "search_limit": 5,
   "embedding_model": "embeddinggemma-2:270m",
   "positions": {
     "annual-leave-days": 1,
@@ -12,15 +12,28 @@
     "password-length": 1,
     "stolen-laptop": 1,
     "customer-data-ai": 1,
+    "train-or-flight": 1,
+    "hotel-oslo": 1,
+    "kilometre-rate": 1,
+    "laundry": 1,
+    "security-course": 1,
+    "english-lessons": 1,
+    "visitor-photos": 1,
     "vacation": 1,
     "keep-holidays": 1,
     "flu": 1,
     "baby": 1,
-    "beer": 1,
-    "old-bill": 1,
+    "beer": 2,
+    "old-bill": 3,
     "desk": 1,
     "share-login": 1,
     "computer-taken": 1,
-    "client-chatgpt": 1
+    "client-chatgpt": 1,
+    "friends-couch": 1,
+    "roaming": 1,
+    "overtime": 1,
+    "big-mistake": 5,
+    "quit-early": 1,
+    "fire": 2
   }
 }

@@ -10,6 +10,9 @@ services:
     # PostgreSQL 18 with pgvector, which lets it compare embeddings. The long number is the
     # fingerprint of this exact version, so that everyone runs the same one.
     image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    # Adds a small first process that cleans up after others. Without it, PostgreSQL gets the
+    # remains of a slow health check, takes them for its own crash, and restarts.
+    init: true
     environment:
       POSTGRES_DB: ${DATABASE_NAME:-handbook}
       POSTGRES_USER: ${DATABASE_USER:-handbook}
@@ -25,9 +28,12 @@ services:
     healthcheck:
       # "Running" is not enough: "--wait" waits until the database really accepts connections.
       test: ["CMD-SHELL", 'pg_isready --host 127.0.0.1 --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB"']
-      interval: 2s
-      timeout: 5s
-      retries: 30
+      # Ask often while the database starts, and calmly afterwards.
+      start_period: 60s
+      start_interval: 2s
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   database-data:

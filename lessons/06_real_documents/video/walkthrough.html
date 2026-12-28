@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 6 walkthrough: Real documents</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 6: Real documents</b><div id="steps"><span>1 Problem</span><span>2 Read</span><span>3 Cut</span><span>4 Results</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:28px">travel-policy.pdf</div><div class="sub">Oslo: 190 euros</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:428px;top:114px;width:344px;height:220px"><div class="big bad" style="font-size:36px">Lesson 5</div><div class="sub">reads only Markdown</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big bad" style="font-size:36px">I could not find that</div><div class="sub">and no warning</div></div>
+  </div>
+</div>
+
+<!-- 2. Long texts -->
+<div class="scene" id="long">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">A model reads a limited amount</div><div class="sub">the rest is ignored, without a warning</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">So lesson 5 refused long sections</div><div class="sub">safe, but real documents are long</div></div>
+</div>
+
+<!-- 3. One reader for each kind of file -->
+<div class="scene" id="readers">
+  <div>
+    <div class="box mid" style="left:20px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">Any file</div><div class="sub">Markdown, text, PDF, Word</div></div>
+    <div class="arrow" style="left:262px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:326px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">Own reader</div><div class="sub">one for each kind</div></div>
+    <div class="arrow" style="left:568px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:114px;width:242px;height:220px"><div class="big good" style="font-size:36px">Sections</div><div class="sub">headings and paragraphs</div></div>
+    <div class="arrow" style="left:874px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:938px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">Cut, store</div><div class="sub">the same for all</div></div>
+  </div>
+</div>
+
+<!-- 4. Reading a PDF -->
+<div class="scene" id="pdf">
+  <table><tr><th>You see</th><th>The code checks</th></tr>
+    <tr class=""><td>A heading</td><td>larger letters</td></tr>
+    <tr class=""><td>A new paragraph</td><td>more space above the line</td></tr>
+    <tr class="" data-in="1:0"><td>A page number</td><td>the same words on every page: left out</td></tr>
+    <tr class="" data-in="1:0"><td>A sentence over two pages</td><td>no full stop at the end: joined</td></tr>
+  </table>
+</div>
+
+<!-- 5. Tables -->
+<div class="scene" id="table">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">Oslo   190 euros</div><div class="sub">What does this mean?</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">City: Oslo; Limit per night: 190 euros</div><div class="sub">every value has its name</div></div>
+</div>
+
+<!-- 6. Cutting long sections -->
+<div class="scene" id="cut">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">Between paragraphs</div><div class="sub">if possible</div></div>
+  <div class="box mid" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Between sentences</div><div class="sub">if one paragraph is too long</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">Every piece starts with its heading</div><div class="sub">and repeats the last sentence of the piece before</div></div>
+</div>
+
+<!-- 7. How large should a piece be? -->
+<div class="scene" id="size">
+  <table><tr><th>Longest piece</th><th>Found in the best 5</th><th>First place</th></tr>
+    <tr class=""><td>600 letters</td><td>33 of 33</td><td>27 of 33</td></tr>
+    <tr class="on"><td>1,200 letters</td><td>33 of 33</td><td>29 of 33</td></tr>
+    <tr class="" data-in="1:0"><td>2,000 letters</td><td>32 of 33</td><td>29 of 33</td></tr>
+    <tr class="" data-in="1:0"><td>4,000 letters</td><td>32 of 33</td><td>28 of 33</td></tr>
+  </table>
+</div>
+
+<!-- 8. Try it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook ingest
+<b>Stored 36 pieces of the handbook in the database.</b>
+
+</span><span data-in="1:0">&gt; uv run handbook ask "What is the hotel limit
+  per night in Oslo?"
+<b>The hotel limit per night in Oslo is 190 euros [1].</b>
+
+Sources given to the model:
+  [1] travel-policy.pdf &gt; Hotels, pages 1-2
+  ...
+</span></div>
+</div>
+
+<!-- 9. Nothing is ignored in silence -->
+<div class="scene" id="silent">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">Damaged, locked or scanned file</div><div class="sub">stops, and says which file and why</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">A kind of file it cannot read</div><div class="sub">continues, with a warning</div></div>
+</div>
+
+<!-- 10. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">Right piece found: 33 of 33</div><div class="sub">an exam with 41 questions, not 26</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Lesson 7: keep the index correct</div><div class="sub">when files change or disappear</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 6", title: "Real documents", line: "PDF, Word, and long texts" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "The answer is in a PDF file.", say: "The travel policy says that a hotel in Oslo may cost one hundred and ninety euros. But it is a PDF file, and lesson five never opened it.", seconds: 10.5 }] },
+  { id: "long", step: 1, captions: [
+    { show: "Long texts lose their end.", say: "There is a second problem. A model can read only a limited amount of text. It ignores the rest, and does not tell you.", seconds: 9.5 },
+    { show: "Refusing them was safe, but not useful.", say: "So we refused long sections. That was safe, but real documents are long.", seconds: 7 }] },
+  { id: "readers", step: 2, captions: [
+    { show: "Each kind of file gets a reader.", say: "Now each kind of file has its own reader. All of them return the same thing: headings, and the paragraphs below them.", seconds: 8.75 }] },
+  { id: "pdf", step: 2, captions: [
+    { show: "A PDF only knows where each letter stands.", say: "A PDF is difficult, because it only knows where each letter stands. So we find headings by their size, and paragraphs by the space between lines.", seconds: 11 },
+    { show: "Page numbers go, broken sentences are joined.", say: "We leave out page numbers, and join sentences that continue on the next page.", seconds: 6.25 }] },
+  { id: "table", step: 2, captions: [
+    { show: "A table row means nothing alone.", say: "Tables need care. One row alone means nothing.", seconds: 4.75 },
+    { show: "So every row gets its column names.", say: "So we write the name of the column next to each value.", seconds: 4.5 }] },
+  { id: "cut", step: 3, captions: [
+    { show: "Cut where it hurts least.", say: "Long sections are cut automatically. First between paragraphs, and if that is not enough, between sentences.", seconds: 9 },
+    { show: "Every piece keeps its heading.", say: "Every piece starts with its heading, so it makes sense on its own.", seconds: 5.25 }] },
+  { id: "size", step: 3, captions: [
+    { show: "We measured instead of guessing.", say: "How large should a piece be? We did not guess. We measured four sizes, and one thousand two hundred letters was best.", seconds: 9.5 },
+    { show: "Too large: one piece speaks about many things.", say: "When a piece is too large, it speaks about many things, and one answer gets lost.", seconds: 6.75 }] },
+  { id: "run", step: 4, captions: [
+    { show: "Store the new documents.", say: "Let us try it. We store all six documents.", seconds: 5 },
+    { show: "The answer now names the page.", say: "And we ask about Oslo. Now the answer is right, and it even names the page.", seconds: 6.75 }] },
+  { id: "silent", step: 4, captions: [
+    { show: "A broken document stops the import.", say: "If a document is damaged, locked, or only a scan, the application stops, and tells you which one.", seconds: 8 },
+    { show: "Nothing is ignored in silence.", say: "If it does not know a kind of file, it warns you. Nothing is ignored in silence.", seconds: 7 }] },
+  { id: "takeaway", captions: [
+    { show: "Good answers, also from long documents.", say: "With all this, search finds the right piece for all thirty-three questions, also deep inside long documents.", seconds: 8.25 },
+    { show: "Next, lesson 7: files that change.", say: "Next, in lesson seven, we keep the database correct when files change or disappear.", seconds: 7 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

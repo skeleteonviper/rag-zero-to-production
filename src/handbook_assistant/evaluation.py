@@ -14,6 +14,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from handbook_assistant.chunk_store import Match
+from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.prompt import NOT_FOUND
 
@@ -32,6 +33,7 @@ class Question(BaseModel):
     kind: Kind
     question: str = Field(min_length=1)
     source: str | None = None
+    passage: str = ""
     facts: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -40,6 +42,8 @@ class Question(BaseModel):
         has_answer = self.kind != "no_answer"
         if bool(self.source) != has_answer or bool(self.facts) != has_answer:
             raise ValueError("needs a source and facts, or neither when kind is no_answer")
+        if self.passage and not has_answer:
+            raise ValueError("cannot have a passage when kind is no_answer")
         return self
 
 
@@ -59,7 +63,7 @@ class SavedScore(BaseModel):
     positions: Positions
 
 
-def load_questions(path: Path, known_sources: Collection[str]) -> list[Question]:
+def load_questions(path: Path, chunks: Collection[Chunk]) -> list[Question]:
     """Read the questions and refuse any that could give a false score."""
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -74,18 +78,27 @@ def load_questions(path: Path, known_sources: Collection[str]) -> list[Question]
 
     # A renamed handbook section would otherwise look like a search failure.
     for question in questions:
-        if question.source and question.source not in known_sources:
+        if question.source and not any(holds_answer(question, chunk) for chunk in chunks):
+            passage = f' with the words "{question.passage}"' if question.passage else ""
             raise EvaluationError(
-                f'Question "{question.id}" expects "{question.source}", '
+                f'Question "{question.id}" expects "{question.source}"{passage}, '
                 "but the handbook has no such piece."
             )
     return questions
 
 
+def holds_answer(question: Question, chunk: Chunk) -> bool:
+    """Decide if this is the right piece for a question."""
+    # Pages may change with every new version of a PDF, so they do not count.
+    section = re.sub(r", pages? [\d-]+$", "", chunk.source)
+    words = " ".join(chunk.text.split())
+    return section == question.source and question.passage in words
+
+
 def find_position(question: Question, matches: list[Match]) -> int | None:
     """Return the place of the right piece in the search results, or None."""
     for position, match in enumerate(matches, 1):
-        if match.chunk.source == question.source:
+        if holds_answer(question, match.chunk):
             return position
     return None
 

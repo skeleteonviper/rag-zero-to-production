@@ -81,7 +81,7 @@ def test_what_is_stored_is_saved_for_good(
     PostgresChunkStore(connection).replace_all(PIECES, EMBEDDINGS, "test-model")
     with closing(connect(settings)) as other:
         store = PostgresChunkStore(other)
-        assert store.sources() == [piece.source for piece in PIECES]
+        assert store.chunks() == PIECES
         assert store.embedding_model() == "test-model"
 
 
@@ -98,7 +98,7 @@ def test_a_failed_change_keeps_the_old_handbook(connection: psycopg.Connection) 
     with pytest.raises(DatabaseError, match="reported a problem"):
         # The second embedding is empty, which the database refuses.
         store.replace_all(PIECES[:2], [[1.0, 0.0], []], "test-model")
-    assert store.sources() == [piece.source for piece in PIECES]
+    assert store.chunks() == PIECES
 
 
 def test_people_can_search_while_the_handbook_is_replaced(
@@ -125,7 +125,8 @@ def test_two_changes_at_once_do_not_mix(settings: Settings, connection: psycopg.
     for thread in threads:
         thread.join(timeout=30)
     store = PostgresChunkStore(connection)
-    assert store.sources() == [f"{store.embedding_model()}-{number}" for number in range(50)]
+    names = [chunk.source for chunk in store.chunks()]
+    assert names == [f"{store.embedding_model()}-{number}" for number in range(50)]
 
 
 def test_embedding_of_another_length_is_explained(connection: psycopg.Connection) -> None:
@@ -140,7 +141,7 @@ def test_missing_tables_are_explained(settings: Settings) -> None:
         closing(connect(settings)) as connection,
         pytest.raises(DatabaseError, match="alembic upgrade head"),
     ):
-        PostgresChunkStore(connection).sources()
+        PostgresChunkStore(connection).chunks()
 
 
 def test_table_changes_can_be_undone_and_repeated(connection: psycopg.Connection) -> None:
@@ -148,7 +149,7 @@ def test_table_changes_can_be_undone_and_repeated(connection: psycopg.Connection
     assert connection.execute("SELECT to_regclass('chunks')").fetchone() == (None,)
     connection.rollback()
     command.upgrade(alembic_config(), "head")
-    assert PostgresChunkStore(connection).sources() == []
+    assert PostgresChunkStore(connection).chunks() == []
 
 
 def test_wrong_password_is_explained_without_showing_it(settings: Settings) -> None:

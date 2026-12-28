@@ -66,9 +66,12 @@ class Settings(BaseSettings):
     # How strictly to protect the connection. Empty chooses a safe value for the host.
     database_sslmode: Literal["", "disable", "prefer", "require", "verify-ca", "verify-full"] = ""
 
+    # Longest piece of a document, in letters. Above 4000, embedding models may ignore the end.
+    chunk_characters: int = Field(default=1200, ge=200, le=4000)
+
     handbook_folder: Path = Path("data/handbook")
     evaluation_folder: Path = Path("data/evaluation")
-    search_limit: int = Field(default=3, ge=1, le=20)
+    search_limit: int = Field(default=5, ge=1, le=20)
 
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:
