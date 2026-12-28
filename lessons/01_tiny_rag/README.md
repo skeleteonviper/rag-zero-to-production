@@ -4,6 +4,12 @@
 
 The whole program is [tiny_rag.py](tiny_rag.py). It uses only Python itself and a local model.
 
+## Watch it
+
+[![Play the lesson 1 walkthrough](video/poster.png)](video/walkthrough.webm)
+
+The video has a voice and captions. You can also [read it as text](video/captions.md).
+
 ## The four steps
 
 | Step | Function | What it does |
@@ -33,7 +39,53 @@ Our run answered no, because alcohol is not covered, and cited `expenses.md > Me
 
 The first question is slow while the model loads. On an 8 GB laptop with no graphics card, answers took about 20 to 45 seconds.
 
-Run the tests (these do not need the model):
+## Use your own model
+
+By default the program uses the free `qwen3.5:4b` model in Ollama. To use another one, change the settings, not the code:
+
+| Setting | Meaning |
+|---|---|
+| `MODEL_URL` | Address of the provider. Leave it out to use Ollama |
+| `MODEL_NAME` | Name of the model, from your provider's model list |
+| `MODEL_API_KEY` | Your secret key. Leave it out for local models |
+
+| Provider | `MODEL_URL` |
+|---|---|
+| Ollama, another model | leave it out, and set only `MODEL_NAME` |
+| OpenAI | `https://api.openai.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Anthropic Claude | `https://api.anthropic.com/v1` |
+| Others | any address that accepts OpenAI-style "chat completions" |
+
+**Windows (PowerShell):**
+
+```powershell
+$env:MODEL_URL = "https://api.openai.com/v1"
+$env:MODEL_NAME = "your-model-name"
+$env:MODEL_API_KEY = "your-api-key"
+```
+
+**Mac or Linux:**
+
+```bash
+export MODEL_URL="https://api.openai.com/v1"
+export MODEL_NAME="your-model-name"
+export MODEL_API_KEY="your-api-key"
+```
+
+Then run the same command as before. The settings last until you close that terminal.
+
+Before you use a hosted model:
+
+- **Privacy:** the question and the matching pieces of your documents are sent to that company. With Ollama they stay on your computer.
+- **Cost:** most providers charge for each question.
+- **Your key is a password.** Never put it in the code or on GitHub.
+
+**What we tested:** real answers with Ollama, and the request format and errors with a stand-in provider. We confirmed that the three hosted addresses respond, but have not run a full answer with a paid key. Anthropic says its OpenAI-style address is [mainly for testing](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk), so the real application will connect to Claude directly.
+
+## Run the tests
+
+They need no model, internet or API key:
 
 ```
 py -3.12 -m unittest discover -s lessons/01_tiny_rag
@@ -51,6 +103,7 @@ Nothing is found. The handbook says "annual leave", and our search only matches 
 
 - The model is told to answer only from the sources, and to say so when the answer is not there.
 - If search finds nothing, the model is not called, so it cannot guess.
+- The model is a setting, and secret keys stay out of the code.
 - Search can be checked without the model (`--search-only`), so you can tell which half failed.
 - Tests replace the model with a fake one, so they are fast and free.
 

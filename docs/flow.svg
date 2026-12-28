@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 650" role="img" aria-labelledby="title desc">
+  <title id="title">How the company handbook assistant works</title>
+  <desc id="desc">
+    Two lanes share one database.
+    Lane 1, adding documents: company documents, read and clean, split into pieces,
+    turn meaning into numbers, then save in the database.
+    Lane 2, answering a question: an employee asks, check login, search the database for only
+    the documents this person may see, put the best pieces first, the model writes an answer,
+    check the sources, then give the answer with sources.
+    Each answer also feeds the logs, quality scores and feedback.
+  </desc>
+
+  <!-- Colours: green = adding documents, blue = answering, amber = database -->
+  <style>
+    text        { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                  font-size: 22px; font-weight: 600; fill: #1f2937; text-anchor: middle; }
+    .lane-title { font-size: 25px; font-weight: 700; text-anchor: start; }
+    .number     { font-size: 17px; font-weight: 700; fill: #ffffff; }
+    .box        { fill: #ffffff; stroke-width: 2; }
+    .arrow      { fill: none; stroke-width: 3.5; }
+    .thin       { stroke-width: 1.75; }
+
+    .add-panel  { fill: #e3f4ee; }
+    .add-line   { stroke: #0f766e; }
+    .add-fill   { fill: #0f766e; }
+
+    .ask-panel  { fill: #e8ecfb; }
+    .ask-line   { stroke: #3949ab; }
+    .ask-fill   { fill: #3949ab; }
+
+    .db-shape   { fill: #ffe9b8; stroke: #a85a08; stroke-width: 2.5; }
+    .db-line    { stroke: #a85a08; }
+    .db-fill    { fill: #a85a08; }
+  </style>
+
+  <!-- Arrow heads. The tip sits exactly on the end of the line. -->
+  <defs>
+    <marker id="add-head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path class="add-fill" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+    <marker id="ask-head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path class="ask-fill" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+    <marker id="db-head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path class="db-fill" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+  </defs>
+
+  <!-- Light card, so the diagram also reads well on GitHub's dark theme -->
+  <rect x="1" y="1" width="848" height="648" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+
+  <!-- Lane 1: adding documents (left to right) -->
+  <rect class="add-panel" x="12" y="12" width="826" height="162" rx="10"/>
+  <text class="lane-title add-fill" x="25" y="45">Adding documents</text>
+
+  <rect class="box add-line" x="25" y="68" width="176" height="88" rx="10"/>
+  <text x="113" y="106">Company<tspan x="113" dy="27">documents</tspan></text>
+
+  <rect class="box add-line" x="233" y="68" width="176" height="88" rx="10"/>
+  <text x="321" y="106">Read<tspan x="321" dy="27">and clean</tspan></text>
+
+  <rect class="box add-line" x="441" y="68" width="176" height="88" rx="10"/>
+  <text x="529" y="106">Split<tspan x="529" dy="27">into pieces</tspan></text>
+
+  <rect class="box add-line" x="649" y="68" width="176" height="88" rx="10"/>
+  <text x="737" y="106">Turn meaning<tspan x="737" dy="27">into numbers</tspan></text>
+
+  <!-- Lane 2: answering a question (first row left to right, second row right to left) -->
+  <rect class="ask-panel" x="12" y="308" width="826" height="330" rx="10"/>
+  <text class="lane-title ask-fill" x="25" y="341">Answering a question</text>
+
+  <rect class="box ask-line" x="25" y="364" width="176" height="108" rx="10"/>
+  <text x="113" y="412">Employee<tspan x="113" dy="27">asks</tspan></text>
+
+  <rect class="box ask-line" x="233" y="364" width="176" height="108" rx="10"/>
+  <text x="321" y="412">Check<tspan x="321" dy="27">login</tspan></text>
+
+  <rect class="box ask-line" x="441" y="364" width="176" height="108" rx="10"/>
+  <text x="529" y="399">Search only<tspan x="529" dy="27">documents this</tspan><tspan x="529" dy="27">person may see</tspan></text>
+
+  <rect class="box ask-line" x="649" y="364" width="176" height="108" rx="10"/>
+  <text x="737" y="412">Put best<tspan x="737" dy="27">pieces first</tspan></text>
+
+  <rect class="box ask-line" x="649" y="514" width="176" height="108" rx="10"/>
+  <text x="737" y="562">Model writes<tspan x="737" dy="27">answer</tspan></text>
+
+  <rect class="box ask-line" x="441" y="514" width="176" height="108" rx="10"/>
+  <text x="529" y="562">Check the<tspan x="529" dy="27">sources</tspan></text>
+
+  <rect class="ask-fill" x="233" y="514" width="176" height="108" rx="10"/>
+  <text x="321" y="562" style="fill: #ffffff">Answer with<tspan x="321" dy="27">sources</tspan></text>
+
+  <rect class="box ask-line" x="25" y="514" width="176" height="108" rx="10" stroke-dasharray="6 5"/>
+  <text x="113" y="549">Logs, quality<tspan x="113" dy="27">scores and</tspan><tspan x="113" dy="27">feedback</tspan></text>
+
+  <!-- Database: shared by both lanes -->
+  <path class="db-shape" d="M441 214 V270 A192 12 0 0 0 825 270 V214"/>
+  <ellipse class="db-shape" cx="633" cy="214" rx="192" ry="12"/>
+  <text x="633" y="260" style="font-size: 25px; font-weight: 700">Database</text>
+
+  <!-- Arrows: lane 1 -->
+  <path class="arrow add-line" marker-end="url(#add-head)" d="M203 112 H231"/>
+  <path class="arrow add-line" marker-end="url(#add-head)" d="M411 112 H439"/>
+  <path class="arrow add-line" marker-end="url(#add-head)" d="M619 112 H647"/>
+  <path class="arrow add-line" marker-end="url(#add-head)" d="M737 158 V202"/>
+
+  <!-- Arrow: lane 2 reads from the database -->
+  <path class="arrow db-line" marker-end="url(#db-head)" d="M529 283 V362"/>
+
+  <!-- Arrows: lane 2 -->
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M203 418 H231"/>
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M411 418 H439"/>
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M619 418 H647"/>
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M737 474 V512"/>
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M647 568 H619"/>
+  <path class="arrow ask-line" marker-end="url(#ask-head)" d="M439 568 H411"/>
+  <path class="arrow ask-line thin" marker-end="url(#ask-head)" d="M231 568 H203"/>
+
+  <!-- Step numbers for lane 2, because its second row runs right to left -->
+  <g class="ask-fill">
+    <circle cx="31" cy="368" r="14"/>
+    <circle cx="239" cy="368" r="14"/>
+    <circle cx="447" cy="368" r="14"/>
+    <circle cx="655" cy="368" r="14"/>
+    <circle cx="655" cy="518" r="14"/>
+    <circle cx="447" cy="518" r="14"/>
+    <circle cx="239" cy="518" r="14" stroke="#ffffff" stroke-width="2"/>
+  </g>
+  <text class="number" x="31" y="374">1</text>
+  <text class="number" x="239" y="374">2</text>
+  <text class="number" x="447" y="374">3</text>
+  <text class="number" x="655" y="374">4</text>
+  <text class="number" x="655" y="524">5</text>
+  <text class="number" x="447" y="524">6</text>
+  <text class="number" x="239" y="524">7</text>
+</svg>

@@ -6,11 +6,14 @@ This page keeps us honest. The first part applies to every lesson. The second li
 
 - [ ] It solves a problem the reader has seen happen
 - [ ] The code is what we would run for real, with no placeholders
+- [ ] Comments explain what each part of the code does, and why
 - [ ] Automated tests cover normal use and failures
 - [ ] It was run for real, and the lesson shows the actual output
 - [ ] From lesson 3: quality scores before and after are recorded, even if they got worse
 - [ ] The guide explains what, why and how in plain words, including the limits
 - [ ] A newcomer can follow it from the README alone
+- [ ] A short video with a written version shows the flow step by step
+- [ ] Nothing is tied to one model or provider
 - [ ] All data and examples are our own
 
 Lesson 1 is a teaching file built only with Python itself. It explains the idea and is not part of the application.
@@ -21,6 +24,8 @@ A box is ticked only when the feature exists and is tested.
 
 **Foundation**
 - [ ] Clear structure, typed settings, no secrets in code (2)
+- [ ] Answer model chosen by settings: local or hosted, tested with more than one provider (2)
+- [ ] Search model chosen by settings too (4)
 - [ ] Tests, code checks and exact package versions, run on every change (2)
 - [ ] Database changes are versioned and can be undone (5)
 

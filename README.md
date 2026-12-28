@@ -4,7 +4,7 @@ We are building a company handbook assistant: employees ask a question and get a
 
 Each lesson adds one thing, because the previous version failed in a way you can see for yourself.
 
-Everything runs free on your own computer. No API key is needed. The company, its handbook and all examples are our own.
+It works with the model you have: a free one on your own computer, or a hosted one with your own API key. The company, its handbook and all examples are our own.
 
 ## What is RAG?
 
@@ -15,24 +15,16 @@ A language model does not know your private documents. RAG (retrieval-augmented 
 
 ## How the finished application will work
 
-```mermaid
-flowchart TD
-    subgraph A["Adding documents"]
-        D[Company documents] --> P[Read and clean] --> S[Split into pieces] --> E[Turn meaning into numbers]
-    end
-    E --> DB[(Database)]
-    subgraph B["Answering a question"]
-        U[Employee asks] --> L[Check login] --> F[Search only documents<br>this person may see] --> R[Put best pieces first] --> M[Model writes answer] --> C[Check the sources] --> O[Answer with sources]
-    end
-    DB --> F
-    O --> Q[Logs, quality scores and feedback]
-```
+![Two flows. Adding documents: read and clean, split into pieces, turn meaning into numbers, store in the database. Answering a question: check login, search only the documents this person may see, put the best pieces first, the model writes the answer, check the sources, then show the answer with its sources.](docs/flow.svg)
 
 This is the destination. The Status column below shows what exists today.
 
 ## Start here
 
-You need Python 3.12 and [Ollama](https://ollama.com) (about 8 GB of memory).
+You need Python 3.12 and one of these:
+
+- **Free and private:** [Ollama](https://ollama.com) on a computer with about 8 GB of memory. The commands below use this.
+- **Your own API key:** OpenAI, Gemini, Claude or another provider. Skip the `ollama` line and [set your model](lessons/01_tiny_rag/README.md#use-your-own-model) first.
 
 ```
 git clone https://github.com/skeleteonviper/rag-zero-to-production
@@ -42,6 +34,8 @@ py -3.12 lessons/01_tiny_rag/tiny_rag.py "How many days of annual leave do I get
 ```
 
 On Mac or Linux, use `python3.12` instead of `py -3.12`.
+
+Prefer watching? Each finished lesson has a short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
 
 ## Lessons
 

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 1 walkthrough: Tiny RAG</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded.
+
+  render(t) draws the picture at second t, so every frame can be reproduced.
+  Each scene has captions, and elements are timed against those captions:
+
+    data-in="1:0.5"    fade in 0.5 s after caption 1 of this scene starts (captions count from 0)
+    data-out="2:0"     fade out when caption 2 starts
+    data-dim="2:0"     fade to nearly invisible
+    data-on="1:0.5"    get the class "on" (used for highlights)
+    data-from="-40"    start 40 px higher and slide into place at the data-move time
+-->
+<style>
+  :root { --ink:#1b2435; --soft:#5a6475; --paper:#f6f4ee; --line:#c9c6bb; --good:#0b7a63; --goodbg:#d9f1ea; --bad:#b3401a; --badbg:#fbe4d9; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1280px; height:720px; overflow:hidden; background:var(--paper); color:var(--ink); font:28px/1.3 "Segoe UI", system-ui, sans-serif; }
+  #top { position:absolute; left:40px; right:40px; top:16px; height:48px; display:flex; justify-content:space-between; align-items:center; }
+  #top b { font-size:28px; }
+  #steps { display:flex; gap:10px; }
+  #steps span { font-size:26px; line-height:40px; padding:0 16px; border-radius:20px; color:var(--soft); background:#e9e6dc; }
+  #steps span.on { background:var(--good); color:#fff; }
+  #caption { position:absolute; left:0; right:0; bottom:0; height:120px; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; text-align:center; font-size:38px; font-weight:600; padding:0 40px; }
+  .scene { position:absolute; left:40px; top:78px; width:1200px; height:510px; }
+  .abs { position:absolute; }
+  .box { position:absolute; background:#fff; border:2px solid var(--line); border-radius:14px; padding:16px 22px; }
+  .mid { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .big { font-size:36px; font-weight:700; }
+  .soft { color:var(--soft); }
+  .good { color:var(--good); } .bad { color:var(--bad); }
+  .goodbox { border:4px solid var(--good); background:var(--goodbg); }
+  .badbox { border:4px solid var(--bad); background:var(--badbg); }
+  .arrow { position:absolute; text-align:center; font-size:56px; line-height:60px; color:var(--soft); }
+  mark { background:var(--goodbg); color:var(--good); font-weight:700; border-radius:6px; padding:0 6px; }
+  mark.no { background:var(--badbg); color:var(--bad); }
+  .q { position:absolute; left:0; width:1200px; text-align:center; font-size:38px; font-weight:600; }
+  .q span { padding:2px 8px; border-radius:8px; }
+  .q .drop.on { color:#8b8f96; font-weight:400; }
+  .q .keep.on { background:var(--goodbg); color:var(--good); }
+  .q .miss.on { background:var(--badbg); color:var(--bad); }
+  .file { position:absolute; width:384px; font-weight:700; text-align:center; }
+  .card { position:absolute; width:384px; background:#fff; border:2px solid var(--line); border-radius:10px; padding:8px 16px; font-size:26px; display:flex; flex-direction:column; justify-content:center; text-align:center; }
+  .card .note { font-weight:700; }
+  .top .card { justify-content:flex-start; }
+  .card.on { border:4px solid var(--good); background:var(--goodbg); }
+  .card.warn.on { border-color:var(--bad); background:var(--badbg); }
+</style>
+</head>
+<body>
+<div id="top"><b>Lesson 1: Tiny RAG</b><div id="steps"><span>1 Split</span><span>2 Retrieve</span><span>3 Augment</span><span>4 Generate</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:60px;top:120px;width:420px;height:270px"><div class="big">Language model</div><div class="soft" style="margin-top:14px">a program that<br>writes text</div></div>
+  <div data-in="1:0" class="abs mid" style="left:490px;top:185px;width:220px;height:140px"><div class="bad" style="font-size:64px;line-height:64px">✕</div><div class="bad" style="font-weight:700">never read</div></div>
+  <div data-in="1:0" class="box mid" style="left:720px;top:120px;width:420px;height:270px"><div class="big">Company handbook</div><div class="soft" style="margin-top:14px">private:<br>expenses, leave, security</div></div>
+</div>
+
+<!-- 2. The idea -->
+<div class="scene" id="idea">
+  <div class="box mid" style="left:0;top:40px;width:320px;height:170px"><div class="big">Handbook</div></div>
+  <div class="arrow" style="left:320px;top:95px;width:120px">→</div>
+  <div class="box mid goodbox" style="left:440px;top:40px;width:320px;height:170px"><div class="big">Find</div><div>the right pieces</div></div>
+  <div class="arrow" style="left:760px;top:95px;width:120px">→</div>
+  <div class="box mid" style="left:880px;top:40px;width:320px;height:170px"><div class="big">Model</div><div>reads them, answers</div></div>
+  <div data-in="1:0">
+    <div class="box mid" style="left:0;top:280px;width:276px;height:170px"><div class="big">1 Split</div><div>cut into pieces</div></div>
+    <div class="box mid" style="left:308px;top:280px;width:276px;height:170px"><div class="big">2 <span class="good">R</span>etrieve</div><div>find pieces</div></div>
+    <div class="box mid" style="left:616px;top:280px;width:276px;height:170px"><div class="big">3 <span class="good">A</span>ugment</div><div>add them to<br>the question</div></div>
+    <div class="box mid" style="left:924px;top:280px;width:276px;height:170px"><div class="big">4 <span class="good">G</span>enerate</div><div>write the answer</div></div>
+  </div>
+</div>
+
+<!-- 3. Split (cards are added by the script below) -->
+<div class="scene" id="split">
+  <div class="q" data-out="1:0" style="top:14px">3 files</div>
+  <div class="q good" data-in="1:0.4" style="top:14px">9 cards</div>
+</div>
+
+<!-- 4. Retrieve -->
+<div class="scene" id="retrieve">
+  <div class="q" style="top:10px">
+    <span class="drop" data-on="0:6.2">Can I</span><span class="keep" data-on="0:6.2">expense</span><span class="drop" data-on="0:6.2">a</span><span class="miss" data-on="3:0"><span class="keep" data-on="0:6.2" data-until="3:0">beer</span></span><span class="drop" data-on="0:6.2">on a</span><span class="keep" data-on="0:6.2">business</span><span class="miss" data-on="3:0"><span class="keep" data-on="0:6.2" data-until="3:0">trip?</span></span>
+  </div>
+  <div class="box" data-in="3:0" style="left:110px;top:150px;width:980px;height:270px;padding:26px 36px;font-size:32px">
+    <div class="soft">The handbook says:</div>
+    <div style="margin:8px 0 22px">“… up to 45 euros a day on <mark>business</mark> <mark class="no">trips</mark>.”</div>
+    <div><mark class="no">trip</mark> is not the same word as <mark class="no">trips</mark></div>
+    <div style="margin-top:10px"><mark class="no">beer</mark> is not in the handbook at all</div>
+  </div>
+</div>
+
+<!-- 5. Augment -->
+<div class="scene" id="augment">
+  <div class="abs" data-in="1:0" style="left:0;top:0;width:1200px;height:506px;border:4px solid var(--good);border-radius:18px;background:var(--goodbg)"></div>
+  <div class="abs good" data-in="1:0" style="left:24px;top:8px;font-weight:700">One message to the model</div>
+  <div class="box" data-in="0:4.2" style="left:20px;top:54px;width:1160px;height:96px;padding:10px 20px;font-size:26px"><b>Rules</b> (shortened): Use only these sources (the cards). Put the source number after each fact. If the answer is not there, say so.</div>
+  <div class="box" data-in="0:0.3" style="left:20px;top:166px;width:1160px;height:100px;padding:12px 20px;font-size:26px"><b class="good">[1]</b> <b>expenses.md &gt; Meals while travelling</b><br>The company pays for meals up to 45 euros a day on business trips. Alcohol is not covered.</div>
+  <div class="box" data-in="0:0.9" style="left:20px;top:282px;width:1160px;height:100px;padding:12px 20px;font-size:26px"><b class="good">[2]</b> <b>expenses.md &gt; Claim deadline</b><br>Submit expense claims within 30 days of the purchase, …</div>
+  <div class="box" data-in="1:0.6" style="left:20px;top:398px;width:1160px;height:88px;padding:0 20px;display:flex;align-items:center;font-size:32px"><b>Question:</b>&nbsp; Can I expense a beer on a business trip?</div>
+</div>
+
+<!-- 6. Generate -->
+<div class="scene" id="generate">
+  <div class="abs" style="left:40px;top:8px;font-size:32px"><b>Question:</b> Can I expense a beer on a business trip?</div>
+  <div class="abs soft" data-in="0:0.6" style="left:40px;top:72px">The model's real answer from our run:</div>
+  <div class="box" data-in="0:0.6" style="left:40px;top:116px;width:1120px;height:136px;padding:20px 30px;font-size:34px;font-weight:600">“No, you cannot expense a beer on a business trip because alcohol is not covered by the company's meal reimbursement policy <mark>[1]</mark>.”</div>
+  <div class="arrow" data-in="1:0" style="left:40px;top:262px;width:1120px;font-size:32px">↓ <b>[1]</b> is the number of this card</div>
+  <div class="box goodbox" data-in="1:0" style="left:40px;top:332px;width:1120px;height:152px;padding:14px 28px;font-size:30px"><b class="good">[1]</b> <b>expenses.md &gt; Meals while travelling</b><br>The company pays for meals up to 45 euros a day on business trips. <mark style="background:#fff">Alcohol is not covered.</mark></div>
+</div>
+
+<!-- 7. The failure -->
+<div class="scene" id="failure">
+  <div class="q" style="top:10px"><span class="drop" data-on="0:4">How much</span><span class="keep" data-on="0:4">vacation</span><span class="drop" data-on="0:4">do I get?</span></div>
+  <div class="box mid" data-in="2:0" style="left:60px;top:150px;width:450px;height:200px"><div class="big">Search</div><div class="bad" style="font-weight:700">found nothing</div></div>
+  <div class="arrow bad" data-in="2:0" style="left:510px;top:220px;width:180px;color:var(--bad)">✕</div>
+  <div class="box mid" data-in="2:0" style="left:690px;top:150px;width:450px;height:200px;border-style:dashed"><div class="big soft">Model</div><div class="soft">not asked</div></div>
+  <div class="box mid badbox" data-in="2:1" style="left:60px;top:390px;width:1080px;height:100px"><div style="font-size:34px;font-weight:600">Reply: “I could not find that in the handbook.”</div></div>
+</div>
+
+<!-- 8. The takeaway -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:120px;top:30px;width:420px;height:170px"><div class="big">Search</div><div>finds the pieces</div></div>
+  <div class="arrow" style="left:540px;top:85px;width:120px">→</div>
+  <div class="box mid goodbox" style="left:660px;top:30px;width:420px;height:170px"><div class="big">Model</div><div>reads them</div></div>
+  <div data-in="1:0">
+    <div class="box mid badbox" style="left:120px;top:226px;width:420px;height:120px"><div class="big bad">Search misses</div></div>
+    <div class="arrow bad" style="left:540px;top:256px;width:120px">→</div>
+    <div class="box mid badbox" style="left:660px;top:226px;width:420px;height:120px"><div class="big bad">No answer</div></div>
+  </div>
+  <div class="box mid" data-in="2:0" style="left:120px;top:372px;width:960px;height:120px"><div><b>Lesson 4:</b> “vacation” and “annual leave” mean the same thing</div></div>
+</div>
+
+<!-- The still picture for the README -->
+<div id="poster" style="display:none;position:absolute;inset:0;background:var(--ink);color:#fff" >
+  <div class="abs" style="left:80px;top:70px;width:1120px;text-align:center">
+    <div style="font-size:34px;color:#9fd9ca;font-weight:600">Lesson 1</div>
+    <div style="font-size:72px;font-weight:700;line-height:1.2">Tiny RAG, step by step</div>
+  </div>
+  <svg class="abs" style="left:530px;top:265px" width="220" height="220" viewBox="0 0 220 220"><circle cx="110" cy="110" r="106" fill="#fff"/><path d="M84 60 L164 110 L84 160 Z" fill="#0b7a63"/></svg>
+  <div class="abs" style="left:80px;top:535px;width:1120px;text-align:center;font-size:36px">Split → Retrieve → Augment → Generate</div>
+  <div class="abs" id="length" style="left:80px;top:605px;width:1120px;text-align:center;font-size:30px;color:#c3c9d4"></div>
+</div>
+
+<div id="caption"><span></span></div>
+
+<script>
+// The script of the video: the scenes in order. Each caption has the text to show, the words
+// to say, and how long it stays on screen. The recorder checks that the words fit in that time.
+// "step" lights up one of the four steps at the top right.
+const SCENES = [
+  { id: "problem", captions: [
+    { show: "A language model is a program that writes text.", say: "A language model is a program that writes text.", seconds: 4.5 },
+    { show: "It has never read your company's private documents.", say: "But it has never read your company's private documents.", seconds: 5.5 }] },
+  { id: "idea", captions: [
+    { show: "So find the right pieces first. Then the model reads them.", say: "So first we find the right pieces. Then we let the model read them.", seconds: 6 },
+    { show: "This is called RAG. It has four steps.", say: "This is called RAG, and it has four steps: split, retrieve, augment, and generate.", seconds: 8 }] },
+  { id: "split", step: 1, captions: [
+    { show: "Step 1: Split. We cut 3 handbook files into pieces.", say: "Step one: split. We take three handbook files, and cut them into pieces.", seconds: 7.5 },
+    { show: "Now we have 9 cards, one per section.", say: "Now we have nine cards, one for each section.", seconds: 5 }] },
+  { id: "retrieve", step: 2, captions: [
+    { show: "Step 2: Retrieve. Keep only the words that matter.", say: "Step two: retrieve. Someone asks: can I expense a beer on a business trip? We keep only the words that matter.", seconds: 9.5 },
+    { show: "Search checks all 9 cards. Two share a word.", say: "Search checks all nine cards. Two of them share a word with the question.", seconds: 6 },
+    { show: "Each shared word adds points. Rare words add more.", say: "Each shared word adds points, and rare words add more.", seconds: 5 },
+    { show: "“trip” does not match “trips”. Search needs the exact word.", say: "Notice that trip does not match trips. This simple search needs the exact word.", seconds: 7 }] },
+  { id: "augment", step: 3, captions: [
+    { show: "Step 3: Augment. Number the two cards. Add rules.", say: "Step three: augment. We number the two cards, and add some rules, like: use only these sources.", seconds: 9 },
+    { show: "Rules, cards and question go in one message.", say: "The rules, the cards, and the question all go to the model in one message.", seconds: 6 }] },
+  { id: "generate", step: 4, captions: [
+    { show: "Step 4: Generate. The model writes an answer from the cards.", say: "Step four: generate. The model writes the answer: no, because alcohol is not covered.", seconds: 8 },
+    { show: "[1] means: this came from card 1. You can check it.", say: "The number one in brackets means this fact came from card one, so you can check it yourself.", seconds: 7 }] },
+  { id: "failure", step: 2, captions: [
+    { show: "Now a failure. We search for “vacation”.", say: "Now let's watch it fail. We ask: how much vacation do I get?", seconds: 6.5 },
+    { show: "The handbook says “annual leave”. No card matches.", say: "The handbook says annual leave, not vacation. So no card matches.", seconds: 6.5 },
+    { show: "So the model is not asked, and cannot guess.", say: "The model is not asked at all, so it cannot make up an answer.", seconds: 5.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Search finds the pieces. The model reads them.", say: "Remember this. Search finds the pieces, and the model reads them.", seconds: 6 },
+    { show: "If search misses, the model cannot answer.", say: "If search misses, even the best model cannot answer.", seconds: 5 },
+    { show: "Coming in lesson 4: search by meaning.", say: "In lesson four, we fix this by searching for meaning, instead of exact words.", seconds: 6.5 }] },
+];
+
+// The 9 cards: every "## " section of the 3 files in data/handbook.
+const FILES = {
+  "expenses.md": ["Meals while travelling", "Claim deadline", "Home office equipment"],
+  "leave.md": ["Annual leave", "Sick leave", "Parental leave"],
+  "security.md": ["Passwords", "Lost devices", "Customer data"],
+};
+
+// Draw the 3 x 3 grid. "extra" says what is special about a card: its data- attributes and notes.
+function addGrid(sceneId, { top, height, gap, attributes = "", every = "", extra = {} }) {
+  let html = "";
+  Object.entries(FILES).forEach(([file, sections], column) => {
+    const left = column * 408;
+    html += `<div class="file" style="left:${left}px;top:${top}px">${file}</div>`;
+    sections.forEach((section, row) => {
+      const { kind = "", data = "", notes = "" } = extra[section] ?? {};
+      const y = top + 46 + row * (height + gap);
+      html += `<div class="card ${kind}" ${data} ${every.replace("ROW", -row * gap)}
+        style="left:${left}px;top:${y}px;height:${height}px"><div>${section}</div>${notes}</div>`;
+    });
+  });
+  document.getElementById(sceneId).insertAdjacentHTML("afterbegin", `<div ${attributes}>${html}</div>`);
+}
+
+addGrid("split", { top: 80, height: 96, gap: 26, every: 'data-from="ROW" data-move="1:0"' });
+const match = (word) => `<div class="note good" data-in="1:1.2">matched: ${word}</div><div class="note good" data-in="2:0.3">score 2.30</div>`;
+addGrid("retrieve", { top: 80, height: 122, gap: 6, attributes: 'class="top" data-dim="3:0"', extra: {
+  "Meals while travelling": { data: 'data-on="1:1.2"', notes: match("business") },
+  "Claim deadline": { data: 'data-on="1:1.2"', notes: match("expense") },
+} });
+addGrid("failure", { top: 80, height: 122, gap: 6, attributes: 'class="top" data-out="2:0"', extra: {
+  "Annual leave": { kind: "warn", data: 'data-on="1:0.3"', notes: '<div class="note bad" data-in="1:0.3">not “vacation”</div>' },
+} });
+
+// Work out when every scene and caption starts.
+let clock = 0;
+for (const scene of SCENES) {
+  scene.start = clock;
+  scene.cues = scene.captions.map(({ seconds }) => { const at = clock - scene.start; clock += seconds; return at; });
+  scene.end = clock;
+  scene.element = document.getElementById(scene.id);
+  scene.timed = [...scene.element.querySelectorAll("[data-in],[data-out],[data-dim],[data-on],[data-move]")];
+}
+const DURATION = clock;
+const FADE = 0.4;
+const fade = (now, start, length = FADE) => Math.min(1, Math.max(0, (now - start) / length));
+const smooth = (x) => x * x * (3 - 2 * x);
+const captionText = document.querySelector("#caption span");
+
+// Draw second t. Returns a text that describes the picture: same text, same picture.
+function render(t) {
+  let picture = "";
+  t = Math.min(Math.max(t, 0), DURATION);
+  for (const scene of SCENES) {
+    const last = scene.end === DURATION;
+    const active = t >= scene.start && (t < scene.end || last);
+    scene.element.style.display = active ? "block" : "none";
+    if (!active) continue;
+
+    const now = t - scene.start;
+    const at = (cue) => { const [index, offset] = cue.split(":").map(Number); return scene.cues[index] + offset; };
+    const fadeIn = scene.start === 0 ? 1 : fade(now, 0);
+    const fadeOut = last ? 1 : 1 - fade(t, scene.end - FADE);
+    scene.element.style.opacity = Math.min(fadeIn, fadeOut).toFixed(2);
+    picture += scene.id + scene.element.style.opacity;
+
+    for (const element of scene.timed) {
+      const data = element.dataset;
+      let opacity = 1;
+      if (data.in) opacity *= fade(now, at(data.in));
+      if (data.out) opacity *= 1 - fade(now, at(data.out));
+      if (data.dim) opacity *= 1 - 0.88 * fade(now, at(data.dim));
+      element.style.opacity = opacity.toFixed(2);
+      if (data.on) element.classList.toggle("on", now >= at(data.on) && !(data.until && now >= at(data.until)));
+      if (data.move) element.style.transform = `translateY(${(data.from * (1 - smooth(fade(now, at(data.move), 1)))).toFixed(1)}px)`;
+      picture += [element.style.opacity, element.classList.contains("on"), element.style.transform];
+    }
+
+    const index = scene.cues.findLastIndex((cue) => now >= cue);
+    const begins = scene.cues[index];
+    captionText.textContent = scene.captions[index].show;
+    captionText.style.opacity = t < FADE ? 1 : fade(now, begins, 0.25).toFixed(2);
+    picture += index + captionText.style.opacity;
+    document.querySelectorAll("#steps span").forEach((step, i) => step.classList.toggle("on", i + 1 === scene.step));
+  }
+  return picture;
+}
+
+function showPoster() {
+  document.getElementById("length").textContent = `With voice and captions. About ${Math.round(DURATION / 60)} minutes.`;
+  document.getElementById("poster").style.display = "block";
+  document.getElementById("caption").style.display = "none";
+}
+
+// Play by itself for a person. The recorder adds "?record" and calls render(t) instead.
+render(0);
+if (!location.search.includes("record")) {
+  let time = 0, before = performance.now(), paused = false;
+  addEventListener("keydown", (event) => { if (event.key === " ") paused = !paused; });
+  requestAnimationFrame(function tick(now) {
+    if (!paused) render(time = (time + (now - before) / 1000) % DURATION);
+    before = now;
+    requestAnimationFrame(tick);
+  });
+}
+</script>
+</body>
+</html>
