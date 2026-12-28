@@ -33,3 +33,5 @@ If you changed the search, the prompt or the model, also run `uv run handbook ev
 - All documents, questions and examples are our own. Never add real company or personal data.
 - Never commit a key or password. Settings belong in `.env`, which Git ignores.
 - Do not remove a question or save a lower score only to make a check pass. If a lower score is right, explain why in the pull request.
+
+By contributing, you agree that your work is shared under the [Apache 2.0 license](LICENSE).

@@ -1,0 +1,23 @@
+# Dependabot suggests updates as pull requests. Our checks run on each one, and a person decides.
+version: 2
+updates:
+  # Python packages, from pyproject.toml and uv.lock
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week before using a new release, because harmful ones are often found within days.
+    # This does not delay security updates.
+    cooldown:
+      default-days: 7
+    groups:
+      python-packages:
+        patterns: ["*"]
+
+  # The tools used in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

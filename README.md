@@ -98,3 +98,7 @@ Lesson 1 is kept as the simplest explanation of the idea. The real application s
 [Architecture](docs/ARCHITECTURE.md) explains how the code is organised, and [Contributing](CONTRIBUTING.md) how to change it.
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.
+
+## License
+
+[Apache 2.0](LICENSE): you may use, change and share this project, also in a company. Keep the license and notices. To report a security problem, see [SECURITY.md](SECURITY.md).

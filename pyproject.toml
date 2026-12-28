@@ -6,6 +6,8 @@ version = "0.3.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
     "httpx>=0.28",             # talks to the language model over the web
     "pydantic-settings>=2.12", # reads and checks the settings
