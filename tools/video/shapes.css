@@ -1,0 +1,21 @@
+/* Ready-made shapes for the lesson videos, used from lesson 6 on: labels, a terminal, a bar
+   chart and a table. stage.css has the look that every lesson shares. */
+
+.label { position:absolute; font-size:28px; color:var(--soft); }
+.sub { margin-top:8px; font-size:30px; }
+
+/* A terminal. The text appears line by line. */
+.screen { position:absolute; left:20px; width:1160px; background:var(--ink); color:#fff; border-radius:14px; padding:20px 28px; font:26px/1.45 Consolas, monospace; white-space:pre-wrap; }
+.screen b { color:#9fd9ca; }
+
+/* A bar chart: name, bar and value next to each other. */
+.group { position:absolute; left:20px; width:300px; font-size:32px; line-height:64px; }
+.track { position:absolute; left:330px; width:600px; height:64px; background:#e9e6dc; border-radius:10px; overflow:hidden; }
+.track div { height:100%; background:var(--good); }
+.track .low { background:var(--bad); }
+.value { position:absolute; left:950px; font-size:42px; font-weight:700; line-height:64px; }
+
+table { position:absolute; left:20px; width:1160px; border-collapse:separate; border-spacing:0 10px; font-size:30px; }
+td, th { background:#fff; padding:13px 24px; text-align:left; }
+th { background:none; color:var(--soft); font-weight:400; font-size:28px; padding-block:0; }
+tr.on td { background:var(--goodbg); font-weight:700; }

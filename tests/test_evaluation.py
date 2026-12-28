@@ -4,13 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from handbook_assistant.documents import load_chunks
+from handbook_assistant.documents import Chunk, load_chunks
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import (
     Positions,
     Question,
     SavedScore,
     compare_with_saved,
+    holds_answer,
     is_correct,
     load_questions,
     save_score,
@@ -53,9 +54,23 @@ def test_admitting_not_knowing_is_right_only_when_there_is_no_answer() -> None:
     assert not is_correct(question, "You get 24 days.")
 
 
+@pytest.mark.parametrize(
+    ("source", "text", "right"),
+    [
+        ("a.pdf > A, page 3", "It costs\n5 euros.", True),  # pages and line breaks do not count
+        ("a.pdf > A, pages 3-4", "It costs 5 euros.", True),
+        ("a.pdf > A", "Another part of the same section.", False),
+        ("a.pdf > B", "It costs 5 euros.", False),
+    ],
+)
+def test_right_piece_of_a_long_section(source: str, text: str, right: bool) -> None:
+    question = ask_about("5").model_copy(update={"source": "a.pdf > A", "passage": "costs 5 euros"})
+    assert holds_answer(question, Chunk(source, text)) is right
+
+
 def test_real_questions_fit_the_real_handbook() -> None:
-    sources = {chunk.source for chunk in load_chunks(PROJECT / "data" / "handbook")}
-    assert load_questions(PROJECT / "data" / "evaluation" / "questions.toml", sources)
+    chunks = load_chunks(PROJECT / "data" / "handbook", limit=1200)
+    assert load_questions(PROJECT / "data" / "evaluation" / "questions.toml", chunks)
 
 
 @pytest.mark.parametrize(
@@ -68,13 +83,14 @@ def test_real_questions_fit_the_real_handbook() -> None:
         ("[[questions]]\n" + VALID.replace("same_words", "no_answer"), "or neither"),
         (f"[[questions]]\n{VALID}\n[[questions]]\n{VALID}", "used twice: a"),
         ("[[questions]]\n" + VALID.replace("> A", "> B"), "no such piece"),
+        ("[[questions]]\n" + VALID + 'passage = "other words"', 'with the words "other words"'),
     ],
 )
 def test_bad_question_files_are_refused(tmp_path: Path, text: str, message: str) -> None:
     path = tmp_path / "questions.toml"
     path.write_text(text)
     with pytest.raises(EvaluationError, match=message):
-        load_questions(path, {"a.md > A"})
+        load_questions(path, [Chunk("a.md > A", "A\nSome text")])
 
 
 @pytest.mark.parametrize(

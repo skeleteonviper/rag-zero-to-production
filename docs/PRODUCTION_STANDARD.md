@@ -39,8 +39,9 @@ A box is ticked only when the feature exists and is tested.
 - [ ] The app says "I could not find that" instead of guessing (10)
 
 **Documents**
-- [ ] PDF, Word and text files, with a clear error for unreadable ones (6)
-- [ ] Long texts are divided automatically. Today they are refused with a clear message, because models silently ignore the end (6)
+- [x] PDF, Word and text files, with a clear error for unreadable ones (6)
+- [x] Long texts are divided automatically, and nothing is ignored in silence (6)
+- [ ] Scanned documents (OCR), if the company has any. Today they are refused with a clear message
 - [ ] Changed files are updated and deleted files disappear from search (7)
 - [x] A new handbook replaces the old one completely or not at all, while people keep searching (5)
 - [x] The app refuses to search if the handbook was stored with a different embedding model (5)

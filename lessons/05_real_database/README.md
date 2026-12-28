@@ -207,4 +207,4 @@ SELECT source, text FROM chunks ORDER BY embedding <=> 'numbers of the question'
 2. Run `docker compose down`, start the database again, and search. Is the handbook still there?
 3. In PowerShell, run `$env:EMBEDDING_MODEL_NAME="all-minilm:22m"; uv run handbook search "vacation"`. What does the application say? Afterwards, run `Remove-Item Env:EMBEDDING_MODEL_NAME`.
 
-**Next:** Lesson 6 reads real documents, such as PDF and Word files, and cuts long texts by itself.
+**Next:** [Lesson 6](../06_real_documents/README.md) reads real documents, such as PDF and Word files, and cuts long texts by itself.

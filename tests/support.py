@@ -88,8 +88,8 @@ class FakeChunkStore:
         matches = [Match(chunk, _similarity(embedding, stored)) for chunk, stored in self._rows]
         return sorted(matches, key=lambda match: match.score, reverse=True)[:limit]
 
-    def sources(self) -> list[str]:
-        return [chunk.source for chunk, _ in self._rows]
+    def chunks(self) -> list[Chunk]:
+        return [chunk for chunk, _ in self._rows]
 
     def embedding_model(self) -> str | None:
         return self._model

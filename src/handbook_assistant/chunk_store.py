@@ -39,8 +39,8 @@ class ChunkStore(Protocol):
         """Return the pieces with the most similar embeddings, best first."""
         ...
 
-    def sources(self) -> list[str]:
-        """Say where every stored piece came from."""
+    def chunks(self) -> list[Chunk]:
+        """Return every stored piece."""
         ...
 
     def embedding_model(self) -> str | None:
@@ -96,11 +96,13 @@ class PostgresChunkStore:
                 ) from None
         return [Match(Chunk(source, text), score) for source, text, score in rows]
 
-    def sources(self) -> list[str]:
-        """Say where every stored piece came from."""
+    def chunks(self) -> list[Chunk]:
+        """Return every stored piece."""
         with explain_problems(), self._connection.transaction():
-            rows = self._connection.execute("SELECT source FROM chunks ORDER BY id").fetchall()
-        return [source for (source,) in rows]
+            rows = self._connection.execute(
+                "SELECT source, text FROM chunks ORDER BY id"
+            ).fetchall()
+        return [Chunk(source, text) for source, text in rows]
 
     def embedding_model(self) -> str | None:
         """Name the model that made the stored embeddings. None means nothing is stored."""

@@ -7,7 +7,7 @@ How the code is organised today, and the rules that keep it that way. The [READM
 `handbook ingest` prepares the documents. It runs once, and again when a document changes:
 
 ```
-cli.py  ->  ingestion.py   documents.py -> embedding_model.py -> chunk_store.py -> PostgreSQL
+cli.py  ->  ingestion.py   documents/ -> embedding_model.py -> chunk_store.py -> PostgreSQL
 ```
 
 `handbook ask` answers a question from what is stored:
@@ -29,7 +29,7 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `data/handbook/` | The company documents |
 | `data/evaluation/` | Questions with known answers, and the saved search score |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
-| `tools/` | Scripts that make the lesson videos |
+| `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
 
 `compose.yaml` starts the database on your own computer.
@@ -39,7 +39,7 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | Module | Its one job |
 |---|---|
 | `settings.py` | Read and check every setting. No other module reads the environment |
-| `documents.py` | Step 1: read documents and split them |
+| `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
 | `chunk_store.py` | Keep the pieces and find the closest ones. All SQL is here |
 | `ingestion.py` | Prepare the documents and store them |
@@ -55,7 +55,7 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 
 ## Rules
 
-1. **Only the command prints.** Other modules return values or raise an error, so the web API in lesson 11 can use them unchanged.
+1. **Only the command prints.** Other modules return values, raise an error or log a warning, so the web API in lesson 11 can use them unchanged.
 2. **Outside services stay behind an interface.** `ChatModel` and `EmbeddingModel` hide the providers, and `ChunkStore` hides the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.

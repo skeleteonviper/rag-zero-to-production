@@ -5,6 +5,8 @@
 #           other_words  asks for the same thing in everyday words
 #           no_answer    the handbook does not say, so the assistant must admit it
 #   source  the piece of the handbook that holds the answer
+#   passage words that stand next to the answer. A long section has several pieces, and only
+#           the one with these words is the right piece
 #   facts   what a correct answer must contain; "|" separates accepted ways to write it
 #
 # For a yes/no question, do not accept "not" alone: "the sources do not say" is not a "no".
@@ -84,6 +86,62 @@ question = "Can I paste customer data into public AI tools?"
 source = "security.md > Customer data"
 facts = ["no|never"]
 
+[[questions]]
+id = "train-or-flight"
+kind = "same_words"
+question = "How long may a train journey take before I can choose a flight?"
+source = "travel-policy.pdf > Trains and flights"
+passage = "less than 5 hours"
+facts = ["5|five"]
+
+[[questions]]
+id = "hotel-oslo"
+kind = "same_words"
+question = "What is the hotel limit per night in Oslo?"
+source = "travel-policy.pdf > Hotels"
+passage = "Limit per night: 190 euros"
+facts = ["190"]
+
+[[questions]]
+id = "kilometre-rate"
+kind = "same_words"
+question = "How much does the company pay per kilometre when I use my own car?"
+source = "travel-policy.pdf > During the trip"
+passage = "0.38 euros for each kilometre"
+facts = ["0.38"]
+
+[[questions]]
+id = "laundry"
+kind = "same_words"
+question = "When does the company pay for laundry on a trip?"
+source = "travel-policy.pdf > During the trip"
+passage = "more than 6 nights"
+facts = ["6|six"]
+
+[[questions]]
+id = "security-course"
+kind = "same_words"
+question = "On which day is the security course for new employees?"
+source = "onboarding-guide.docx > Your start > The first weeks"
+passage = "Security course, 45 minutes"
+facts = ["Day 2|second day"]
+
+[[questions]]
+id = "english-lessons"
+kind = "same_words"
+question = "When are the free English lessons?"
+source = "onboarding-guide.docx > How we work > Working hours and places"
+passage = "free English lessons"
+facts = ["Tuesday", "Thursday"]
+
+[[questions]]
+id = "visitor-photos"
+kind = "same_words"
+question = "Who can make an exception so that photos are allowed at an event?"
+source = "visitor-rules.txt"
+passage = "communication team can make an exception"
+facts = ["communication team"]
+
 # --- Everyday words ---
 
 [[questions]]
@@ -156,6 +214,54 @@ question = "Is it OK to put a client's details into ChatGPT?"
 source = "security.md > Customer data"
 facts = ["no|never"]
 
+[[questions]]
+id = "friends-couch"
+kind = "other_words"
+question = "I will sleep at a friend's place in Prague instead of a hotel. Can I buy her a gift?"
+source = "travel-policy.pdf > Hotels"
+passage = "small present"
+facts = ["25"]
+
+[[questions]]
+id = "roaming"
+kind = "other_words"
+question = "I am flying to Canada on Monday. What do I do so that using my phone there is not expensive?"
+source = "travel-policy.pdf > During the trip"
+passage = "travel data package"
+facts = ["package", "IT desk"]
+
+[[questions]]
+id = "overtime"
+kind = "other_words"
+question = "I worked 45 hours this week. Do I get money for that?"
+source = "onboarding-guide.docx > How we work > Working hours and places"
+passage = "Extra hours are not paid out"
+facts = ["8 weeks|eight weeks|time off|not paid"]
+
+[[questions]]
+id = "big-mistake"
+kind = "other_words"
+question = "I broke something important in our system. Will I be punished?"
+source = "onboarding-guide.docx > How we work > Working hours and places"
+passage = "punished for an honest mistake"
+facts = ["nobody|no one|not be punished|not punished|honest mistake"]
+
+[[questions]]
+id = "quit-early"
+kind = "other_words"
+question = "I started two months ago and want to leave. How much notice must I give?"
+source = "onboarding-guide.docx > Your first six months > Trial period"
+passage = "notice of 2 weeks"
+facts = ["2 weeks|two weeks"]
+
+[[questions]]
+id = "fire"
+kind = "other_words"
+question = "There is an alarm and I have a customer with me. Where do we go?"
+source = "visitor-rules.txt"
+passage = "small square opposite"
+facts = ["square"]
+
 # --- Not in the handbook ---
 
 [[questions]]
@@ -187,3 +293,13 @@ question = "How much can I spend on training courses?"
 id = "gym"
 kind = "no_answer"
 question = "Does the company pay for a gym membership?"
+
+[[questions]]
+id = "pet-insurance"
+kind = "no_answer"
+question = "Does the company pay for health insurance for my dog?"
+
+[[questions]]
+id = "new-laptop"
+kind = "no_answer"
+question = "How often do I get a new laptop?"

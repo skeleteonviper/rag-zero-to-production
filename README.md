@@ -103,7 +103,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | | **Part 2: Get good answers** | | |
 | 4 | [Search by meaning (embeddings)](lessons/04_search_by_meaning/README.md) | "Vacation" does not find "annual leave" | Done |
 | 5 | [A real database (Postgres + pgvector)](lessons/05_real_database/README.md) | Everything is re-read on every question | Done |
-| 6 | Real documents | PDFs, Word files, tables and long pages | |
+| 6 | [Real documents](lessons/06_real_documents/README.md) | PDFs, Word files, tables and long pages | Done |
 | 7 | Keeping the index correct | Files change or are deleted, but old answers stay | |
 | 8 | Hybrid search | Meaning search misses exact codes and names | |
 | 9 | Reranking | The right piece is found but not at the top | |

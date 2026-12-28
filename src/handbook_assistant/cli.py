@@ -1,6 +1,7 @@
 """The "handbook" command, for asking questions in a terminal."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 
@@ -26,6 +27,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
+
+    # Show warnings from every part of the application, such as a document we cannot read.
+    logging.basicConfig(format="Warning: %(message)s", level=logging.WARNING)
 
     options = _read_arguments(arguments)
     try:
@@ -81,7 +85,7 @@ def _run(options: argparse.Namespace) -> None:
         embedding_model = create_embedding_model(settings, client)
         model_name = settings.embedding_model_name
         if options.command == "ingest":
-            count = ingest(settings.handbook_folder, embedding_model, model_name, store)
+            count = ingest(settings, embedding_model, store)
             print(f"Stored {count} pieces of the handbook in the database.")
             return
 
@@ -89,7 +93,7 @@ def _run(options: argparse.Namespace) -> None:
         chat_model = create_chat_model(settings, client)
         assistant = HandbookAssistant(search, chat_model, settings.search_limit)
         if options.command == "evaluate":
-            run_evaluation(assistant, store.sources(), settings, options)
+            run_evaluation(assistant, store.chunks(), settings, options)
             return
 
         matches = assistant.search(options.question)
@@ -97,7 +101,7 @@ def _run(options: argparse.Namespace) -> None:
             _print_matches(matches)
             return
         if options.explain:
-            _print_steps(len(store.sources()), options.question, matches)
+            _print_steps(len(store.chunks()), options.question, matches)
         answer = assistant.answer(options.question, matches)
 
     print(answer.text)
