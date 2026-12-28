@@ -9,6 +9,8 @@ Known limit: a page with two columns of text is read from left to right over bot
 import logging
 import re
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -17,7 +19,9 @@ from typing import Any
 
 import pdfplumber
 from pdfminer.pdfdocument import PDFPasswordIncorrect
+from pdfminer.pdftypes import resolve1
 from pdfplumber.page import Page
+from pdfplumber.pdf import PDF
 from pdfplumber.utils.exceptions import PdfminerException
 
 from handbook_assistant.documents.sections import (
@@ -59,8 +63,9 @@ class Line:
 def read_pdf(path: Path) -> list[Section]:
     """Return one section per heading, with the page of every paragraph."""
     try:
-        with pdfplumber.open(path) as document:
+        with _noticed_damage() as damage, pdfplumber.open(path) as document:
             pages = [_read_page(page) for page in document.pages]
+            _check_all_pages_found(document)
     except (DocumentError, OSError):
         raise  # these already say what is wrong
     except Exception as error:
@@ -69,6 +74,8 @@ def read_pdf(path: Path) -> list[Section]:
         # Damaged files cause many kinds of errors in the library, without a common type.
         raise DocumentError("It is damaged or not a real PDF file.") from None
 
+    if damage:
+        logger.warning("%s: a part of the file is damaged. Some text may be missing.", path.name)
     empty = [number for number, lines in enumerate(pages, 1) if not lines]
     if len(empty) == len(pages):
         raise DocumentError(NO_TEXT)
@@ -83,6 +90,31 @@ def read_pdf(path: Path) -> list[Section]:
     if not lines:
         raise DocumentError(NO_TEXT)  # there were only page numbers
     return _find_structure(lines)
+
+
+@contextmanager
+def _noticed_damage() -> Iterator[list[logging.LogRecord]]:
+    """Collect the warnings of the library about data that it had to leave out."""
+    damage: list[logging.LogRecord] = []
+
+    def collect(record: logging.LogRecord) -> bool:
+        damage.append(record)
+        return False  # do not show it, because our own warning names the file
+
+    source = logging.getLogger("pdfminer.pdftypes")
+    source.setLevel(logging.WARNING)
+    source.addFilter(collect)
+    try:
+        yield damage
+    finally:
+        source.removeFilter(collect)
+
+
+def _check_all_pages_found(document: PDF) -> None:
+    """The file says how many pages it has. In a damaged file, the library may find fewer."""
+    expected = resolve1(resolve1(document.doc.catalog["Pages"]).get("Count"))
+    if isinstance(expected, int) and expected > len(document.pages):
+        raise DocumentError(f"It is damaged: only {len(document.pages)} of {expected} pages exist.")
 
 
 def _read_page(page: Page) -> list[Line]:
@@ -102,9 +134,10 @@ def _read_page(page: Page) -> list[Line]:
         x, y = (item["x0"] + item["x1"]) / 2, (item["top"] + item["bottom"]) / 2
         return not any(x0 <= x < x1 and top <= y < bottom for x0, top, x1, bottom in cells)
 
-    for line in page.filter(is_outside).extract_text_lines():
+    lines = page.filter(is_outside).extract_text_lines()
+    _check_letters(" ".join(line["text"] for line in lines))
+    for line in lines:
         text = line["text"]
-        _check_letters(text)
         middle = (line["top"] + line["bottom"]) / 2
         edge = middle < page.height * PAGE_EDGE or middle > page.height * (1 - PAGE_EDGE)
         size = median(char["size"] for char in line["chars"])
@@ -115,7 +148,10 @@ def _read_page(page: Page) -> list[Line]:
 
 
 def _check_letters(text: str) -> None:
-    """Refuse letters without a known meaning. They look like "(cid:12)", and are useless."""
+    """Refuse a page or table where most letters have no known meaning, such as "(cid:12)".
+
+    A few of them are normal, for example an unusual sign in front of a list.
+    """
     if text.count("(cid:") > len(text.split()) / 2:
         raise DocumentError(
             "Its letters cannot be read, because the file does not say what they mean. "
@@ -194,7 +230,10 @@ def _find_structure(lines: list[Line]) -> list[Section]:
                 outline.add_text(row, (line.page,))
             continue
         header = ()
-        if paragraph and not _continues(paragraph[-1], line, usual_space):
+        new_page = bool(paragraph) and paragraph[-1].page != line.page
+        if (new_page and is_heading(line)) or (
+            paragraph and not _continues(paragraph[-1], line, usual_space)
+        ):
             finish_paragraph()
         paragraph.append(line)
     finish_paragraph()

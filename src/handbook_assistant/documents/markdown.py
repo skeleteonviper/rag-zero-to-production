@@ -6,9 +6,10 @@ from pathlib import Path
 from handbook_assistant.documents.plain_text import read_utf8
 from handbook_assistant.documents.sections import Outline, Section, describe_table
 
-HEADING = re.compile(r"(##?)\s+(.+?)[\s#]*")
+HEADING = re.compile(r"(##?)\s+(.+?)(?:\s+#+)?\s*")  # "## Food ##" is written by some programs
 LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
-FENCE = re.compile(r"\s*(```|~~~)")  # the first and last line of an example with code
+# The first and last line of an example with code. The first one may name the language.
+FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)")
 
 
 def read_markdown(path: Path) -> list[Section]:
@@ -50,12 +51,12 @@ def _lines(text: str) -> list[tuple[re.Match[str] | None, bool, str]]:
     lines = []
     fence = ""  # inside an example, "# " starts a comment and not a heading
     for line in text.splitlines():
-        mark = FENCE.match(line)
+        mark = FENCE.fullmatch(line)
         is_code = bool(fence or mark)
         if mark and not fence:
             fence = mark[1]
-        elif mark and mark[1] == fence:
-            fence = ""
+        elif mark and mark[1].startswith(fence) and not mark[2].strip():
+            fence = ""  # the last line has at least as many signs as the first one
         lines.append((None if is_code else HEADING.fullmatch(line), is_code, line))
     return lines
 

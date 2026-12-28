@@ -1,5 +1,6 @@
 """Step 1: reading Word files."""
 
+import logging
 from pathlib import Path
 
 import docx
@@ -72,6 +73,18 @@ def words(text: str) -> str:
 )
 def test_text_in_unusual_places(tmp_path: Path, xml: str, expected: list[str]) -> None:
     assert read_body(tmp_path, xml) == expected
+
+
+def test_formulas_and_special_signs_give_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    math = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    half = "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>"
+    formula = f"<w:p>{words('Pay ')}<m:oMath {math}>{half}</m:oMath></w:p>"
+    sign = "<w:p><w:r><w:t>Pay </w:t><w:sym w:font='Symbol' w:char='F0A3'/></w:r></w:p>"
+    with caplog.at_level(logging.WARNING):
+        assert read_body(tmp_path, formula + sign) == ["Pay 1/2", "Pay [unknown sign]"]
+    assert caplog.text.count("cannot read exactly") == 1
 
 
 def test_tables_inside_tables_are_read(tmp_path: Path) -> None:

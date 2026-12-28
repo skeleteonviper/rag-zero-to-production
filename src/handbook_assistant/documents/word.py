@@ -4,6 +4,7 @@ A Word file is a tree of XML elements. We walk through the tree ourselves, becau
 functions of the library leave out text in text boxes, forms, footnotes and accepted changes.
 """
 
+import logging
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,9 +19,21 @@ from docx.text.paragraph import Paragraph
 from handbook_assistant.documents.sections import Outline, Section, describe_table
 from handbook_assistant.errors import DocumentError
 
+logger = logging.getLogger(__name__)
+
 PARAGRAPH, TABLE, ROW, CELL = qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")
-TEXT = qn("w:t")
-OTHER_SIGNS = {qn("w:tab"): " ", qn("w:br"): "\n", qn("w:cr"): "\n", qn("w:noBreakHyphen"): "-"}
+MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+TEXT = {qn("w:t"), f"{MATH}t"}
+SYMBOL, FORMULA = qn("w:sym"), f"{MATH}oMath"
+OTHER_SIGNS = {
+    qn("w:tab"): " ",
+    qn("w:br"): "\n",
+    qn("w:cr"): "\n",
+    qn("w:noBreakHyphen"): "-",
+    SYMBOL: "[unknown sign]",  # its number only has a meaning in one special font
+}
+# In a formula, "1/2" must not become "12".
+BEFORE_PART = {f"{MATH}den": "/", f"{MATH}sup": "^", f"{MATH}sub": "_"}
 # Text that was moved away, and the second copy of a text box for old versions of Word.
 LEFT_OUT = {
     qn("w:moveFrom"),
@@ -31,7 +44,15 @@ LEFT_OUT = {
 def read_word(path: Path) -> list[Section]:
     """Return one section per heading. Word stores headings as styles, such as "Heading 2"."""
     try:
-        return _read(docx.Document(str(path)))
+        document = docx.Document(str(path))
+        sections = _read(document)
+        if next(_find(document.element.body, SYMBOL, FORMULA), None) is not None:
+            logger.warning(
+                "%s: it contains formulas or special signs, which we cannot read exactly. "
+                "Check what search finds for them.",
+                path.name,
+            )
+        return sections
     except OSError:
         raise  # the file cannot be opened, for example because we may not read it
     except Exception:
@@ -81,11 +102,11 @@ def _text(element: Any) -> str:
     """Return all text inside an element, with text boxes and tables inside a cell."""
     if element.tag in LEFT_OUT:
         return ""
-    if element.tag == TEXT:
+    if element.tag in TEXT:
         return element.text or ""
     if element.tag in OTHER_SIGNS:
         return OTHER_SIGNS[element.tag]
-    text = "".join(_text(child) for child in element)
+    text = BEFORE_PART.get(element.tag, "") + "".join(_text(child) for child in element)
     return f"\n{text}\n" if element.tag == PARAGRAPH else text
 
 

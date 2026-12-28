@@ -42,6 +42,12 @@ def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
     ]
 
 
+def test_signs_that_look_like_headings_or_code(tmp_path: Path) -> None:
+    text = "# C#\n## F ##\n```one line```\n## Long\n````md\n```\n## no heading\n````\n## End\nYes."
+    assert [heading for heading, _ in read(tmp_path, text)] == ["F", "Long", "End"]
+    assert read(tmp_path, "# C#\nText.") == [("C#", ["Text."])]
+
+
 def test_table_rows_make_sense_alone(tmp_path: Path) -> None:
     text = "Limits:\n| City | Limit |\n|:-----|------:|\n| Oslo | 190 |\n| Rome | |\nAsk us."
     assert read(tmp_path, text) == [

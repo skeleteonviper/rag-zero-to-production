@@ -10,6 +10,8 @@ from handbook_assistant.documents.sections import Block
 from handbook_assistant.errors import DocumentError
 from pdf_file import PdfPage, save_pdf
 
+TRAVEL_POLICY = Path(__file__).parents[1] / "data" / "handbook" / "travel-policy.pdf"
+
 
 def texts(path: Path) -> list[str]:
     return [block.text for section in read_pdf(path) for block in section.blocks]
@@ -136,6 +138,41 @@ def test_one_page_without_text_gives_a_warning(
     with caplog.at_level(logging.WARNING):
         read_pdf(save_pdf(tmp_path / "mixed.pdf", PdfPage().write("Text."), PdfPage()))
     assert "mixed.pdf: found no text on page 2" in caplog.text
+
+
+def test_missing_pages_are_noticed(tmp_path: Path) -> None:
+    path = save_pdf(tmp_path / "a.pdf", PdfPage().write("One."), PdfPage().write("Two."))
+    path.write_bytes(path.read_bytes().replace(b"/Count 2", b"/Count 3"))
+    with pytest.raises(DocumentError, match="only 2 of 3 pages"):
+        read_pdf(path)
+
+
+def test_lost_data_gives_a_warning(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """The real policy, with a few damaged bytes in the middle."""
+    content = bytearray(TRAVEL_POLICY.read_bytes())
+    content[8271:8291] = b"\x00" * 20
+    (tmp_path / "a.pdf").write_bytes(content)
+    with caplog.at_level(logging.WARNING):
+        read_pdf(tmp_path / "a.pdf")
+    assert caplog.messages == ["a.pdf: a part of the file is damaged. Some text may be missing."]
+
+
+def test_one_unknown_sign_does_not_stop_us(tmp_path: Path) -> None:
+    page = (
+        PdfPage()
+        .write(r"\(cid:127\)")
+        .write("Dogs are welcome in the of-", r"\(cid:1\)ce.", space=9)
+    )
+    assert "welcome" in texts(save_pdf(tmp_path / "a.pdf", page))[1]
+
+
+def test_headings_on_two_pages_stay_apart(tmp_path: Path) -> None:
+    pages = [
+        PdfPage().write("Lunch is at noon in the kitchen.").write("Rules", size=20, space=20),
+        PdfPage().write("Dogs", size=20).write("Dogs are welcome in the office.", space=10),
+    ]
+    sections = read_pdf(save_pdf(tmp_path / "a.pdf", *pages))
+    assert [section.heading for section in sections] == ["", "Rules", "Dogs"]
 
 
 def test_password_is_explained(tmp_path: Path) -> None:

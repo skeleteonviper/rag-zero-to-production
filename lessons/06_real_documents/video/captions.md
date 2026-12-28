@@ -55,13 +55,13 @@ Voice: We leave out page numbers, and join sentences that continue on the next p
 
 Voice: Tables need care. One row alone means nothing.
 
-"Oslo   190 euros   Not charged: What does this mean?"
+"Oslo   190 euros: What does this mean?"
 
 **0:57 So every row gets its column names.**
 
 Voice: So we write the name of the column next to each value.
 
-"City: Oslo; Limit per night: 190 euros: City tax: Not charged"
+"City: Oslo; Limit per night: 190 euros: every value has its name"
 
 ## Cutting long sections
 
