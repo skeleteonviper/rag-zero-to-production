@@ -2,13 +2,20 @@
 
 How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the finished application we are building towards.
 
-## The flow of one question
+## Two flows
+
+`handbook ingest` prepares the documents. It runs once, and again when a document changes:
 
 ```
-cli.py  ->  settings.py    read and check the settings
-        ->  documents.py   split the handbook into pieces
-        ->  search.py      give every piece its embedding (embedding_model.py)
-        ->  assistant.py   search.py -> prompt.py -> chat_model.py
+cli.py  ->  ingestion.py   documents.py -> embedding_model.py -> chunk_store.py -> PostgreSQL
+```
+
+`handbook ask` answers a question from what is stored:
+
+```
+cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py -> PostgreSQL
+                           prompt.py
+                           chat_model.py
         ->  the answer, with its sources
 ```
 
@@ -17,12 +24,15 @@ cli.py  ->  settings.py    read and check the settings
 | Folder | Contents |
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
+| `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents |
 | `data/evaluation/` | Questions with known answers, and the saved search score |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos |
 | `docs/` | Documents about the whole project |
+
+`compose.yaml` starts the database on your own computer.
 
 ## Modules
 
@@ -31,6 +41,9 @@ cli.py  ->  settings.py    read and check the settings
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `documents.py` | Step 1: read documents and split them |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
+| `chunk_store.py` | Keep the pieces and find the closest ones. All SQL is here |
+| `ingestion.py` | Prepare the documents and store them |
+| `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: find the pieces closest in meaning |
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer |
@@ -43,7 +56,8 @@ cli.py  ->  settings.py    read and check the settings
 ## Rules
 
 1. **Only the command prints.** Other modules return values or raise an error, so the web API in lesson 11 can use them unchanged.
-2. **Outside services stay behind an interface.** `ChatModel` and `EmbeddingModel` hide the providers. Tests use fake ones.
+2. **Outside services stay behind an interface.** `ChatModel` and `EmbeddingModel` hide the providers, and `ChunkStore` hides the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
-5. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.
+5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
+6. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.

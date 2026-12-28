@@ -14,6 +14,14 @@ updates:
       python-packages:
         patterns: ["*"]
 
+  # The database in compose.yaml
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
   # The tools used in .github/workflows
   - package-ecosystem: github-actions
     directory: /

@@ -1,11 +1,14 @@
 """Helpers that several test files import."""
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from handbook_assistant.chunk_store import Match
+from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding
 from handbook_assistant.errors import ModelError
 
@@ -66,3 +69,31 @@ class FakeEmbeddingModel:
     def _embed(self, text: str) -> Embedding:
         found = [float(any(word in text.lower() for word in topic)) for topic in self.TOPICS]
         return [*found, 0.1]  # the last number is never zero, like in a real embedding
+
+
+class FakeChunkStore:
+    """Keeps the pieces in memory, so that most tests need no database."""
+
+    def __init__(self) -> None:
+        self._rows: list[tuple[Chunk, Embedding]] = []
+        self._model: str | None = None
+
+    def replace_all(
+        self, chunks: list[Chunk], embeddings: list[Embedding], embedding_model: str
+    ) -> None:
+        self._rows = list(zip(chunks, embeddings, strict=True))
+        self._model = embedding_model
+
+    def find_closest(self, embedding: Embedding, limit: int) -> list[Match]:
+        matches = [Match(chunk, _similarity(embedding, stored)) for chunk, stored in self._rows]
+        return sorted(matches, key=lambda match: match.score, reverse=True)[:limit]
+
+    def sources(self) -> list[str]:
+        return [chunk.source for chunk, _ in self._rows]
+
+    def embedding_model(self) -> str | None:
+        return self._model
+
+
+def _similarity(first: Embedding, second: Embedding) -> float:
+    return math.sumprod(first, second) / (math.hypot(*first) * math.hypot(*second))

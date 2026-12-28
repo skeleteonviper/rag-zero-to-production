@@ -13,6 +13,10 @@ class DocumentError(HandbookAssistantError):
     """The company documents cannot be read."""
 
 
+class DatabaseError(HandbookAssistantError):
+    """The database cannot be used, or does not hold what we need."""
+
+
 class EvaluationError(HandbookAssistantError):
     """The questions or the saved score cannot be used."""
 

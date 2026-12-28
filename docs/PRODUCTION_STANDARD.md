@@ -30,7 +30,7 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Full answers and searches tested with a paid provider. So far: Ollama for real, and the hosted formats with a stand-in (when we have a key)
 - [x] Search model chosen by settings too: local or hosted (4)
 - [x] Tests, code checks and exact package versions, run on every change (2)
-- [ ] Database changes are versioned and can be undone (5)
+- [x] Database changes are versioned and can be undone (5)
 
 **Answer quality**
 - [x] Question set with known answers, including questions with no answer (3)
@@ -42,7 +42,8 @@ A box is ticked only when the feature exists and is tested.
 - [ ] PDF, Word and text files, with a clear error for unreadable ones (6)
 - [ ] Long texts are divided automatically. Today they are refused with a clear message, because models silently ignore the end (6)
 - [ ] Changed files are updated and deleted files disappear from search (7)
-- [ ] The app refuses to start if the index was built with a different model (7)
+- [x] A new handbook replaces the old one completely or not at all, while people keep searching (5)
+- [x] The app refuses to search if the handbook was stored with a different embedding model (5)
 
 **Application**
 - [ ] API with input checks, clear errors, health checks and streaming (11)
@@ -63,12 +64,13 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Logs, measurements and tracing for each request, with alerts (19)
 - [ ] User feedback feeds the question set (19)
 - [ ] Time limits, safe retries and a clear message when the model is down (20)
+- [ ] The app's database account can do only what it needs (21)
 - [ ] Containers run without administrator rights (21)
 - [ ] Packages and containers scanned for known problems (22)
 - [ ] Releases can be rolled back, and we have practised it (22)
 - [ ] Backups restored successfully in a test (23)
 - [ ] Written steps for common failures (23)
-- [ ] Speed and capacity measured under load, with limits written down (24)
+- [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (24)
 
 ## What we cannot promise
 

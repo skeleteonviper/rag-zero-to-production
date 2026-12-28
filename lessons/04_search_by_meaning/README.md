@@ -167,7 +167,7 @@ EMBEDDING_QUESTION_PREFIX="Represent the query for retrieving supporting documen
 EMBEDDING_DOCUMENT_PREFIX="Represent the document for retrieval: "
 ```
 
-After any change, run `uv run handbook evaluate` to see if it is better **for your documents**.
+After any change, run `uv run handbook evaluate` to see if it is better **for your documents**. From lesson 5 on, run `uv run handbook ingest` first, because the embeddings are stored.
 
 **What we tested:** real searches with the four Ollama models above. OpenAI, Gemini and Voyage refused our made-up key with a clear message, but we have no paid key to run a real search there.
 

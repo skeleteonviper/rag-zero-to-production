@@ -1,22 +1,33 @@
 """The "handbook" command, as a person uses it."""
 
 import shutil
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 
 from handbook_assistant import cli
 from handbook_assistant.errors import ModelError
-from support import TEST_HANDBOOK, TEST_QUESTIONS, FakeChatModel, FakeEmbeddingModel
+from support import (
+    TEST_HANDBOOK,
+    TEST_QUESTIONS,
+    FakeChatModel,
+    FakeChunkStore,
+    FakeEmbeddingModel,
+)
 
 
 @pytest.fixture(autouse=True)
-def test_handbook(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use the test handbook, and search without a real model."""
+def test_handbook(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Store the test handbook. No real model or database is needed."""
+    store = FakeChunkStore()
+    monkeypatch.setattr(cli, "open_chunk_store", lambda settings: nullcontext(store))
     monkeypatch.setenv("HANDBOOK_FOLDER", str(TEST_HANDBOOK))
     monkeypatch.setattr(
         cli, "create_embedding_model", lambda settings, client: FakeEmbeddingModel()
     )
+    assert cli.main(["ingest"]) == 0
+    assert "Stored 4 pieces" in capsys.readouterr().out
 
 
 def use_model(monkeypatch: pytest.MonkeyPatch, answer: str | ModelError) -> None:
@@ -105,7 +116,7 @@ def test_check_fails_when_search_gets_worse(
     assert cli.main(["evaluate", "--check"]) == 0
 
     # Break the search on purpose: this model no longer knows the word "puppy".
-    monkeypatch.setattr(FakeEmbeddingModel, "TOPICS", (("coffee",), ("closing", "closes")))
+    monkeypatch.setattr(FakeEmbeddingModel, "TOPICS", (("cat",), ("coffee",), ("closing",)))
     capsys.readouterr()
     assert cli.main(["evaluate", "--check"]) == 1
     output = capsys.readouterr()

@@ -17,9 +17,9 @@ def test_free_local_model_is_the_default() -> None:
     settings = load_settings()
     assert settings.model_provider == "ollama"
     assert settings.model_name == "qwen3.5:4b"
-    assert settings.model_url == "http://localhost:11434/v1"
+    assert settings.model_url == "http://127.0.0.1:11434/v1"
     assert settings.embedding_model_name == "embeddinggemma-2:270m"
-    assert settings.embedding_model_url == "http://localhost:11434/v1"
+    assert settings.embedding_model_url == "http://127.0.0.1:11434/v1"
 
 
 def test_the_two_models_can_use_different_services(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,3 +98,19 @@ def test_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SettingsError) as caught:
         load_settings()
     assert "secret-key" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("host", "chosen", "expected"),
+    [
+        ("127.0.0.1", "", "prefer"),
+        ("db.example.com", "", "verify-full"),  # the password and handbook cross a network
+        ("database", "disable", "disable"),  # for example, two containers side by side
+    ],
+)
+def test_connection_to_another_computer_is_protected(
+    monkeypatch: pytest.MonkeyPatch, host: str, chosen: str, expected: str
+) -> None:
+    monkeypatch.setenv("DATABASE_HOST", host)
+    monkeypatch.setenv("DATABASE_SSLMODE", chosen)
+    assert load_settings().database_sslmode == expected

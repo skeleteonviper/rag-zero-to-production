@@ -2,15 +2,18 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.4.0"
+version = "0.5.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
+    "alembic>=1.18",           # changes the database tables in small, numbered steps
     "httpx>=0.28",             # talks to the models over the web
     "pydantic-settings>=2.12", # reads and checks the settings
+    "psycopg[binary]>=3.3",    # talks to PostgreSQL
+    "sqlalchemy>=2.0",         # Alembic changes the tables through it
 ]
 
 [project.scripts]
@@ -29,6 +32,10 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
+
+[tool.alembic]
+# Where the numbered database changes are. "uv run alembic upgrade head" applies them.
+script_location = "%(here)s/src/handbook_assistant/migrations"
 
 # --- Checks -----------------------------------------------------------------
 
@@ -58,6 +65,7 @@ mypy_path = "tests"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"] # lets tests import support.py
+markers = ["database: needs the real database in Docker"]
 # Fail when less than 90% of the application is covered by tests.
 addopts = "--import-mode=importlib --strict-markers --cov=handbook_assistant --cov-branch --cov-fail-under=90"
 

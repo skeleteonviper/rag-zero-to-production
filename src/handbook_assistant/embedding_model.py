@@ -50,6 +50,8 @@ class OpenAIStyleEmbeddingModel:
         for start in range(0, len(texts), BATCH_SIZE):
             batch = texts[start : start + BATCH_SIZE]
             embeddings.extend(self._embed([self._document_prefix + text for text in batch]))
+        if len({len(embedding) for embedding in embeddings}) > 1:
+            raise ModelError("The embedding model sent lists of different lengths. Try again.")
         return embeddings
 
     def embed_question(self, question: str) -> Embedding:

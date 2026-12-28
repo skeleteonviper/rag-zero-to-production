@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 5 walkthrough: A real database</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<style>
+  .label { position:absolute; font-size:28px; color:var(--soft); }
+  .screen { position:absolute; left:20px; width:1160px; background:var(--ink); color:#fff; border-radius:14px; padding:20px 28px; font:28px/1.45 Consolas, monospace; white-space:pre-wrap; }
+  .screen b { color:#9fd9ca; }
+  .group { position:absolute; left:20px; width:300px; font-size:32px; line-height:64px; }
+  .track { position:absolute; left:330px; width:600px; height:64px; background:#e9e6dc; border-radius:10px; overflow:hidden; }
+  .track div { height:100%; background:var(--good); }
+  .track .low { background:var(--bad); }
+  .value { position:absolute; left:960px; font-size:48px; font-weight:700; line-height:64px; }
+  table { position:absolute; left:60px; width:1080px; border-collapse:separate; border-spacing:0 10px; font-size:32px; }
+  td, th { background:#fff; padding:13px 24px; text-align:left; }
+  th { background:none; color:var(--soft); font-weight:400; font-size:28px; padding-block:0; }
+  tr.on td { background:var(--goodbg); font-weight:700; }
+</style>
+</head>
+<body>
+<div id="top"><b>Lesson 5: A real database</b><div id="steps"><span>1 Idea</span><span>2 How it works</span><span>3 Results</span><span>4 Safe to use</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:40px;width:360px;height:180px"><div class="big">One question</div></div>
+  <div class="arrow" style="left:380px;top:105px;width:80px">→</div>
+  <div class="box mid badbox" style="left:460px;top:40px;width:720px;height:180px"><div class="big bad">Read the whole handbook again</div><div style="margin-top:8px;font-size:32px">every piece, for every question</div></div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:260px">Time for one search</div>
+    <div class="group" style="top:310px">9 pieces</div>
+    <div class="track" style="top:310px"><div class="low" style="width:11%"></div></div>
+    <div class="value" style="top:310px">8 s</div>
+    <div class="group" style="top:400px">200 pieces</div>
+    <div class="track" style="top:400px"><div class="low" style="width:100%"></div></div>
+    <div class="value bad" style="top:400px">70 s</div>
+  </div>
+</div>
+
+<!-- 2. The idea: a library -->
+<div class="scene" id="library">
+  <div class="box mid" style="left:20px;top:60px;width:340px;height:200px"><div class="big">Books</div><div style="font-size:30px;margin-top:8px">read once</div></div>
+  <div class="arrow" style="left:360px;top:135px;width:80px">→</div>
+  <div class="box mid goodbox" style="left:440px;top:60px;width:320px;height:200px"><div class="big good">Catalogue</div><div style="font-size:30px;margin-top:8px">one card for each book</div></div>
+  <div data-in="1:0">
+    <div class="arrow" style="left:760px;top:135px;width:80px">←</div>
+    <div class="box mid" style="left:840px;top:60px;width:340px;height:200px"><div class="big">Your question</div><div style="font-size:30px;margin-top:8px">needs only the catalogue</div></div>
+    <div class="abs big mid good" style="left:20px;top:330px;width:1160px;font-size:44px">Prepare once, ask many times</div>
+  </div>
+</div>
+
+<!-- 3. Ingestion and questions -->
+<div class="scene" id="flow">
+  <div class="label" style="left:20px;top:0"><b>Ingestion:</b> once, and again when a document changes</div>
+  <div class="box mid" style="left:20px;top:46px;width:230px;height:120px"><div class="big">Read</div></div>
+  <div class="arrow" style="left:250px;top:82px;width:80px">→</div>
+  <div class="box mid" style="left:330px;top:46px;width:230px;height:120px"><div class="big">Cut</div></div>
+  <div class="arrow" style="left:560px;top:82px;width:80px">→</div>
+  <div class="box mid" style="left:640px;top:46px;width:230px;height:120px"><div class="big">Numbers</div></div>
+  <div class="arrow" data-in="1:0" style="left:870px;top:82px;width:80px">→</div>
+  <div class="box mid goodbox" data-in="1:0" style="left:950px;top:46px;width:230px;height:420px"><div class="big good">Database</div><div style="font-size:30px;margin-top:10px">PostgreSQL<br>with pgvector</div></div>
+  <div data-in="2:0">
+    <div class="label" style="left:20px;top:300px"><b>Every question</b></div>
+    <div class="box mid" style="left:20px;top:346px;width:230px;height:120px"><div class="big">Question</div></div>
+    <div class="arrow" style="left:250px;top:382px;width:80px">→</div>
+    <div class="box mid" style="left:330px;top:346px;width:230px;height:120px"><div class="big">Numbers</div></div>
+    <div class="arrow" style="left:560px;top:382px;width:80px">→</div>
+    <div class="box mid" style="left:640px;top:346px;width:230px;height:120px"><div class="big">Closest 3</div></div>
+    <div class="arrow" style="left:870px;top:382px;width:80px">↔</div>
+  </div>
+</div>
+
+<!-- 4. Docker -->
+<div class="scene" id="docker">
+  <div class="box" style="left:20px;top:30px;width:1160px;height:270px;border-style:dashed"><div class="big mid">Docker container: a closed box</div></div>
+  <div class="box mid goodbox" style="left:120px;top:120px;width:450px;height:140px"><div class="big good">PostgreSQL</div><div style="font-size:30px">the database</div></div>
+  <div class="box mid goodbox" style="left:630px;top:120px;width:450px;height:140px"><div class="big good">pgvector</div><div style="font-size:30px">compares meanings</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:340px;width:1160px;height:130px"><div class="big">One place for everything</div><div style="margin-top:6px;font-size:32px">later also users, permissions and conversations</div></div>
+</div>
+
+<!-- 5. Run it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:10px;height:470px">&gt; docker compose up --detach --wait
+<span data-in="1:0">&gt; uv run alembic upgrade head
+</span><span data-in="2:0">&gt; uv run handbook ingest
+<b>Stored 9 pieces of the handbook in the database.</b>
+</span><span data-in="3:0">
+&gt; uv run handbook search "How much vacation do I have?"
+<b>  score 0.68  leave.md &gt; Annual leave</b>
+  score 0.66  leave.md &gt; Sick leave
+  score 0.64  leave.md &gt; Parental leave</span></div>
+</div>
+
+<!-- 6. The result -->
+<div class="scene" id="result">
+  <div class="label" style="left:20px;top:0">Time for one search, with 200 pieces</div>
+  <div class="group" style="top:50px">Lesson 4</div>
+  <div class="track" style="top:50px"><div class="low" style="width:100%"></div></div>
+  <div class="value bad" style="top:50px">70 s</div>
+  <div class="group" style="top:140px">Lesson 5</div>
+  <div class="track" style="top:140px"><div style="width:3.6%"></div></div>
+  <div class="value good" style="top:140px">2.5 s</div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:250px;width:1160px;height:220px"><div class="big">Quality stayed the same</div><div style="margin-top:12px;font-size:34px">Search: <b class="good">20 of 20</b> &nbsp;&nbsp;&nbsp; Answers: <b class="good">26 of 26</b></div></div>
+</div>
+
+<!-- 7. Safe to use -->
+<div class="scene" id="safe">
+  <div class="box mid goodbox" style="left:20px;top:20px;width:1160px;height:130px"><div class="big good">All or nothing</div><div style="margin-top:6px;font-size:32px">If storing fails, the old handbook stays complete</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:180px;width:1160px;height:130px"><div class="big good">The right model</div><div style="margin-top:6px;font-size:32px">Another embedding model? The application stops and tells you</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:340px;width:1160px;height:130px"><div class="big good">Numbered table changes</div><div style="margin-top:6px;font-size:32px">Each one can be repeated, and undone</div></div>
+</div>
+
+<!-- 8. The limit -->
+<div class="scene" id="limit">
+  <div class="box mid" style="left:20px;top:60px;width:340px;height:180px"><div class="big">leave.md</div><div style="font-size:32px;margin-top:8px">24 → <b class="good">30 days</b></div></div>
+  <div class="box mid badbox" style="left:430px;top:60px;width:340px;height:180px"><div class="big">Database</div><div style="font-size:32px;margin-top:8px">still <b class="bad">24 days</b></div></div>
+  <div class="box mid badbox" style="left:840px;top:60px;width:340px;height:180px"><div class="big">Answer</div><div style="font-size:32px;margin-top:8px"><b class="bad">24 days</b></div></div>
+  <div class="arrow" style="left:770px;top:125px;width:70px">→</div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:300px;width:1160px;height:150px"><div class="big good">After every change: uv run handbook ingest</div><div style="margin-top:8px;font-size:32px">Lesson 7 works on this</div></div>
+</div>
+
+<!-- 9. The takeaway -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:120px;top:60px;width:960px;height:180px"><div class="big good" style="font-size:44px">Prepare once, ask many times</div></div>
+  <div class="box mid" data-in="1:0" style="left:120px;top:300px;width:960px;height:150px"><div class="big">Lesson 6: real documents</div><div style="margin-top:8px;font-size:32px">PDF, Word, and long texts</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 5", title: "A real database", line: "Prepare once, ask many times" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", captions: [
+    { show: "Every question read the whole handbook again.", say: "Until now, our application forgot everything after each question. Then it read the whole handbook again.", seconds: 8 },
+    { show: "With 200 pieces: 70 seconds for one search.", say: "With nine pieces, one search takes eight seconds. With two hundred, it takes seventy.", seconds: 7.5 }] },
+  { id: "library", step: 1, captions: [
+    { show: "A library reads its books once.", say: "Think of a library. Every book was read once, and got a card in the catalogue.", seconds: 6.75 },
+    { show: "Your question needs only the catalogue.", say: "Your question needs only the catalogue. So we prepare once, and ask many times.", seconds: 7.25 }] },
+  { id: "flow", step: 2, captions: [
+    { show: "Read, cut, and turn into numbers.", say: "We read the documents, cut them into pieces, and turn each piece into numbers.", seconds: 6.5 },
+    { show: "Store it all in a database: this is ingestion.", say: "Then we store everything in a database. This preparation is called ingestion.", seconds: 6.5 },
+    { show: "Each question only looks for the closest pieces.", say: "For each question, only the question gets new numbers. The database finds the three closest pieces.", seconds: 8.25 }] },
+  { id: "docker", step: 2, captions: [
+    { show: "PostgreSQL runs in Docker, a closed box.", say: "Our database is PostgreSQL. It runs in Docker, a closed box, so you do not have to install it.", seconds: 8.5 },
+    { show: "One database for everything.", say: "Later, the same database can also keep users, permissions and conversations.", seconds: 7 }] },
+  { id: "run", step: 2, captions: [
+    { show: "Start the database.", say: "Let us try it. First, we start the database.", seconds: 5.25 },
+    { show: "Create its table.", say: "Then we create its table.", seconds: 3 },
+    { show: "Store the handbook, once.", say: "Now we store the handbook. We do this only once.", seconds: 5.25 },
+    { show: "Ask. The database finds “Annual leave”.", say: "And we ask. The same results as before, but now from the database.", seconds: 6.25 }] },
+  { id: "result", step: 3, captions: [
+    { show: "From 70 seconds to 2.5.", say: "With two hundred pieces, one search took seventy seconds. Now it takes two and a half.", seconds: 7.5 },
+    { show: "Faster, and still just as good.", say: "And the quality stayed the same. All twenty-six answers are correct.", seconds: 6 }] },
+  { id: "safe", step: 4, captions: [
+    { show: "All or nothing.", say: "It is also safe to use. If storing fails halfway, the old handbook stays complete.", seconds: 7.5 },
+    { show: "The wrong model is refused.", say: "If you change the embedding model, the application stops and tells you what to do.", seconds: 6 },
+    { show: "Table changes have numbers.", say: "And every change to the table has a number, so we can repeat it, or undo it.", seconds: 6 }] },
+  { id: "limit", step: 4, captions: [
+    { show: "A changed document is not noticed yet.", say: "One thing to remember. If a document changes, the database still has the old text.", seconds: 7.25 },
+    { show: "So store the handbook again.", say: "So after every change, run ingest again. Lesson seven works on this.", seconds: 6.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Prepare once, ask many times.", say: "Remember: prepare once, and ask many times.", seconds: 5 },
+    { show: "Next, lesson 6: real documents.", say: "Next, in lesson six, we read real documents, like PDF and Word files.", seconds: 7.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

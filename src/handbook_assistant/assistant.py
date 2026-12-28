@@ -3,9 +3,10 @@
 from dataclasses import dataclass
 
 from handbook_assistant.chat_model import ChatModel
+from handbook_assistant.chunk_store import Match
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
-from handbook_assistant.search import Match, SearchIndex
+from handbook_assistant.search import HandbookSearch
 
 
 @dataclass(frozen=True)
@@ -17,16 +18,16 @@ class Answer:
 
 
 class HandbookAssistant:
-    """Answers questions from the pieces in the index (step 1 has already happened)."""
+    """Answers questions from the stored handbook. Step 1 happened before, at ingestion."""
 
-    def __init__(self, index: SearchIndex, model: ChatModel, search_limit: int) -> None:
-        self._index = index
+    def __init__(self, search: HandbookSearch, model: ChatModel, search_limit: int) -> None:
+        self._search = search
         self._model = model
         self._search_limit = search_limit
 
     def search(self, question: str) -> list[Match]:
         """Step 2: find the pieces closest in meaning to the question."""
-        return self._index.search(question, self._search_limit)
+        return self._search.search(question, self._search_limit)
 
     def answer(self, question: str, matches: list[Match]) -> Answer:
         """Steps 3 and 4: let the model answer from the pieces we found."""

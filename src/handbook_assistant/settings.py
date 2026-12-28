@@ -13,9 +13,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from handbook_assistant.errors import SettingsError
 
-# The normal address of each provider.
+# The normal address of each provider. 127.0.0.1 is this computer. We do not write "localhost",
+# because Windows first tries another address for that name, and loses two seconds each time.
 DEFAULT_URLS = {
-    "ollama": "http://localhost:11434/v1",
+    "ollama": "http://127.0.0.1:11434/v1",
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com",
 }
@@ -26,6 +27,7 @@ DEFAULT_OLLAMA_MODEL = "qwen3.5:4b"
 DEFAULT_OLLAMA_EMBEDDING_MODEL = "embeddinggemma-2:270m"
 DEFAULT_QUESTION_PREFIX = "task: search result | query: "
 DEFAULT_DOCUMENT_PREFIX = "title: none | text: "
+
 THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 
 
@@ -54,6 +56,15 @@ class Settings(BaseSettings):
     embedding_model_url: str = ""
     embedding_question_prefix: str = ""
     embedding_document_prefix: str = ""
+
+    # The database that keeps the pieces and their embeddings.
+    database_host: str = "127.0.0.1"
+    database_port: int = Field(default=5433, ge=1, le=65535)
+    database_name: str = "handbook"
+    database_user: str = "handbook"
+    database_password: SecretStr = SecretStr("")
+    # How strictly to protect the connection. Empty chooses a safe value for the host.
+    database_sslmode: Literal["", "disable", "prefer", "require", "verify-ca", "verify-full"] = ""
 
     handbook_folder: Path = Path("data/handbook")
     evaluation_folder: Path = Path("data/evaluation")
@@ -89,6 +100,15 @@ class Settings(BaseSettings):
             self.embedding_model_api_key,
             self.embedding_model_url,
         )
+        return self
+
+    @model_validator(mode="after")
+    def complete_database(self) -> Self:
+        """Encrypt the connection when the database is on another computer."""
+        if not self.database_sslmode:
+            # "verify-full" also checks that we really talk to the right computer.
+            local = self.database_host in THIS_COMPUTER
+            self.database_sslmode = "prefer" if local else "verify-full"
         return self
 
 

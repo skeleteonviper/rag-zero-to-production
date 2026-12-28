@@ -4,25 +4,32 @@ Thank you for helping. Small, focused changes are the easiest to review.
 
 ## Set up
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run this in the project folder:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Docker](https://docs.docker.com/get-started/get-docker/). Copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD` in it. Then run this in the project folder:
 
 ```
 uv sync
+docker compose up --detach --wait
+uv run alembic upgrade head
 ```
 
 [Architecture](docs/ARCHITECTURE.md) explains where everything is and the rules we follow.
 
 ## Before you open a pull request
 
-Run the same checks as GitHub. The last one needs the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`):
+Run the same checks as GitHub. The last two need the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`):
 
 ```
 uv run ruff format .
 uv run ruff check .
 uv run mypy
 uv run pytest
+uv run handbook ingest
 uv run handbook evaluate --check
 ```
+
+The tests create their own database and remove it, so they never touch your stored handbook.
+
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0002 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
 
 If you changed the search, the prompt or a model, also run `uv run handbook evaluate --answers` and include the score before and after.
 

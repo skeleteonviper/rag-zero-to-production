@@ -69,6 +69,13 @@ def test_order_follows_the_index_and_not_the_reply(fake_service: MakeService) ->
     assert model.embed_documents(["first", "second"]) == [[1, 0], [0, 1]]
 
 
+def test_embeddings_of_different_lengths_are_refused(fake_service: MakeService) -> None:
+    items = [{"index": 0, "embedding": [1, 2]}, {"index": 1, "embedding": [1, 2, 3]}]
+    service = fake_service(httpx.Response(200, json={"data": items}))
+    with pytest.raises(ModelError, match="different lengths"):
+        create_embedding_model(Settings(), service.client).embed_documents(["a", "b"])
+
+
 def test_long_lists_are_sent_in_parts_and_keep_their_order() -> None:
     sizes = []
 

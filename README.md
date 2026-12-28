@@ -23,15 +23,27 @@ This is the destination. The Status column below shows what exists today.
 
 ## Use the application
 
-This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, and [Ollama](https://ollama.com) with two free models:
+This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database, and [Ollama](https://ollama.com) with two free models.
+
+**Once, to set up:** copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD` in it. Then:
 
 ```
 ollama pull qwen3.5:4b
 ollama pull embeddinggemma-2:270m
+docker compose up --detach --wait
+uv run alembic upgrade head
+uv run handbook ingest
+```
+
+The last command stores the handbook in the database. Run it again when a document changes.
+
+**Then ask as often as you like:**
+
+```
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. Each can also come from a provider such as OpenAI or Gemini, with your own API key: copy `.env.example` to `.env` and change the settings. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model) (also Claude) and the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model).
+The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. Each can also come from a provider such as OpenAI or Gemini, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model) (also Claude) and the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model).
 
 ## How good is it today?
 
@@ -41,6 +53,7 @@ We ask it 26 questions with known answers ([lesson 3](lessons/03_measure_quality
 |---|---|---|
 | 3 (first measurement) | 13 of 20 | 19 of 26 |
 | 4 (search by meaning) | 20 of 20 | 26 of 26 |
+| 5 (a real database) | 20 of 20 | 26 of 26 |
 
 Six of the 26 questions have no answer in the handbook, so search is measured on the other 20. Full marks on a small exam do not mean that the assistant is finished: the handbook has only 9 sections, and the questions must grow with it.
 
@@ -75,9 +88,9 @@ The application grows with every lesson, so the newest code is not the code of l
 | See what a lesson changed | Open **Every changed line** in the guide |
 | Return to the newest code | `git switch main` |
 
-Save your own changes with `git commit` before you switch. Always read the guides on GitHub or on `main`, because the guides inside a snapshot may be older.
+Save your own changes with `git commit` before you switch. Always read the guides on GitHub or on `main`, because the guides inside a snapshot may be older. **The commands in a guide belong to the snapshot of that lesson.** For example, from lesson 5 on the application also needs its database.
 
-Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/), and from lesson 4 on, an embedding model.
+Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/), from lesson 4 on an embedding model, and from lesson 5 on [Docker](https://docs.docker.com/get-started/get-docker/).
 
 ## Lessons
 
@@ -89,7 +102,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 3 | [Measure before improving](lessons/03_measure_quality/README.md) | You cannot tell if a change helps | Done |
 | | **Part 2: Get good answers** | | |
 | 4 | [Search by meaning (embeddings)](lessons/04_search_by_meaning/README.md) | "Vacation" does not find "annual leave" | Done |
-| 5 | A real database (Postgres + pgvector) | Everything is re-read on every question | |
+| 5 | [A real database (Postgres + pgvector)](lessons/05_real_database/README.md) | Everything is re-read on every question | Done |
 | 6 | Real documents | PDFs, Word files, tables and long pages | |
 | 7 | Keeping the index correct | Files change or are deleted, but old answers stay | |
 | 8 | Hybrid search | Meaning search misses exact codes and names | |

@@ -8,12 +8,13 @@ import httpx
 
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
-from handbook_assistant.documents import Chunk, load_chunks
+from handbook_assistant.chunk_store import Match, open_chunk_store
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
+from handbook_assistant.ingestion import ingest
 from handbook_assistant.prompt import build_prompt
-from handbook_assistant.search import Match, SearchIndex
+from handbook_assistant.search import HandbookSearch
 from handbook_assistant.settings import load_settings
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -46,6 +47,8 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
+    commands.add_parser("ingest", help="store the handbook, so that it can be searched")
+
     ask = commands.add_parser("ask", help="answer a question")
     ask.add_argument("question", type=_question)
     ask.add_argument("--explain", action="store_true", help="show what happens at every step")
@@ -71,17 +74,22 @@ def _question(text: str) -> str:
 def _run(options: argparse.Namespace) -> None:
     """Put the parts together, then do what was asked."""
     settings = load_settings()
-    chunks = load_chunks(settings.handbook_folder)
-
     # Writing an answer may take minutes, but a service that is running accepts us at once.
     timeout = httpx.Timeout(settings.model_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
-    # "with" closes the connection when we are done, also after an error.
-    with httpx.Client(timeout=timeout) as client:
-        index = SearchIndex(chunks, create_embedding_model(settings, client))
+    # "with" closes both connections when we are done, also after an error.
+    with httpx.Client(timeout=timeout) as client, open_chunk_store(settings) as store:
+        embedding_model = create_embedding_model(settings, client)
+        model_name = settings.embedding_model_name
+        if options.command == "ingest":
+            count = ingest(settings.handbook_folder, embedding_model, model_name, store)
+            print(f"Stored {count} pieces of the handbook in the database.")
+            return
+
+        search = HandbookSearch(store, embedding_model, model_name)
         chat_model = create_chat_model(settings, client)
-        assistant = HandbookAssistant(index, chat_model, settings.search_limit)
+        assistant = HandbookAssistant(search, chat_model, settings.search_limit)
         if options.command == "evaluate":
-            run_evaluation(assistant, chunks, settings, options)
+            run_evaluation(assistant, store.sources(), settings, options)
             return
 
         matches = assistant.search(options.question)
@@ -89,7 +97,7 @@ def _run(options: argparse.Namespace) -> None:
             _print_matches(matches)
             return
         if options.explain:
-            _print_steps(chunks, options.question, matches)
+            _print_steps(len(store.sources()), options.question, matches)
         answer = assistant.answer(options.question, matches)
 
     print(answer.text)
@@ -104,11 +112,9 @@ def _print_matches(matches: list[Match]) -> None:
         print(f"  score {match.score:.2f}  {match.chunk.source}")
 
 
-def _print_steps(chunks: list[Chunk], question: str, matches: list[Match]) -> None:
+def _print_steps(stored: int, question: str, matches: list[Match]) -> None:
     """Show steps 1 to 3, before the model starts to write."""
-    print(f"--- STEP 1: SPLIT --- the handbook is cut into {len(chunks)} pieces")
-    for chunk in chunks:
-        print(f"  {chunk.source}")
+    print(f"--- STEP 1: SPLIT --- already done by ingestion: {stored} pieces in the database")
 
     print("\n--- STEP 2: RETRIEVE --- find the pieces closest in meaning to the question")
     _print_matches(matches)

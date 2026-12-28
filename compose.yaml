@@ -1,0 +1,33 @@
+# Starts the services that the application needs on your own computer:
+#
+#   docker compose up --detach --wait
+#
+# Docker reads the DATABASE_... settings from the same .env file as the application.
+name: handbook-assistant
+
+services:
+  database:
+    # PostgreSQL 18 with pgvector, which lets it compare embeddings. The long number is the
+    # fingerprint of this exact version, so that everyone runs the same one.
+    image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-handbook}
+      POSTGRES_USER: ${DATABASE_USER:-handbook}
+      # There is no default on purpose: a password that everyone can read here is not a secret.
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Choose a password and set DATABASE_PASSWORD in .env}
+    ports:
+      # 127.0.0.1 means that only this computer can connect, not others on your network.
+      # We use 5433 because another PostgreSQL often uses the normal port, 5432.
+      - 127.0.0.1:${DATABASE_PORT:-5433}:5432
+    volumes:
+      # The data lives outside the container, so it survives when the container is replaced.
+      - database-data:/var/lib/postgresql
+    healthcheck:
+      # "Running" is not enough: "--wait" waits until the database really accepts connections.
+      test: ["CMD-SHELL", 'pg_isready --host 127.0.0.1 --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  database-data:
