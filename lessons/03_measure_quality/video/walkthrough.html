@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 3 walkthrough: Measure before improving</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<style>
+  .ask { position:absolute; background:#fff; border:2px solid var(--line); border-radius:14px; padding:0 24px; display:flex; align-items:center; font-size:30px; }
+  .ask.goodbox { border:4px solid var(--good); background:var(--goodbg); }
+  .ask.badbox { border:4px solid var(--bad); background:var(--badbg); }
+  .group3 { top:86px; width:384px; height:404px; justify-content:flex-start; padding:16px 8px; }
+  .count { font-size:72px; font-weight:700; line-height:1.15; }
+  .score { font-size:96px; font-weight:700; line-height:1.1; }
+  .track { position:absolute; left:360px; width:560px; height:64px; background:#e9e6dc; border-radius:10px; overflow:hidden; }
+  .track div { height:100%; background:var(--good); }
+  .track .low { background:var(--bad); }
+  .group { position:absolute; left:20px; width:330px; font-size:30px; line-height:60px; }
+  .cells { position:absolute; left:360px; display:flex; gap:10px; }
+  .cells span { width:56px; height:56px; border-radius:10px; background:var(--good); color:#fff; font-size:32px; line-height:54px; text-align:center; font-weight:700; }
+  .cells .x { background:var(--bad); }
+  .cells .x.on { box-shadow:0 0 0 5px #f0b59d; }
+  .screen { position:absolute; left:20px; width:1160px; background:var(--ink); color:#fff; border-radius:14px; padding:20px 28px; font:28px/1.45 Consolas, monospace; white-space:pre-wrap; }
+  .label { position:absolute; font-size:28px; color:var(--soft); }
+</style>
+</head>
+<body>
+<div id="top"><b>Lesson 3: Measure before improving</b><div id="steps"><span>1 Questions</span><span>2 Scores</span><span>3 Results</span><span>4 Checks</span></div></div>
+
+<!-- 1. Is it good? -->
+<div class="scene" id="problem">
+  <div class="label" style="left:60px;top:6px">Our assistant answers questions from a company handbook:</div>
+  <div class="ask" style="left:60px;top:56px;width:800px;height:84px">How many days of annual leave do I get?</div>
+  <div class="ask" style="left:60px;top:160px;width:800px;height:84px">How many characters must a password have?</div>
+  <div class="ask" style="left:60px;top:264px;width:800px;height:84px">What is the deadline for expense claims?</div>
+  <div class="abs good big" data-in="0:3" style="left:890px;top:74px">✓ looks good</div>
+  <div class="abs good big" data-in="0:3.4" style="left:890px;top:178px">✓ looks good</div>
+  <div class="abs good big" data-in="0:3.8" style="left:890px;top:282px">✓ looks good</div>
+  <div class="box mid badbox" data-in="1:0" style="left:60px;top:380px;width:1080px;height:110px"><div class="big bad">Is it really good? We cannot know.</div></div>
+</div>
+
+<!-- 2. An exam -->
+<div class="scene" id="exam">
+  <div class="box mid goodbox" style="left:60px;top:30px;width:1080px;height:140px"><div class="big" style="font-size:44px">An exam for our assistant</div></div>
+  <div class="box mid" data-in="1:0" style="left:60px;top:230px;width:300px;height:210px"><div class="big">1 Write</div><div style="margin-top:8px">questions with<br>known answers</div></div>
+  <div class="arrow" data-in="1:2.4" style="left:360px;top:305px;width:90px">→</div>
+  <div class="box mid" data-in="1:2.4" style="left:450px;top:230px;width:300px;height:210px"><div class="big">2 Ask</div><div style="margin-top:8px">all of them, the<br>same way each time</div></div>
+  <div class="arrow" data-in="1:3.8" style="left:750px;top:305px;width:90px">→</div>
+  <div class="box mid" data-in="1:3.8" style="left:840px;top:230px;width:300px;height:210px"><div class="big">3 Count</div><div style="margin-top:8px">how many<br>are right</div></div>
+</div>
+
+<!-- 3. The questions -->
+<div class="scene" id="questions">
+  <div class="abs mid" style="left:0;top:0;width:1200px;height:70px"><div class="big" style="font-size:42px">26 questions</div></div>
+  <div class="box mid group3" style="left:0"><div class="count good">10</div><div class="big" style="font-size:32px">Handbook's own words</div><div class="soft" style="margin-top:30px">For example:</div><div style="margin-top:8px;font-size:32px">“How many days of<br><mark>annual leave</mark> do I get?”</div></div>
+  <div class="box mid group3" data-in="1:0" style="left:408px"><div class="count good">10</div><div class="big" style="font-size:32px">Everyday words</div><div class="soft" style="margin-top:30px">For example:</div><div style="margin-top:8px;font-size:32px">“How much<br><mark>vacation</mark> do I have?”</div></div>
+  <div class="box mid group3" data-in="2:0" style="left:816px"><div class="count good">6</div><div class="big" style="font-size:32px">Not in the handbook</div><div class="soft" style="margin-top:30px">For example:</div><div style="margin-top:8px;font-size:32px">“What is the<br>dress code?”</div></div>
+</div>
+
+<!-- 4. Two scores -->
+<div class="scene" id="scores">
+  <div class="box mid" style="left:0;top:30px;width:240px;height:170px"><div class="big">Question</div></div>
+  <div class="arrow" style="left:240px;top:85px;width:80px">→</div>
+  <div class="box mid" style="left:320px;top:30px;width:400px;height:170px"><div class="big">Search</div><div style="margin-top:8px">finds pieces<br>of the handbook</div></div>
+  <div class="arrow" style="left:720px;top:85px;width:80px">→</div>
+  <div class="box mid" style="left:800px;top:30px;width:400px;height:170px"><div class="big">Language model</div><div style="margin-top:8px">reads the pieces and<br>writes the answer</div></div>
+  <div data-in="1:0.8"><div class="arrow" style="left:320px;top:210px;width:400px">↓</div><div class="box mid goodbox" style="left:320px;top:280px;width:400px;height:190px"><div class="big good">Score 1: search</div><div style="margin-top:8px;font-size:32px">Did it find<br>the right piece?</div></div></div>
+  <div data-in="1:4"><div class="arrow" style="left:800px;top:210px;width:400px">↓</div><div class="box mid goodbox" style="left:800px;top:280px;width:400px;height:190px"><div class="big good">Score 2: answers</div><div style="margin-top:8px;font-size:32px">Did the model say<br>the right thing?</div></div></div>
+</div>
+
+<!-- 5. The search score -->
+<div class="scene" id="search">
+  <div class="label" style="left:20px;top:6px">How often did search find the right piece?</div>
+  <div class="group" style="top:66px">Handbook's own words</div>
+  <div class="track" style="top:64px"><div style="width:100%"></div></div>
+  <div class="abs good" style="left:950px;top:62px;font-size:48px;font-weight:700">10 of 10</div>
+  <div data-in="1:0">
+    <div class="group" style="top:166px">Everyday words</div>
+    <div class="track" style="top:164px"><div class="low" style="width:30%"></div></div>
+    <div class="abs bad" style="left:950px;top:162px;font-size:48px;font-weight:700">3 of 10</div>
+  </div>
+  <div data-in="2:0">
+    <div class="box mid" style="left:20px;top:290px;width:440px;height:180px"><div class="soft">You ask about</div><div class="big bad" style="font-size:44px">vacation</div></div>
+    <div class="abs mid bad" style="left:460px;top:290px;width:280px;height:180px"><div style="font-size:64px;font-weight:700;line-height:1">≠</div><div style="margin-top:8px">different words</div></div>
+    <div class="box mid" style="left:740px;top:290px;width:440px;height:180px"><div class="soft">The handbook says</div><div class="big good" style="font-size:44px">annual leave</div></div>
+  </div>
+</div>
+
+<!-- 6. The answer score -->
+<div class="scene" id="answers">
+  <div class="label" style="left:20px;top:0">Each square is one question. Was the answer correct?</div>
+  <div class="group" style="top:52px">Handbook's own words</div>
+  <div class="cells" style="top:54px"><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span></div>
+  <div class="group" style="top:130px">Everyday words</div>
+  <div class="cells" style="top:132px"><span>✓</span><span>✓</span><span>✓</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span><span class="x" data-on="1:0">✕</span></div>
+  <div class="group" style="top:208px">Not in the handbook</div>
+  <div class="cells" style="top:210px"><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span></div>
+  <div class="abs mid" style="left:1030px;top:54px;width:170px;height:212px"><div class="score good">19</div><div style="font-size:32px">of 26<br>correct</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:300px;width:570px;height:170px"><div class="big bad">7 wrong answers</div><div style="margin-top:8px;font-size:32px">search missed the right piece</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:610px;top:300px;width:570px;height:170px"><div class="big good">Search found it: 13 of 13</div><div style="margin-top:8px;font-size:32px">the model answered correctly</div></div>
+</div>
+
+<!-- 7. What to repair -->
+<div class="scene" id="repair">
+  <div class="box mid" style="left:60px;top:110px;width:520px;height:260px"><div class="bad" style="font-size:72px;font-weight:700;line-height:1">✕</div><div class="big" style="margin-top:14px">A bigger model</div><div style="margin-top:8px;font-size:30px">would not fix this</div></div>
+  <div class="box mid goodbox" style="left:620px;top:110px;width:520px;height:260px"><div class="good" style="font-size:72px;font-weight:700;line-height:1">✓</div><div class="big" style="margin-top:14px">A better search</div><div style="margin-top:8px;font-size:30px">is what we need</div></div>
+</div>
+
+<!-- 8. The dangerous answer -->
+<div class="scene" id="baby">
+  <div class="label" style="left:60px;top:0">The question:</div>
+  <div class="ask" style="left:60px;top:42px;width:1080px;height:84px;font-size:34px">We are expecting a baby. How much time off can I take?</div>
+  <div data-in="1:0">
+    <div class="label" style="left:60px;top:146px">The assistant's answer:</div>
+    <div class="ask badbox" style="left:60px;top:188px;width:1080px;height:100px;font-size:34px">You can take 24 days of annual leave each calendar year. [1]</div>
+  </div>
+  <div data-in="2:0">
+    <div class="label" style="left:60px;top:308px">The right answer, from the handbook:</div>
+    <div class="ask goodbox" style="left:60px;top:350px;width:1080px;height:100px;font-size:34px"><b>16 weeks of paid parental leave</b></div>
+  </div>
+</div>
+
+<!-- 9. Testing the test -->
+<div class="scene" id="checker">
+  <div data-out="1:0">
+    <div class="box mid" style="left:60px;top:90px;width:460px;height:280px"><div class="soft" style="font-size:32px">Our first score</div><div class="score">20</div><div style="font-size:32px">of 26</div></div>
+    <div class="arrow" data-in="0:4" style="left:520px;top:200px;width:160px">→</div>
+    <div class="box mid" data-in="0:4" style="left:680px;top:90px;width:460px;height:280px"><div class="big">We read<br>every answer</div><div class="bad" style="margin-top:12px;font-size:32px"><b>one “correct” was wrong</b></div></div>
+  </div>
+  <div data-in="1:0" data-out="3:0">
+    <div class="label" style="left:60px;top:0">The question:</div>
+    <div class="ask" style="left:60px;top:40px;width:1080px;height:76px;font-size:32px">Can I claim a beer on a work trip?</div>
+    <div class="label" style="left:60px;top:130px">The assistant's answer:</div>
+    <div class="ask" style="left:60px;top:170px;width:1080px;height:116px;font-size:32px"><div>The provided sources do <mark class="no">not</mark> explicitly state whether you can claim a beer on a work trip. …</div></div>
+    <div data-in="2:0">
+      <div class="box mid badbox" style="left:60px;top:320px;width:520px;height:160px"><div class="big bad">Our checker</div><div style="margin-top:8px;font-size:30px">saw “not”, took it as “no”</div></div>
+      <div class="box mid goodbox" style="left:620px;top:320px;width:520px;height:160px"><div class="big good">The handbook</div><div style="margin-top:8px;font-size:30px">“Alcohol is not covered.”</div></div>
+    </div>
+  </div>
+  <div data-in="3:0">
+    <div class="box mid" style="left:60px;top:90px;width:460px;height:280px"><div class="soft" style="font-size:32px">First score</div><div class="score soft">20</div><div style="font-size:32px">too high</div></div>
+    <div class="arrow" style="left:520px;top:200px;width:160px">→</div>
+    <div class="box mid goodbox" style="left:680px;top:90px;width:460px;height:280px"><div style="font-size:32px">After fixing the checker</div><div class="score good">19</div><div style="font-size:32px"><b>lower, but true</b></div></div>
+  </div>
+</div>
+
+<!-- 10. GitHub -->
+<div class="scene" id="github">
+  <div class="box mid" style="left:20px;top:20px;width:300px;height:180px"><div class="big">You change<br>something</div></div>
+  <div class="arrow" style="left:320px;top:80px;width:100px">→</div>
+  <div class="box mid goodbox" style="left:420px;top:20px;width:760px;height:180px"><div class="big">GitHub measures the search again</div><div style="margin-top:8px;font-size:30px">and compares it with our saved score</div></div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:226px">We broke a copy of the search on purpose. The check failed:</div>
+    <div class="screen" style="top:274px">Error: Search got worse:
+  - right piece found: 11, was 13</div>
+    <div class="abs big bad" style="left:20px;top:416px;width:1160px;text-align:center">✕ Now we notice when search gets worse</div>
+  </div>
+</div>
+
+<!-- 11. The takeaway -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:70px;width:320px;height:170px"><div class="big good">Measure</div></div>
+  <div class="arrow" style="left:340px;top:125px;width:100px">→</div>
+  <div class="box mid" style="left:440px;top:70px;width:320px;height:170px"><div class="big">Change<br>one thing</div></div>
+  <div class="arrow" style="left:760px;top:125px;width:100px">→</div>
+  <div class="box mid goodbox" style="left:860px;top:70px;width:320px;height:170px"><div class="big good">Measure<br>again</div></div>
+  <div class="box mid" data-in="1:0" style="left:120px;top:310px;width:960px;height:140px"><div class="big">Lesson 4: search by meaning</div><div style="margin-top:8px;font-size:32px">so that “vacation” finds “annual leave”</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 3", title: "Measure before improving", line: "“It looks good to me” → a real score" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", captions: [
+    { show: "We tried a few questions. The answers looked good.", say: "We asked our assistant a few questions about a company handbook. The answers looked good.", seconds: 7 },
+    { show: "But is it really good? We cannot know.", say: "But is it really good? From a few questions, we cannot know.", seconds: 5.75 }] },
+  { id: "exam", captions: [
+    { show: "The idea: give it a school exam.", say: "So we do what a school does. We give it an exam.", seconds: 5 },
+    { show: "Known answers. Ask everything. Count what is right.", say: "We write questions with known answers, ask them all, and count what is right.", seconds: 6.25 }] },
+  { id: "questions", step: 1, captions: [
+    { show: "10 questions use the handbook's own words.", say: "There are twenty-six questions. Ten use the handbook's own words.", seconds: 6 },
+    { show: "10 use everyday words, as people really ask.", say: "Ten use everyday words, as people really ask.", seconds: 5 },
+    { show: "6 are not in the handbook at all.", say: "Six are not in the handbook. The assistant must admit that.", seconds: 5.5 }] },
+  { id: "scores", step: 2, captions: [
+    { show: "The assistant works in two steps.", say: "Search finds pieces of the handbook. Then a language model writes the answer.", seconds: 6.5 },
+    { show: "So we keep two scores.", say: "So we keep two scores: did search find the right piece, and did the model say the right thing?", seconds: 7 }] },
+  { id: "search", step: 3, captions: [
+    { show: "Handbook's own words: search found 10 of 10.", say: "With the handbook's own words, search was right every time.", seconds: 5 },
+    { show: "Everyday words: only 3 of 10.", say: "With everyday words, only three out of ten.", seconds: 4.5 },
+    { show: "“Vacation” does not find “annual leave”.", say: "It looks for the same words, so vacation does not find annual leave.", seconds: 6 }] },
+  { id: "answers", step: 3, captions: [
+    { show: "The answers: 19 of 26 are correct.", say: "Nineteen of the twenty-six answers are correct.", seconds: 4.25 },
+    { show: "All 7 wrong answers have the same cause.", say: "All seven wrong answers have the same cause: search missed the right piece.", seconds: 5.75 },
+    { show: "With the right piece, the model was right: 13 of 13.", say: "When search found it, the model was right: thirteen out of thirteen.", seconds: 5.75 }] },
+  { id: "repair", step: 3, captions: [
+    { show: "We need a better search, not a bigger model.", say: "So we need a better search, not a bigger model.", seconds: 4.5 }] },
+  { id: "baby", step: 3, captions: [
+    { show: "One wrong answer was dangerous.", say: "One wrong answer was dangerous. The question was about time off for a new baby.", seconds: 6.5 },
+    { show: "It said: 24 days of annual leave.", say: "It said: twenty-four days of annual leave.", seconds: 4.5 },
+    { show: "It sounded sure, but it was wrong.", say: "It sounded sure, but the right answer is sixteen weeks of parental leave.", seconds: 5.75 }] },
+  { id: "checker", step: 4, captions: [
+    { show: "We also tested the test.", say: "We also tested the test. Our first score was twenty. Then we read every answer.", seconds: 7.25 },
+    { show: "The assistant: the sources “do not state” it.", say: "Can I claim a beer? The assistant said, the sources do not state it.", seconds: 6.25 },
+    { show: "Our checker took “not” as a “no”.", say: "Our checker saw the word not, and accepted it as a no.", seconds: 4.75 },
+    { show: "We fixed it: 19. Lower, but true.", say: "We fixed it, and the score became nineteen. Lower, but true.", seconds: 6 }] },
+  { id: "github", step: 4, captions: [
+    { show: "GitHub now measures the search on every change.", say: "GitHub, which stores our code, now measures search on every change.", seconds: 5.75 },
+    { show: "If search gets worse, the check fails.", say: "If search gets worse, the check fails.", seconds: 4.25 }] },
+  { id: "takeaway", captions: [
+    { show: "Measure, change one thing, measure again.", say: "Remember: measure, change one thing, and measure again.", seconds: 5.25 },
+    { show: "Next, lesson 4: search by meaning.", say: "Next, in lesson four, we make search understand meaning.", seconds: 5.25 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

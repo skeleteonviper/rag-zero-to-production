@@ -2,6 +2,12 @@
 
 **Goal:** replace "it looks good to me" with a score.
 
+## Watch it
+
+[![Play the lesson 3 walkthrough](video/poster.png)](https://skeleteonviper.github.io/rag-zero-to-production/lessons/03_measure_quality/video/)
+
+The video has a voice and captions. You can also [read it as text](video/captions.md).
+
 ## The problem
 
 After lesson 2 we tried a few questions, and the answers were right. Is the assistant good? We cannot know. We asked questions we expected to work, using words from the handbook.
