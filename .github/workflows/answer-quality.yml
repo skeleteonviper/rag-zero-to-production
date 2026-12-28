@@ -1,0 +1,54 @@
+# Asks the real answer model every question in data/evaluation, and shows the score.
+#
+# This takes long, so it does not run on every change. Start it before a change to the search,
+# the prompt or a model: open "Actions" on GitHub, choose "Answer quality", then "Run workflow".
+name: Answer quality
+
+on:
+  workflow_dispatch:
+
+# The check may only read the code. It cannot change anything in the repository.
+permissions:
+  contents: read
+
+jobs:
+  answers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_PASSWORD: ${{ github.run_id }} # a throwaway database, deleted after this run
+    services:
+      ollama:
+        # The free program that runs the models, in the same exact version as in checks.yml.
+        image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
+        ports:
+          - 11434:11434
+    steps:
+      # Exact versions of other people's tools, so that they cannot change unnoticed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Install exactly the packages in uv.lock
+        run: uv sync --locked
+      - name: Download the models
+        run: |
+          for model in embeddinggemma-2:270m qwen3.5:4b; do
+            curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors \
+              http://127.0.0.1:11434/api/pull --data "{\"model\": \"$model\", \"stream\": false}"
+          done
+      - name: Start the database, create its tables and store the handbook
+        run: |
+          docker compose up --detach --wait
+          uv run alembic upgrade head
+          uv run handbook ingest
+      # The report stays visible on the page of this run, also when something goes wrong.
+      - name: Ask every question
+        run: |
+          set -o pipefail
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          uv run handbook evaluate --answers | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
