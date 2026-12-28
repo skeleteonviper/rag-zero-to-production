@@ -33,7 +33,7 @@ OTHER_SIGNS = {
     SYMBOL: "[unknown sign]",  # its number only has a meaning in one special font
 }
 # In a formula, "1/2" must not become "12".
-BEFORE_PART = {f"{MATH}den": "/", f"{MATH}sup": "^", f"{MATH}sub": "_"}
+FORMULA_PARTS = {f"{MATH}num": "", f"{MATH}den": "/", f"{MATH}sup": "^", f"{MATH}sub": "_"}
 # Text that was moved away, and the second copy of a text box for old versions of Word.
 LEFT_OUT = {
     qn("w:moveFrom"),
@@ -46,7 +46,8 @@ def read_word(path: Path) -> list[Section]:
     try:
         document = docx.Document(str(path))
         sections = _read(document)
-        if next(_find(document.element.body, SYMBOL, FORMULA), None) is not None:
+        places = [document.element.body, *_notes(document)]
+        if any(True for place in places for _ in _find(place, SYMBOL, FORMULA)):
             logger.warning(
                 "%s: it contains formulas or special signs, which we cannot read exactly. "
                 "Check what search finds for them.",
@@ -81,7 +82,8 @@ def _read(document: Document) -> list[Section]:
             is_list = text and any(style.startswith("list") for style in styles)
             outline.add_text(f"- {text}" if is_list else text)
 
-    notes = [note for note in _notes(document) if note]
+    paragraphs = (item for part in _notes(document) for item in _find(part, PARAGRAPH))
+    notes = [note for paragraph in paragraphs if (note := _text(paragraph).strip())]
     if notes:
         outline.add_heading(1, "Notes")
         for note in notes:
@@ -106,7 +108,10 @@ def _text(element: Any) -> str:
         return element.text or ""
     if element.tag in OTHER_SIGNS:
         return OTHER_SIGNS[element.tag]
-    text = BEFORE_PART.get(element.tag, "") + "".join(_text(child) for child in element)
+    text = "".join(_text(child) for child in element)
+    if element.tag in FORMULA_PARTS:
+        # "(a+b)/2" needs its brackets, and "10/2" does not.
+        return FORMULA_PARTS[element.tag] + (text if re.fullmatch(r"\w*", text) else f"({text})")
     return f"\n{text}\n" if element.tag == PARAGRAPH else text
 
 
@@ -147,9 +152,8 @@ def _cells(table: Any) -> list[list[str]]:
     return rows
 
 
-def _notes(document: Document) -> Iterator[str]:
-    """Return footnotes and endnotes. Word keeps them in separate parts of the file."""
+def _notes(document: Document) -> Iterator[Any]:
+    """Return the footnotes and the endnotes. Word keeps them in separate parts of the file."""
     for relation in document.part.rels.values():
         if relation.reltype.endswith(("/footnotes", "/endnotes")):
-            for paragraph in _find(parse_xml(relation.target_part.blob), PARAGRAPH):
-                yield _text(paragraph).strip()
+            yield parse_xml(relation.target_part.blob)

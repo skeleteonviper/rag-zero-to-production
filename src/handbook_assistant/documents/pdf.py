@@ -66,6 +66,7 @@ def read_pdf(path: Path) -> list[Section]:
         with _noticed_damage() as damage, pdfplumber.open(path) as document:
             pages = [_read_page(page) for page in document.pages]
             _check_all_pages_found(document)
+            lost = damage or any(_has_lost_part(page) for page in document.pages)
     except (DocumentError, OSError):
         raise  # these already say what is wrong
     except Exception as error:
@@ -74,8 +75,15 @@ def read_pdf(path: Path) -> list[Section]:
         # Damaged files cause many kinds of errors in the library, without a common type.
         raise DocumentError("It is damaged or not a real PDF file.") from None
 
-    if damage:
+    if lost:
         logger.warning("%s: a part of the file is damaged. Some text may be missing.", path.name)
+    unreadable = [str(number) for number, lines in enumerate(pages, 1) if _has_unreadable(lines)]
+    if unreadable:
+        logger.warning(
+            "%s: some letters on page %s have no known meaning, so search cannot find that text.",
+            path.name,
+            ", ".join(unreadable),
+        )
     empty = [number for number, lines in enumerate(pages, 1) if not lines]
     if len(empty) == len(pages):
         raise DocumentError(NO_TEXT)
@@ -115,6 +123,19 @@ def _check_all_pages_found(document: PDF) -> None:
     expected = resolve1(resolve1(document.doc.catalog["Pages"]).get("Count"))
     if isinstance(expected, int) and expected > len(document.pages):
         raise DocumentError(f"It is damaged: only {len(document.pages)} of {expected} pages exist.")
+
+
+def _has_lost_part(page: Page) -> bool:
+    """A page can keep its text in several parts. The library leaves out one it cannot unpack."""
+    parts = [resolve1(part) for part in page.page_obj.contents]
+    return any(resolve1(part.get("Length", 0)) and not part.get_data() for part in parts)
+
+
+def _has_unreadable(lines: list[Line]) -> bool:
+    """One unknown sign is normal, but several together were a word."""
+    texts = [line.text for line in lines]
+    texts += [cell for line in lines for row in line.table for cell in row]
+    return any(re.search(r"(\(cid:\d+\)\s*){3}", text) for text in texts)
 
 
 def _read_page(page: Page) -> list[Line]:

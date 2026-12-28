@@ -154,7 +154,34 @@ def test_lost_data_gives_a_warning(tmp_path: Path, caplog: pytest.LogCaptureFixt
     (tmp_path / "a.pdf").write_bytes(content)
     with caplog.at_level(logging.WARNING):
         read_pdf(tmp_path / "a.pdf")
-    assert caplog.messages == ["a.pdf: a part of the file is damaged. Some text may be missing."]
+    assert "a.pdf: a part of the file is damaged. Some text may be missing." in caplog.messages
+
+
+def test_lost_part_of_a_page_gives_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The text of a page may stand in two parts, and only one of them can be unpacked."""
+    path = save_pdf(tmp_path / "a.pdf", PdfPage().write("Dogs are welcome."), PdfPage().write("x"))
+    content = path.read_bytes()
+    second = content.rindex(b"<< /Length")
+    damaged = content[second:].replace(b"/Length", b"/Filter /FlateDecode /Length", 1)
+    content = content[:second] + damaged
+    # Page 1 gets both parts, and page 2 becomes a copy of page 1.
+    content = content.replace(b"/Contents 4 0 R", b"/Contents [4 0 R 6 0 R]")
+    content = content.replace(b"/Contents 6 0 R", b"/Contents 4 0 R")
+    path.write_bytes(content)
+    with caplog.at_level(logging.WARNING):
+        assert "Dogs are welcome." in texts(path)[0]
+    assert "a.pdf: a part of the file is damaged" in caplog.text
+
+
+def test_unreadable_sentence_gives_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write(*["This is a normal line of text."] * 9, r"\(cid:4\)\(cid:9\)\(cid:2\)")
+    with caplog.at_level(logging.WARNING):
+        read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    assert "some letters on page 1 have no known meaning" in caplog.text
 
 
 def test_one_unknown_sign_does_not_stop_us(tmp_path: Path) -> None:

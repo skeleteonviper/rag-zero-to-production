@@ -79,11 +79,13 @@ def test_formulas_and_special_signs_give_a_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     math = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
-    half = "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>"
+    half = (
+        "<m:f><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>"
+    )
     formula = f"<w:p>{words('Pay ')}<m:oMath {math}>{half}</m:oMath></w:p>"
     sign = "<w:p><w:r><w:t>Pay </w:t><w:sym w:font='Symbol' w:char='F0A3'/></w:r></w:p>"
     with caplog.at_level(logging.WARNING):
-        assert read_body(tmp_path, formula + sign) == ["Pay 1/2", "Pay [unknown sign]"]
+        assert read_body(tmp_path, formula + sign) == ["Pay (a+b)/2", "Pay [unknown sign]"]
     assert caplog.text.count("cannot read exactly") == 1
 
 
@@ -110,10 +112,11 @@ def test_own_styles_and_table_of_contents(tmp_path: Path) -> None:
     assert read_word(tmp_path / "a.docx") == [Section("Food", [Block("Lunch is at noon.")])]
 
 
-def test_footnotes_are_read(tmp_path: Path) -> None:
+def test_footnotes_are_read(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     document = docx.Document()
     document.add_paragraph("Dogs are welcome.")
-    xml = f"<w:footnotes {nsdecls('w')}><w:footnote><w:p>{words('Not on Mondays.')}</w:p>"
+    xml = f"<w:footnotes {nsdecls('w')}><w:footnote><w:p>{words('Not on Mondays')}"
+    xml += "<w:r><w:sym w:font='Symbol' w:char='F0A3'/></w:r></w:p>"
     part = Part(
         PackURI("/word/footnotes.xml"),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
@@ -123,9 +126,12 @@ def test_footnotes_are_read(tmp_path: Path) -> None:
     kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
     document.part.relate_to(part, kind)
     document.save(str(tmp_path / "a.docx"))
-    assert read_word(tmp_path / "a.docx") == [
+    with caplog.at_level(logging.WARNING):
+        sections = read_word(tmp_path / "a.docx")
+    assert "cannot read exactly" in caplog.text
+    assert sections == [
         Section("", [Block("Dogs are welcome.")]),
-        Section("Notes", [Block("Not on Mondays.")]),
+        Section("Notes", [Block("Not on Mondays[unknown sign]")]),
     ]
 
 
