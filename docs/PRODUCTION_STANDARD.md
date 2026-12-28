@@ -1,0 +1,68 @@
+# Production standard
+
+This page keeps us honest. The first part applies to every lesson. The second lists everything the application needs before we call it production ready, and the lesson that delivers it.
+
+## Every lesson is finished only when
+
+- [ ] It solves a problem the reader has seen happen
+- [ ] The code is what we would run for real, with no placeholders
+- [ ] Automated tests cover normal use and failures
+- [ ] It was run for real, and the lesson shows the actual output
+- [ ] From lesson 3: quality scores before and after are recorded, even if they got worse
+- [ ] The guide explains what, why and how in plain words, including the limits
+- [ ] A newcomer can follow it from the README alone
+- [ ] All data and examples are our own
+
+Lesson 1 is a teaching file built only with Python itself. It explains the idea and is not part of the application.
+
+## Before launch
+
+A box is ticked only when the feature exists and is tested.
+
+**Foundation**
+- [ ] Clear structure, typed settings, no secrets in code (2)
+- [ ] Tests, code checks and exact package versions, run on every change (2)
+- [ ] Database changes are versioned and can be undone (5)
+
+**Answer quality**
+- [ ] Question set with known answers, including questions with no answer (3)
+- [ ] Search quality measured, and a drop blocks the change (3)
+- [ ] Answers and citations measured (10)
+- [ ] The app says "I could not find that" instead of guessing (10)
+
+**Documents**
+- [ ] PDF, Word and text files, with a clear error for unreadable ones (6)
+- [ ] Changed files are updated and deleted files disappear from search (7)
+- [ ] The app refuses to start if the index was built with a different model (7)
+
+**Application**
+- [ ] API with input checks, clear errors, health checks and streaming (11)
+- [ ] Chat page usable by keyboard and on a phone (12)
+- [ ] Conversations saved per user (13, 15)
+- [ ] Large uploads run in the background, retry safely and show progress (14)
+
+**Security and privacy**
+- [ ] Login on everything except health checks (15)
+- [ ] Permissions applied inside the search itself, with tests that try to leak data (16)
+- [ ] Defences against hidden instructions in documents, tested with real attempts (17)
+- [ ] Limits on request size, rate and usage (17)
+- [ ] Reviewed against the OWASP Top 10 for LLM applications (17)
+- [ ] Users can delete their data, old data expires, and logs hide personal data (18)
+- [ ] Record of who accessed or changed what (18)
+
+**Operations**
+- [ ] Logs, measurements and tracing for each request, with alerts (19)
+- [ ] User feedback feeds the question set (19)
+- [ ] Time limits, safe retries and a clear message when the model is down (20)
+- [ ] Containers run without administrator rights (21)
+- [ ] Packages and containers scanned for known problems (22)
+- [ ] Releases can be rolled back, and we have practised it (22)
+- [ ] Backups restored successfully in a test (23)
+- [ ] Written steps for common failures (23)
+- [ ] Speed and capacity measured under load, with limits written down (24)
+
+## What we cannot promise
+
+- **No list is ever complete.** When we discover something missing, we add it here.
+- **A laptop is not a server.** We use a small model so anyone can follow along for free. The model is a setting, so a company can use a stronger one, but must measure quality and speed again on its own hardware.
+- **Every company must do its own review.** Its data, laws and risks are different.

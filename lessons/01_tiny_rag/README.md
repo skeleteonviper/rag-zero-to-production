@@ -56,7 +56,7 @@ Nothing is found. The handbook says "annual leave", and our search only matches 
 
 ## What is still missing
 
-A prompt is a request, not a guarantee: the model can still ignore it. There is also no way yet to measure quality, no real document formats, no login and no API. Those are the next lessons.
+A prompt is a request, not a guarantee: the model can still ignore it. There is also no way yet to measure quality, no real document formats, no login and no API. The [roadmap](../../README.md#lessons) shows where each one arrives.
 
 ## Try it yourself
 
