@@ -14,7 +14,7 @@ uv sync
 
 ## Before you open a pull request
 
-Run the same checks as GitHub:
+Run the same checks as GitHub. The last one needs the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`):
 
 ```
 uv run ruff format .
@@ -24,7 +24,7 @@ uv run pytest
 uv run handbook evaluate --check
 ```
 
-If you changed the search, the prompt or the model, also run `uv run handbook evaluate --answers` and include the score before and after.
+If you changed the search, the prompt or a model, also run `uv run handbook evaluate --answers` and include the score before and after.
 
 ## What we expect
 

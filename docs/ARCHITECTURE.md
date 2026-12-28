@@ -7,7 +7,8 @@ How the code is organised today, and the rules that keep it that way. The [READM
 ```
 cli.py  ->  settings.py    read and check the settings
         ->  documents.py   split the handbook into pieces
-        ->  assistant.py   search.py -> prompt.py -> model.py
+        ->  search.py      give every piece its embedding (embedding_model.py)
+        ->  assistant.py   search.py -> prompt.py -> chat_model.py
         ->  the answer, with its sources
 ```
 
@@ -29,9 +30,11 @@ cli.py  ->  settings.py    read and check the settings
 |---|---|
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `documents.py` | Step 1: read documents and split them |
-| `search.py` | Step 2: find matching pieces |
+| `embedding_model.py` | Turn the meaning of a text into numbers |
+| `search.py` | Step 2: find the pieces closest in meaning |
 | `prompt.py` | Step 3: write the instructions for the model |
-| `model.py` | Step 4: talk to a model provider |
+| `chat_model.py` | Step 4: let a model write the answer |
+| `model_service.py` | Send a request to a model provider, and explain failures |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
@@ -40,7 +43,7 @@ cli.py  ->  settings.py    read and check the settings
 ## Rules
 
 1. **Only the command prints.** Other modules return values or raise an error, so the web API in lesson 11 can use them unchanged.
-2. **Outside services stay behind an interface.** `ChatModel` in `model.py` hides the provider. Tests use a fake one.
+2. **Outside services stay behind an interface.** `ChatModel` and `EmbeddingModel` hide the providers. Tests use fake ones.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.

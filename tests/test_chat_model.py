@@ -5,8 +5,8 @@ from collections.abc import Callable
 import httpx
 import pytest
 
+from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.errors import ModelError
-from handbook_assistant.model import create_model
 from handbook_assistant.settings import Settings
 from support import FakeService
 
@@ -31,7 +31,7 @@ def anthropic_reply(*blocks: dict[str, str], stop_reason: str = "end_turn") -> h
 
 def test_openai_request_and_answer(fake_service: MakeService) -> None:
     service = fake_service(openai_reply(" Fridays [1] "))
-    model = create_model(make_settings("openai"), service.client)
+    model = create_chat_model(make_settings("openai"), service.client)
 
     assert model.reply("When?") == "Fridays [1]"
     assert str(service.requests[0].url) == "https://api.openai.com/v1/chat/completions"
@@ -41,7 +41,7 @@ def test_openai_request_and_answer(fake_service: MakeService) -> None:
 
 def test_ollama_needs_no_key(fake_service: MakeService) -> None:
     service = fake_service(openai_reply("ok"))
-    create_model(Settings(), service.client).reply("When?")
+    create_chat_model(Settings(), service.client).reply("When?")
 
     assert "Authorization" not in service.requests[0].headers
     assert service.body["model"] == "qwen3.5:4b"
@@ -51,7 +51,7 @@ def test_ollama_needs_no_key(fake_service: MakeService) -> None:
 def test_anthropic_request_and_answer(fake_service: MakeService) -> None:
     thinking, text = {"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "Fridays"}
     service = fake_service(anthropic_reply(thinking, text))
-    model = create_model(make_settings("anthropic"), service.client)
+    model = create_chat_model(make_settings("anthropic"), service.client)
 
     assert model.reply("When?") == "Fridays"
     assert str(service.requests[0].url) == "https://api.anthropic.com/v1/messages"
@@ -65,20 +65,21 @@ def test_anthropic_request_and_answer(fake_service: MakeService) -> None:
     [
         (httpx.Response(401, text="wrong key: secret-key"), "MODEL_API_KEY"),
         (httpx.Response(400), "refused the request"),
-        (httpx.Response(404), "MODEL_NAME"),
+        (httpx.Response(404), "ollama pull big"),
         (httpx.Response(429), "busy"),
         (httpx.Response(302), "302"),
         (httpx.Response(500, text="secret-key"), "500"),
         (httpx.Response(200, text="not json"), "could not read"),
         (httpx.ReadTimeout("slow"), "too long"),
         (httpx.ConnectError("secret-key"), "Could not reach"),
+        (httpx.ConnectTimeout("secret-key"), "Could not reach"),
     ],
 )
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])
 def test_failures_are_explained_without_the_key(
     fake_service: MakeService, provider: str, response: httpx.Response | Exception, message: str
 ) -> None:
-    model = create_model(make_settings(provider), fake_service(response).client)
+    model = create_chat_model(make_settings(provider), fake_service(response).client)
     with pytest.raises(ModelError, match=message) as caught:
         model.reply("When?")
     assert "secret-key" not in str(caught.value)
@@ -99,6 +100,6 @@ def test_failures_are_explained_without_the_key(
 def test_unusable_answers_are_refused(
     fake_service: MakeService, provider: str, response: httpx.Response, message: str
 ) -> None:
-    model = create_model(make_settings(provider), fake_service(response).client)
+    model = create_chat_model(make_settings(provider), fake_service(response).client)
     with pytest.raises(ModelError, match=message):
         model.reply("When?")

@@ -20,6 +20,12 @@ DEFAULT_URLS = {
     "anthropic": "https://api.anthropic.com",
 }
 DEFAULT_OLLAMA_MODEL = "qwen3.5:4b"
+
+# Chosen by measuring four small models with our own questions (lesson 4). Its makers ask for
+# these exact words before a question and before a document.
+DEFAULT_OLLAMA_EMBEDDING_MODEL = "embeddinggemma-2:270m"
+DEFAULT_QUESTION_PREFIX = "task: search result | query: "
+DEFAULT_DOCUMENT_PREFIX = "title: none | text: "
 THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 
 
@@ -34,39 +40,76 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,  # an error message must never show the key
     )
 
+    # The model that writes the answers.
     model_provider: Literal["ollama", "openai", "anthropic"] = "ollama"
     model_name: str = ""
     model_api_key: SecretStr = SecretStr("")  # SecretStr prints as ****, never as the key
     model_url: str = ""
-    model_timeout_seconds: float = Field(default=300, gt=0)
+    model_timeout_seconds: float = Field(default=300, gt=0)  # for both models
+
+    # The model that search uses to understand meaning. It may run somewhere else.
+    embedding_model_provider: Literal["ollama", "openai"] = "ollama"
+    embedding_model_name: str = ""
+    embedding_model_api_key: SecretStr = SecretStr("")
+    embedding_model_url: str = ""
+    embedding_question_prefix: str = ""
+    embedding_document_prefix: str = ""
+
     handbook_folder: Path = Path("data/handbook")
     evaluation_folder: Path = Path("data/evaluation")
     search_limit: int = Field(default=3, ge=1, le=20)
 
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:
-        """Fill in the provider's defaults, then refuse incomplete or unsafe choices."""
+        """Fill in what is missing for the answer model, then check it."""
         if self.model_provider == "ollama":
             self.model_name = self.model_name or DEFAULT_OLLAMA_MODEL
-        if not self.model_name:
-            raise ValueError(f"MODEL_NAME is needed when MODEL_PROVIDER is {self.model_provider}")
-
-        custom_url = bool(self.model_url)
-        self.model_url = (self.model_url or DEFAULT_URLS[self.model_provider]).rstrip("/")
-        address = urlsplit(self.model_url)
-        local = address.hostname in THIS_COMPUTER
-
-        # Over plain http anyone on the network could read the key and the documents.
-        if address.scheme != "https" and not (address.scheme == "http" and local):
-            raise ValueError("MODEL_URL must start with https:// unless it is on this computer")
-
-        # A service at its normal address always needs a key. A private one may not.
-        needs_key = self.model_provider != "ollama" and not custom_url
-        if needs_key and not self.model_api_key.get_secret_value():
-            raise ValueError(
-                f"MODEL_API_KEY is needed when MODEL_PROVIDER is {self.model_provider}"
-            )
+        self.model_url = _checked_url(
+            "MODEL", self.model_provider, self.model_name, self.model_api_key, self.model_url
+        )
         return self
+
+    @model_validator(mode="after")
+    def complete_and_check_embedding_model(self) -> Self:
+        """Do the same for the embedding model."""
+        if self.embedding_model_provider == "ollama":
+            self.embedding_model_name = self.embedding_model_name or DEFAULT_OLLAMA_EMBEDDING_MODEL
+        # Other models want other words, or none, so only our default gets these.
+        if self.embedding_model_name == DEFAULT_OLLAMA_EMBEDDING_MODEL:
+            self.embedding_question_prefix = (
+                self.embedding_question_prefix or DEFAULT_QUESTION_PREFIX
+            )
+            self.embedding_document_prefix = (
+                self.embedding_document_prefix or DEFAULT_DOCUMENT_PREFIX
+            )
+        self.embedding_model_url = _checked_url(
+            "EMBEDDING_MODEL",
+            self.embedding_model_provider,
+            self.embedding_model_name,
+            self.embedding_model_api_key,
+            self.embedding_model_url,
+        )
+        return self
+
+
+def _checked_url(setting: str, provider: str, name: str, key: SecretStr, custom_url: str) -> str:
+    """Refuse incomplete or unsafe choices for one model. Returns the address to use."""
+    if not name:
+        raise ValueError(f"{setting}_NAME is needed when {setting}_PROVIDER is {provider}")
+
+    url = (custom_url or DEFAULT_URLS[provider]).rstrip("/")
+    address = urlsplit(url)
+    local = address.hostname in THIS_COMPUTER
+
+    # Over plain http anyone on the network could read the key and the documents.
+    if address.scheme != "https" and not (address.scheme == "http" and local):
+        raise ValueError(f"{setting}_URL must start with https:// unless it is on this computer")
+
+    # A service at its normal address always needs a key. A private one may not.
+    needs_key = provider != "ollama" and not custom_url
+    if needs_key and not key.get_secret_value():
+        raise ValueError(f"{setting}_API_KEY is needed when {setting}_PROVIDER is {provider}")
+    return url
 
 
 def load_settings() -> Settings:

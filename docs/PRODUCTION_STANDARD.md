@@ -27,8 +27,8 @@ A box is ticked only when the feature exists and is tested.
 **Foundation**
 - [x] Clear structure, typed settings, no secrets in code (2)
 - [x] Answer model chosen by settings: local or hosted (2)
-- [ ] Full answers tested with a paid provider. So far: Ollama for real, and the OpenAI and Claude formats with a stand-in (when we have a key)
-- [ ] Search model chosen by settings too (4)
+- [ ] Full answers and searches tested with a paid provider. So far: Ollama for real, and the hosted formats with a stand-in (when we have a key)
+- [x] Search model chosen by settings too: local or hosted (4)
 - [x] Tests, code checks and exact package versions, run on every change (2)
 - [ ] Database changes are versioned and can be undone (5)
 
@@ -40,6 +40,7 @@ A box is ticked only when the feature exists and is tested.
 
 **Documents**
 - [ ] PDF, Word and text files, with a clear error for unreadable ones (6)
+- [ ] Long texts are divided automatically. Today they are refused with a clear message, because models silently ignore the end (6)
 - [ ] Changed files are updated and deleted files disappear from search (7)
 - [ ] The app refuses to start if the index was built with a different model (7)
 

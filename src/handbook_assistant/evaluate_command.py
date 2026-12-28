@@ -38,7 +38,11 @@ def run_evaluation(
     questions = load_questions(folder / "questions.toml", {chunk.source for chunk in chunks})
 
     positions = _measure_search(assistant, questions, settings.search_limit)
-    score = SavedScore(search_limit=settings.search_limit, positions=positions)
+    score = SavedScore(
+        search_limit=settings.search_limit,
+        embedding_model=settings.embedding_model_name,
+        positions=positions,
+    )
     score_file = folder / "search_score.json"
 
     if options.save:
@@ -57,7 +61,7 @@ def run_evaluation(
 def _measure_search(
     assistant: HandbookAssistant, questions: list[Question], limit: int
 ) -> Positions:
-    """Search for every question that has an answer. This needs no model and is fast."""
+    """Search for every question that has an answer. This is fast: no answers are written."""
     with_answer = [question for question in questions if question.source]
     positions = {
         question.id: find_position(question, assistant.search(question.question))

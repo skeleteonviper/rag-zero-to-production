@@ -38,7 +38,33 @@ jobs:
         run: uv run mypy
       - name: Does the application work?
         run: uv run pytest
-      - name: Is the search at least as good as before?
-        run: uv run handbook evaluate --check
       - name: Does lesson 1 still work?
         run: uv run python -m unittest discover -s lessons/01_tiny_rag
+
+  # Search needs the real embedding model, so this check has a computer of its own.
+  search-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      ollama:
+        # The free program that runs the model, also in an exact version.
+        image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Install exactly the packages in uv.lock
+        run: uv sync --locked
+      - name: Download the embedding model
+        run: >
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors
+          http://localhost:11434/api/pull
+          --data '{"model": "embeddinggemma-2:270m", "stream": false}'
+      - name: Is the search at least as good as before?
+        run: uv run handbook evaluate --check

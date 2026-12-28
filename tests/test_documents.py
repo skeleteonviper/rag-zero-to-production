@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from handbook_assistant.documents import Chunk, load_chunks, split_document
+from handbook_assistant.documents import (
+    MAX_CHUNK_CHARACTERS,
+    Chunk,
+    load_chunks,
+    split_document,
+)
 from handbook_assistant.errors import DocumentError
 
 REAL_HANDBOOK = Path(__file__).parents[1] / "data" / "handbook"
@@ -54,3 +59,13 @@ def test_unreadable_document_stops_the_program(tmp_path: Path) -> None:
 def test_hidden_windows_mark_is_removed(tmp_path: Path) -> None:
     (tmp_path / "a.md").write_text("# Title\nHello", encoding="utf-8-sig")
     assert load_chunks(tmp_path) == [Chunk("a.md > Title", "Title\nHello")]
+
+
+def test_too_long_section_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "long.md"
+    path.write_text("## A\n" + "x" * (MAX_CHUNK_CHARACTERS - 2))  # exactly at the limit
+    assert load_chunks(tmp_path)
+
+    path.write_text("## A\n" + "x" * MAX_CHUNK_CHARACTERS)
+    with pytest.raises(DocumentError, match=r"long\.md > A.*too long"):
+        load_chunks(tmp_path)

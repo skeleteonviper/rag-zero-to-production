@@ -7,12 +7,16 @@ from collections.abc import Sequence
 import httpx
 
 from handbook_assistant.assistant import HandbookAssistant
+from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.documents import Chunk, load_chunks
+from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
-from handbook_assistant.model import create_model
 from handbook_assistant.prompt import build_prompt
+from handbook_assistant.search import Match, SearchIndex
 from handbook_assistant.settings import load_settings
+
+CONNECT_TIMEOUT_SECONDS = 10
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -46,12 +50,12 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     ask.add_argument("question", type=_question)
     ask.add_argument("--explain", action="store_true", help="show what happens at every step")
 
-    find = commands.add_parser("search", help="show matching pieces, without using the model")
+    find = commands.add_parser("search", help="show the closest pieces, without writing an answer")
     find.add_argument("question", type=_question)
 
     evaluate = commands.add_parser("evaluate", help="measure quality with known questions")
     choice = evaluate.add_mutually_exclusive_group()
-    choice.add_argument("--answers", action="store_true", help="also test the model (slow)")
+    choice.add_argument("--answers", action="store_true", help="also test the answers (slow)")
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
     return parser.parse_args(arguments)
@@ -69,52 +73,49 @@ def _run(options: argparse.Namespace) -> None:
     settings = load_settings()
     chunks = load_chunks(settings.handbook_folder)
 
+    # Writing an answer may take minutes, but a service that is running accepts us at once.
+    timeout = httpx.Timeout(settings.model_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
     # "with" closes the connection when we are done, also after an error.
-    with httpx.Client(timeout=settings.model_timeout_seconds) as client:
-        assistant = HandbookAssistant(chunks, create_model(settings, client), settings.search_limit)
+    with httpx.Client(timeout=timeout) as client:
+        index = SearchIndex(chunks, create_embedding_model(settings, client))
+        chat_model = create_chat_model(settings, client)
+        assistant = HandbookAssistant(index, chat_model, settings.search_limit)
         if options.command == "evaluate":
             run_evaluation(assistant, chunks, settings, options)
             return
-        if options.command == "search":
-            _print_matches(assistant, options.question)
-            return
 
+        matches = assistant.search(options.question)
+        if options.command == "search":
+            _print_matches(matches)
+            return
         if options.explain:
-            _print_steps(assistant, chunks, options.question)
-        answer = assistant.ask(options.question)
+            _print_steps(chunks, options.question, matches)
+        answer = assistant.answer(options.question, matches)
 
     print(answer.text)
-    if answer.sources:
-        print("\nSources given to the model:")
-        for number, chunk in enumerate(answer.sources, 1):
-            print(f"  [{number}] {chunk.source}")
+    print("\nSources given to the model:")
+    for number, chunk in enumerate(answer.sources, 1):
+        print(f"  [{number}] {chunk.source}")
 
 
-def _print_matches(assistant: HandbookAssistant, question: str) -> None:
-    """Show which pieces match, and why."""
-    matches = assistant.search(question)
+def _print_matches(matches: list[Match]) -> None:
+    """Show the closest pieces. A higher score means a closer meaning."""
     for match in matches:
-        words = ", ".join(match.shared_words)
-        print(f"  score {match.score:.2f}  {match.chunk.source}  (matched: {words})")
-    if not matches:
-        print("  Nothing matched.")
+        print(f"  score {match.score:.2f}  {match.chunk.source}")
 
 
-def _print_steps(assistant: HandbookAssistant, chunks: list[Chunk], question: str) -> None:
+def _print_steps(chunks: list[Chunk], question: str, matches: list[Match]) -> None:
     """Show steps 1 to 3, before the model starts to write."""
     print(f"--- STEP 1: SPLIT --- the handbook is cut into {len(chunks)} pieces")
     for chunk in chunks:
         print(f"  {chunk.source}")
 
-    print("\n--- STEP 2: RETRIEVE --- find the pieces that match the question")
-    _print_matches(assistant, question)
-    found = [match.chunk for match in assistant.search(question)]
-    if not found:
-        print("\nThere is nothing to give to the model, so it is not asked.\n")
-        return
+    print("\n--- STEP 2: RETRIEVE --- find the pieces closest in meaning to the question")
+    _print_matches(matches)
 
     print("\n--- STEP 3: AUGMENT --- this is exactly what the model receives\n")
-    print("\n".join(f"  | {line}" for line in build_prompt(question, found).splitlines()))
+    prompt = build_prompt(question, [match.chunk for match in matches])
+    print("\n".join(f"  | {line}" for line in prompt.splitlines()))
     # flush shows this line at once, so the wait does not look like a crash.
     print("\n--- STEP 4: GENERATE --- the model is writing, please wait...\n", flush=True)
 

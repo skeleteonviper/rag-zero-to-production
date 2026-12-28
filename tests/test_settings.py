@@ -18,6 +18,25 @@ def test_free_local_model_is_the_default() -> None:
     assert settings.model_provider == "ollama"
     assert settings.model_name == "qwen3.5:4b"
     assert settings.model_url == "http://localhost:11434/v1"
+    assert settings.embedding_model_name == "embeddinggemma-2:270m"
+    assert settings.embedding_model_url == "http://localhost:11434/v1"
+
+
+def test_the_two_models_can_use_different_services(monkeypatch: pytest.MonkeyPatch) -> None:
+    set_environment(
+        monkeypatch,
+        MODEL_PROVIDER="anthropic",
+        MODEL_NAME="big",
+        MODEL_API_KEY="answer-key",
+        EMBEDDING_MODEL_PROVIDER="openai",
+        EMBEDDING_MODEL_NAME="small",
+        EMBEDDING_MODEL_API_KEY="search-key",
+    )
+    settings = load_settings()
+    assert settings.model_url == "https://api.anthropic.com"
+    assert settings.embedding_model_url == "https://api.openai.com/v1"
+    assert settings.embedding_model_api_key.get_secret_value() == "search-key"
+    assert settings.embedding_question_prefix == ""  # only our default model gets these words
 
 
 @pytest.mark.parametrize(
@@ -52,6 +71,13 @@ def test_example_file_works_as_it_is() -> None:
         ({"MODEL_PROVIDER": "openai", "MODEL_NAME": "big"}, "MODEL_API_KEY is needed"),
         ({"MODEL_URL": "http://models.example/v1"}, "https://"),
         ({"MODEL_URL": "file:///secret"}, "https://"),
+        ({"EMBEDDING_MODEL_PROVIDER": "anthropic"}, "EMBEDDING_MODEL_PROVIDER"),
+        ({"EMBEDDING_MODEL_PROVIDER": "openai"}, "EMBEDDING_MODEL_NAME is needed"),
+        (
+            {"EMBEDDING_MODEL_PROVIDER": "openai", "EMBEDDING_MODEL_NAME": "small"},
+            "EMBEDDING_MODEL_API_KEY is needed",
+        ),
+        ({"EMBEDDING_MODEL_URL": "http://models.example/v1"}, "EMBEDDING_MODEL_URL must start"),
         ({"SEARCH_LIMIT": "0"}, "SEARCH_LIMIT"),
         ({"MODEL_TIMEOUT_SECONDS": "soon"}, "MODEL_TIMEOUT_SECONDS"),
     ],
@@ -65,7 +91,7 @@ def test_wrong_settings_are_explained(
 
 
 def test_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
-    set_environment(monkeypatch, MODEL_API_KEY="secret-key")
+    set_environment(monkeypatch, MODEL_API_KEY="secret-key", EMBEDDING_MODEL_API_KEY="secret-key")
     assert "secret-key" not in repr(load_settings())
 
     set_environment(monkeypatch, MODEL_PROVIDER="openai")  # incomplete, so it is refused

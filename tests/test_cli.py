@@ -7,28 +7,20 @@ import pytest
 
 from handbook_assistant import cli
 from handbook_assistant.errors import ModelError
-from support import TEST_HANDBOOK, TEST_QUESTIONS
-
-
-class FakeModel:
-    """Gives a fixed answer, or fails like a real service would."""
-
-    def __init__(self, answer: str | ModelError) -> None:
-        self._answer = answer
-
-    def reply(self, prompt: str) -> str:
-        if isinstance(self._answer, ModelError):
-            raise self._answer
-        return self._answer
+from support import TEST_HANDBOOK, TEST_QUESTIONS, FakeChatModel, FakeEmbeddingModel
 
 
 @pytest.fixture(autouse=True)
 def test_handbook(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the test handbook, and search without a real model."""
     monkeypatch.setenv("HANDBOOK_FOLDER", str(TEST_HANDBOOK))
+    monkeypatch.setattr(
+        cli, "create_embedding_model", lambda settings, client: FakeEmbeddingModel()
+    )
 
 
 def use_model(monkeypatch: pytest.MonkeyPatch, answer: str | ModelError) -> None:
-    monkeypatch.setattr(cli, "create_model", lambda settings, client: FakeModel(answer))
+    monkeypatch.setattr(cli, "create_chat_model", lambda settings, client: FakeChatModel(answer))
 
 
 def test_ask_prints_answer_and_sources(
@@ -52,15 +44,7 @@ def test_explain_shows_all_steps(
         assert step in output
 
 
-def test_explain_stops_when_nothing_is_found(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["ask", "zebra?", "--explain"]) == 0
-    output = capsys.readouterr().out
-    assert "it is not asked" in output
-    assert "I could not find that in the handbook." in output
-    assert "GENERATE" not in output
-
-
-def test_search_does_not_use_the_model(
+def test_search_does_not_write_an_answer(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     use_model(monkeypatch, ModelError("the model was used"))
@@ -91,14 +75,14 @@ def evaluation_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_evaluate_shows_search_score_without_the_model(
+def test_evaluate_shows_search_score_without_answers(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
 ) -> None:
     use_model(monkeypatch, ModelError("the model was used"))
     assert cli.main(["evaluate"]) == 0
     output = capsys.readouterr().out
-    assert "1/2" in output  # "dogs" is found, "puppy" is not
-    assert "Can I bring my puppy?" in output
+    assert "2/2" in output
+    assert "Not found" not in output
 
 
 def test_evaluate_answers(
@@ -108,18 +92,22 @@ def test_evaluate_answers(
     assert cli.main(["evaluate", "--answers"]) == 0
     output = capsys.readouterr().out
     assert "ok    When may dogs come to the office?" in output
-    assert "WRONG Can I bring my puppy?" in output
-    assert "ok    Where is the zebra?" in output
+    assert "ok    Can I bring my puppy?" in output
+    assert "WRONG Where is the zebra?" in output  # the answer should be "not found"
     assert "2/3" in output
 
 
 def test_check_fails_when_search_gets_worse(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
 ) -> None:
+    monkeypatch.setenv("SEARCH_LIMIT", "1")  # the test handbook is small, so look at one piece
     assert cli.main(["evaluate", "--save"]) == 0
     assert cli.main(["evaluate", "--check"]) == 0
 
-    # Break the search on purpose.
-    monkeypatch.setattr("handbook_assistant.assistant.search", lambda *arguments: [])
+    # Break the search on purpose: this model no longer knows the word "puppy".
+    monkeypatch.setattr(FakeEmbeddingModel, "TOPICS", (("coffee",), ("closing", "closes")))
+    capsys.readouterr()
     assert cli.main(["evaluate", "--check"]) == 1
-    assert "Search got worse" in capsys.readouterr().err
+    output = capsys.readouterr()
+    assert "Search got worse" in output.err
+    assert "Not found" in output.out

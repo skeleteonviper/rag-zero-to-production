@@ -18,4 +18,4 @@ class EvaluationError(HandbookAssistantError):
 
 
 class ModelError(HandbookAssistantError):
-    """The language model did not give a usable answer."""
+    """A model could not be used: the answer model or the embedding model."""

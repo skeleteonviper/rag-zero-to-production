@@ -82,7 +82,7 @@ For search we count two things. **Found**: the right piece is among the results 
 uv run handbook evaluate
 ```
 
-This takes a few seconds and needs no model:
+This takes a few seconds and, in this lesson, needs no model. (From lesson 4 on, search uses a small one, and the scores are higher.)
 
 ```
 SEARCH: is the right piece among the best 3?
@@ -181,7 +181,7 @@ GitHub does not test the answers, because that needs a model and takes minutes. 
 ## Try it yourself
 
 1. Add your own question to `questions.toml`, then run `uv run handbook evaluate`. Was it found?
-2. In PowerShell, run `$env:SEARCH_LIMIT=9; uv run handbook evaluate`. Is more found? Why does it still miss "vacation"? Afterwards run `Remove-Item Env:SEARCH_LIMIT`.
+2. With the code of this lesson, run `$env:SEARCH_LIMIT=9; uv run handbook evaluate` in PowerShell. Is more found? Why does it still miss "vacation"? Afterwards run `Remove-Item Env:SEARCH_LIMIT`.
 3. Undo your changes with `git restore data`.
 
-**Next:** Lesson 4 makes the search understand meaning, so "vacation" finds "annual leave". The score will show whether it worked.
+**Next:** [Lesson 4](../04_search_by_meaning/README.md) makes the search understand meaning, so "vacation" finds "annual leave". The score will show whether it worked.

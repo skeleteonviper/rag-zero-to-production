@@ -23,23 +23,26 @@ This is the destination. The Status column below shows what exists today.
 
 ## Use the application
 
-This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, and a model (see below).
+This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, and [Ollama](https://ollama.com) with two free models:
 
 ```
+ollama pull qwen3.5:4b
+ollama pull embeddinggemma-2:270m
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-To use OpenAI, Gemini, Claude or another model, copy `.env.example` to `.env` and change the settings. [Lesson 2](lessons/02_proper_project/README.md#choose-your-model) shows how.
+The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. Each can also come from a provider such as OpenAI or Gemini, with your own API key: copy `.env.example` to `.env` and change the settings. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model) (also Claude) and the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model).
 
 ## How good is it today?
 
-We ask it 26 questions with known answers ([lesson 3](lessons/03_measure_quality/README.md) explains how). These are the scores after each lesson that changes them, with the free `qwen3.5:4b` model:
+We ask it 26 questions with known answers ([lesson 3](lessons/03_measure_quality/README.md) explains how). These are the scores after each lesson that changes them, with the free `qwen3.5:4b` model writing the answers:
 
 | After lesson | Search finds the right piece | Correct answers |
 |---|---|---|
 | 3 (first measurement) | 13 of 20 | 19 of 26 |
+| 4 (search by meaning) | 20 of 20 | 26 of 26 |
 
-Six of the 26 questions have no answer in the handbook, so search is measured on the other 20.
+Six of the 26 questions have no answer in the handbook, so search is measured on the other 20. Full marks on a small exam do not mean that the assistant is finished: the handbook has only 9 sections, and the questions must grow with it.
 
 ## Start learning here
 
@@ -74,7 +77,7 @@ The application grows with every lesson, so the newest code is not the code of l
 
 Save your own changes with `git commit` before you switch. Always read the guides on GitHub or on `main`, because the guides inside a snapshot may be older.
 
-Lesson 1 needs only Python. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/), and from lesson 4 on, an embedding model.
 
 ## Lessons
 
@@ -85,7 +88,7 @@ Lesson 1 needs only Python. From lesson 2 on, you also need [uv](https://docs.as
 | 2 | [A proper project](lessons/02_proper_project/README.md) | One file does not scale: structure, settings, tests, automatic checks | Done |
 | 3 | [Measure before improving](lessons/03_measure_quality/README.md) | You cannot tell if a change helps | Done |
 | | **Part 2: Get good answers** | | |
-| 4 | Search by meaning (embeddings) | "Vacation" does not find "annual leave" | |
+| 4 | [Search by meaning (embeddings)](lessons/04_search_by_meaning/README.md) | "Vacation" does not find "annual leave" | Done |
 | 5 | A real database (Postgres + pgvector) | Everything is re-read on every question | |
 | 6 | Real documents | PDFs, Word files, tables and long pages | |
 | 7 | Keeping the index correct | Files change or are deleted, but old answers stay | |

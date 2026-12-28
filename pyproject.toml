@@ -2,14 +2,14 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.3.0"
+version = "0.4.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
-    "httpx>=0.28",             # talks to the language model over the web
+    "httpx>=0.28",             # talks to the models over the web
     "pydantic-settings>=2.12", # reads and checks the settings
 ]
 
@@ -46,11 +46,9 @@ select = [
     "SIM", "RUF",  # simpler, clearer code
 ]
 
-ignore = ["SIM905"] # our list of stop words is easier to read as a sentence
-
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]        # tests use assert and made-up passwords
-"lessons/*" = ["S310", "SIM117", "RUF012"]  # lesson 1 uses only what comes with Python
+"lessons/*" = ["S310", "SIM117", "RUF012", "SIM905"]  # lesson 1 stays as simple as possible
 
 [tool.mypy]
 strict = true

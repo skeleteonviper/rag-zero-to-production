@@ -72,7 +72,7 @@ rag-zero-to-production/
 
 **How to read it:** start with [assistant.py](../../src/handbook_assistant/assistant.py). It is short and shows the whole flow. Then open the file of any step you want to understand.
 
-**Why split it up?** In lesson 4 we replace the search. Now that means changing one file, while the others stay as they are.
+**Why split it up?** In lesson 4 we replace the search. Now we know exactly where it is, and the instructions for the model and the way it writes answers stay as they are.
 
 ## Run it
 
@@ -123,6 +123,8 @@ On Mac or Linux: `cp .env.example .env`. Then open `.env` and fill in the lines 
 | Google Gemini | `openai` | from Google's list | your key | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | Others that use the OpenAI format | `openai` | from their list | if they need one | their address |
 
+From lesson 4 on, search uses a second model. [Lesson 4](../04_search_by_meaning/README.md#use-another-embedding-model) shows how to choose that one.
+
 - **Privacy:** a hosted model receives the question and the matching pieces of your documents. With Ollama they stay on your computer.
 - **Your key is a password.** Git ignores `.env`, so it is not published. Never put a key in `.env.example`.
 
@@ -165,7 +167,7 @@ GitHub runs all of them on Windows and Linux after every change ([see the result
 ## Try it yourself
 
 1. Set `SEARCH_LIMIT=1` in `.env`, then ask with `--explain`. What changed in step 2?
-2. In `search.py`, change `reverse=True` to `reverse=False` and run `uv run pytest`. Which test notices? Undo it with `git restore src`.
+2. In `search.py` of this lesson's snapshot, change `reverse=True` to `reverse=False` and run `uv run pytest`. Which test notices? Undo it with `git restore src`.
 3. Set `MODEL_PROVIDER=anthropic` without a key and read the message.
 
 **Next:** [Lesson 3](../03_measure_quality/README.md) measures how good the search and the answers are.

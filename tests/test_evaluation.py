@@ -26,7 +26,7 @@ def ask_about(*facts: str) -> Question:
 
 
 def score(positions: Positions, limit: int = 3) -> SavedScore:
-    return SavedScore(search_limit=limit, positions=positions)
+    return SavedScore(search_limit=limit, embedding_model="small", positions=positions)
 
 
 @pytest.mark.parametrize(

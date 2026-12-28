@@ -1,31 +1,52 @@
-"""Step 2: finding the right pieces."""
+"""Step 2: finding the pieces closest in meaning."""
+
+import pytest
 
 from handbook_assistant.documents import Chunk
-from handbook_assistant.search import search
+from handbook_assistant.errors import ModelError
+from handbook_assistant.search import SearchIndex, similarity
+from support import FakeEmbeddingModel
 
 
-def test_best_piece_comes_first(chunks: list[Chunk]) -> None:
-    best = search("Who cleans the coffee machine?", chunks, limit=3)[0]
-    assert best.chunk.source == "kitchen.md > Coffee machine"
-    assert best.shared_words == ("coffee", "machine")
+def test_same_meaning_is_found_without_shared_words(chunks: list[Chunk]) -> None:
+    index = SearchIndex(chunks, FakeEmbeddingModel())
+    best = index.search("Can I bring my puppy?", limit=3)[0]
+    assert best.chunk.source == "holidays.md > Pets"
 
 
-def test_rare_words_count_more() -> None:
-    common, rare = Chunk("common", "office"), Chunk("rare", "dogs")
-    results = search("office dogs", [common, Chunk("other", "office"), rare], limit=3)
-    assert results[0].chunk == rare
+def test_best_piece_comes_first_and_limit_is_respected(chunks: list[Chunk]) -> None:
+    index = SearchIndex(chunks, FakeEmbeddingModel())
+    scores = [match.score for match in index.search("dogs", limit=10)]
+    assert len(scores) == len(chunks)
+    assert scores == sorted(scores, reverse=True)
+    assert len(index.search("dogs", limit=1)) == 1
 
 
-def test_limit_is_respected(chunks: list[Chunk]) -> None:
-    assert len(search("office", chunks, limit=10)) > 1
-    assert len(search("office", chunks, limit=1)) == 1
+def test_documents_are_embedded_only_once(chunks: list[Chunk]) -> None:
+    model = FakeEmbeddingModel()
+    index = SearchIndex(chunks, model)
+    index.search("dogs", limit=1)
+    index.search("coffee", limit=1)
+    assert model.document_calls == 1
 
 
-def test_nothing_found(chunks: list[Chunk]) -> None:
-    assert search("zebra", chunks, limit=3) == []
-    assert search("what is the?", chunks, limit=3) == []
+def test_an_empty_index_finds_nothing() -> None:
+    assert SearchIndex([], FakeEmbeddingModel()).search("dogs", limit=3) == []
 
 
-def test_letters_with_accents_match() -> None:
-    chunk = Chunk("a", "Open the café at nine")
-    assert search("CAFÉ", [chunk], limit=1)[0].chunk == chunk
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ([1, 0], [1, 0], 1),  # same direction: same meaning
+        ([1, 0], [5, 0], 1),  # the length does not matter
+        ([1, 0], [0, 1], 0),  # nothing in common
+        ([1, 0], [-1, 0], -1),  # opposite
+    ],
+)
+def test_similarity(first: list[float], second: list[float], expected: float) -> None:
+    assert similarity(first, second) == pytest.approx(expected)
+
+
+def test_different_lengths_cannot_be_compared() -> None:
+    with pytest.raises(ModelError, match="different lengths"):
+        similarity([1, 0], [1, 0, 0])

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 4 walkthrough: Search by meaning</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<style>
+  .label { position:absolute; font-size:28px; color:var(--soft); }
+  .screen { position:absolute; left:20px; width:1160px; background:var(--ink); color:#fff; border-radius:14px; padding:20px 28px; font:28px/1.45 Consolas, monospace; white-space:pre-wrap; }
+  .screen b { color:#9fd9ca; }
+  .map { position:absolute; left:20px; top:0; width:1160px; height:490px; background:#fff; border:2px solid var(--line); border-radius:14px; overflow:hidden;
+         background-image:linear-gradient(#ece9e0 2px, transparent 2px), linear-gradient(90deg, #ece9e0 2px, transparent 2px); background-size:70px 70px; }
+  .place { position:absolute; display:flex; align-items:center; gap:14px; font-size:36px; font-weight:700; white-space:nowrap; }
+  .place::before { content:""; width:28px; height:28px; border-radius:50%; background:var(--ink); }
+  .place.good::before { background:var(--good); }
+  .place.bad::before { background:var(--bad); }
+  .numbers { font:28px Consolas, monospace; color:var(--good); margin-top:10px; }
+  .group { position:absolute; left:20px; width:300px; font-size:32px; line-height:64px; }
+  .track { position:absolute; left:330px; width:600px; height:64px; background:#e9e6dc; border-radius:10px; overflow:hidden; }
+  .track div { height:100%; background:var(--good); }
+  .track .low { background:var(--bad); }
+  .value { position:absolute; left:960px; font-size:48px; font-weight:700; line-height:64px; }
+  .score { font-size:80px; font-weight:700; line-height:1.1; }
+  table { position:absolute; left:60px; width:1080px; border-collapse:separate; border-spacing:0 10px; font-size:32px; }
+  td, th { background:#fff; padding:13px 24px; text-align:left; }
+  th { background:none; color:var(--soft); font-weight:400; font-size:28px; padding-block:0; }
+  tr.on td { background:var(--goodbg); font-weight:700; }
+</style>
+</head>
+<body>
+<div id="top"><b>Lesson 4: Search by meaning</b><div id="steps"><span>1 Idea</span><span>2 How it works</span><span>3 Results</span><span>4 Limits</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:40px;width:440px;height:190px"><div class="soft">You ask about</div><div class="big bad" style="font-size:48px">vacation</div></div>
+  <div class="abs mid bad" style="left:460px;top:40px;width:280px;height:190px"><div style="font-size:72px;font-weight:700;line-height:1">≠</div><div style="margin-top:8px">different words</div></div>
+  <div class="box mid" style="left:740px;top:40px;width:440px;height:190px"><div class="soft">The handbook says</div><div class="big good" style="font-size:48px">annual leave</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:290px;width:1160px;height:170px"><div class="big bad">Everyday words: search found only 3 of 10</div><div style="margin-top:8px;font-size:32px">because it compared words, not meanings</div></div>
+</div>
+
+<!-- 2. A map of meanings -->
+<div class="scene" id="map">
+  <div class="map">
+    <div data-out="1:0">
+      <div class="place" style="left:196px;top:117px">Station</div>
+      <div class="place" style="left:300px;top:210px">Market</div>
+      <div class="place" style="left:760px;top:330px">Airport</div>
+      <div class="abs" style="left:560px;top:40px;font-size:34px">Station: 3 across, 2 down</div>
+    </div>
+    <div data-in="1:0">
+      <div class="place good" data-in="2:0" style="left:130px;top:110px">vacation</div>
+      <div class="place good" data-in="2:0.6" style="left:230px;top:200px">annual leave</div>
+      <div class="place bad" data-in="2:2.6" style="left:780px;top:320px">password</div>
+      <div class="abs big" style="left:600px;top:34px;width:530px;text-align:center">A map of meanings</div>
+      <div class="abs soft" style="left:600px;top:86px;width:530px;text-align:center">made by an embedding model (simplified)</div>
+    </div>
+    <div class="box mid goodbox" data-in="3:0" style="left:60px;top:330px;width:620px;height:130px"><div class="big good">768 numbers for each text</div><div style="font-size:30px">This list is called an embedding</div></div>
+  </div>
+</div>
+
+<!-- 3. How it works -->
+<div class="scene" id="flow">
+  <div class="box mid" style="left:20px;top:10px;width:420px;height:190px"><div class="big">Handbook</div><div style="font-size:30px">9 pieces</div><div class="numbers">768 numbers each</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:280px;width:420px;height:190px"><div class="big">Your question</div><div style="font-size:30px">How much vacation?</div><div class="numbers">[-0.001, 0.008, …]</div></div>
+  <div data-in="2:0">
+    <div class="arrow" style="left:440px;top:120px;width:100px">↘</div>
+    <div class="arrow" style="left:440px;top:300px;width:100px">↗</div>
+    <div class="box mid goodbox" style="left:540px;top:130px;width:280px;height:220px"><div class="big good">Compare</div><div style="margin-top:8px;font-size:30px">Which numbers<br>are closest?</div></div>
+    <div class="arrow" style="left:820px;top:210px;width:80px">→</div>
+    <div class="box mid" style="left:900px;top:130px;width:280px;height:220px"><div class="big">Best 3</div><div style="margin-top:8px;font-size:30px">go to the<br>answer model</div></div>
+  </div>
+</div>
+
+<!-- 4. Run it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:30px;height:290px">&gt; uv run handbook search "How much vacation do I have?"
+
+<span data-in="0:3"><b>  score 0.68  leave.md &gt; Annual leave</b>
+  score 0.66  leave.md &gt; Sick leave
+  score 0.64  leave.md &gt; Parental leave</span></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:350px;width:1160px;height:120px"><div class="big good">Different words, same meaning: found</div></div>
+</div>
+
+<!-- 5. The score -->
+<div class="scene" id="result">
+  <div class="label" style="left:20px;top:0">Everyday words: did search find the right piece?</div>
+  <div class="group" style="top:50px">Before: words</div>
+  <div class="track" style="top:50px"><div class="low" style="width:30%"></div></div>
+  <div class="value bad" style="top:50px">3 of 10</div>
+  <div class="group" style="top:140px">Now: meaning</div>
+  <div class="track" style="top:140px"><div style="width:100%"></div></div>
+  <div class="value good" style="top:140px">10 of 10</div>
+  <div data-in="1:0">
+    <div class="box mid" style="left:20px;top:250px;width:560px;height:230px"><div class="big">Search, all questions</div><div class="score"><span class="soft">13 → </span><span class="good">20</span></div><div style="font-size:32px">of 20</div></div>
+    <div class="box mid" data-in="1:3" style="left:620px;top:250px;width:560px;height:230px"><div class="big">Correct answers</div><div class="score"><span class="soft">19 → </span><span class="good">26</span></div><div style="font-size:32px">of 26</div></div>
+  </div>
+</div>
+
+<!-- 6. Choosing the model -->
+<div class="scene" id="choose">
+  <table style="top:0">
+    <tr><th>Embedding model</th><th>Download</th><th>Found</th><th>First</th></tr>
+    <tr data-on="1:0"><td>embeddinggemma-2:270m</td><td>303 MB</td><td>20 of 20</td><td>20 of 20</td></tr>
+    <tr><td>qwen3-embedding:0.6b</td><td>639 MB</td><td>20 of 20</td><td>20 of 20</td></tr>
+    <tr><td>nomic-embed-text:v1.5</td><td>274 MB</td><td>20 of 20</td><td>19 of 20</td></tr>
+    <tr><td>all-minilm:22m</td><td>45 MB</td><td>20 of 20</td><td>19 of 20</td></tr>
+  </table>
+  <div class="box mid" data-in="1:0" style="left:60px;top:400px;width:1080px;height:90px"><div style="font-size:32px"><b class="good">Our choice:</b> full marks, small, and an open license</div></div>
+</div>
+
+<!-- 7. A closest piece is not an answer -->
+<div class="scene" id="limit">
+  <div class="label" style="left:20px;top:0">The handbook has no dress code. Search still brings its closest piece:</div>
+  <div class="screen" style="top:46px;height:150px">&gt; uv run handbook search "What is the dress code?"
+
+  score 0.62  expenses.md &gt; Meals while travelling</div>
+  <div data-in="1:0">
+    <div class="box mid badbox" style="left:20px;top:226px;width:570px;height:180px"><div class="big bad">Closest is not the same<br>as correct</div></div>
+    <div class="box mid goodbox" data-in="1:2" style="left:610px;top:226px;width:570px;height:180px"><div class="big good">The answer model must say:</div><div style="margin-top:8px;font-size:30px">“I could not find that<br>in the handbook.”</div></div>
+  </div>
+  <div class="abs big mid" data-in="2:0" style="left:20px;top:426px;width:1160px">Questions with no answer: 6 of 6 correct</div>
+</div>
+
+<!-- 8. Long texts -->
+<div class="scene" id="long">
+  <div class="box" style="left:60px;top:20px;width:420px;height:450px;padding:0;overflow:hidden"><div class="mid goodbox" style="height:260px;border:0"><div class="big good">Read</div></div><div class="mid badbox" style="height:190px;border:0"><div class="big bad">Ignored</div><div style="font-size:30px">without telling us</div></div></div>
+  <div class="abs mid" style="left:540px;top:20px;width:600px;height:180px"><div class="big">A text that is too long</div><div style="margin-top:8px;font-size:32px">The model reads only the beginning.</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:540px;top:240px;width:600px;height:230px"><div class="big good">Our application refuses it</div><div style="margin-top:12px;font-size:32px">and says which section<br>to divide</div></div>
+</div>
+
+<!-- 9. Your own provider -->
+<div class="scene" id="provider">
+  <div class="box mid goodbox" style="left:20px;top:40px;width:560px;height:220px"><div class="big good">Free, on your computer</div><div style="margin-top:12px;font-size:32px">Ollama</div></div>
+  <div class="box mid" style="left:620px;top:40px;width:560px;height:220px"><div class="big">With your own key</div><div style="margin-top:12px;font-size:32px">OpenAI, Gemini, Voyage<br>and others</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:310px;width:1160px;height:150px"><div class="big bad">A hosted model receives the whole handbook</div><div style="margin-top:8px;font-size:32px">With Ollama, everything stays on your computer.</div></div>
+</div>
+
+<!-- 10. The takeaway -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:120px;top:60px;width:960px;height:180px"><div class="big good" style="font-size:44px">Compare meanings, not words</div><div style="margin-top:10px;font-size:32px">and measure that it really helps</div></div>
+  <div class="box mid" data-in="1:0" style="left:120px;top:300px;width:960px;height:150px"><div class="big">Lesson 5: a real database</div><div style="margin-top:8px;font-size:32px">so that we do not read everything again for each question</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 4", title: "Search by meaning", line: "“vacation” now finds “annual leave”" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", captions: [
+    { show: "You ask about vacation. The handbook says annual leave.", say: "You ask about vacation, but the handbook says annual leave.", seconds: 5.25 },
+    { show: "Our old search compared words, so it missed them.", say: "Our old search compared words. With everyday words, it found only three of ten.", seconds: 7 }] },
+  { id: "map", step: 1, captions: [
+    { show: "On a city map, two numbers tell you where a place is.", say: "Think of a city map. Two numbers tell you where a place is.", seconds: 5.5 },
+    { show: "An embedding model makes a map of meanings.", say: "An embedding model does this for texts. It makes a map of meanings.", seconds: 6 },
+    { show: "Similar meanings are close together.", say: "Vacation lands close to annual leave. Password lands further away.", seconds: 6.25 },
+    { show: "Each text gets a list of 768 numbers: an embedding.", say: "Meaning needs more than two numbers. Our model uses seven hundred and sixty-eight. This list is called an embedding.", seconds: 8.75 }] },
+  { id: "flow", step: 2, captions: [
+    { show: "First, every piece of the handbook gets its numbers.", say: "First, every piece of the handbook gets its numbers.", seconds: 5 },
+    { show: "Then your question gets its numbers.", say: "Then, your question gets its numbers too.", seconds: 4.25 },
+    { show: "The three closest pieces go to the answer model.", say: "Search compares them. The three closest pieces go to the model that writes the answer.", seconds: 6.5 }] },
+  { id: "run", step: 2, captions: [
+    { show: "Our question now finds “Annual leave” first.", say: "Let us try it. How much vacation do I have? Annual leave comes first.", seconds: 7 },
+    { show: "Different words, same meaning: found.", say: "The words are different, but the meaning is the same.", seconds: 4.5 }] },
+  { id: "result", step: 3, captions: [
+    { show: "Everyday words: from 3 of 10 to 10 of 10.", say: "We asked the same exam questions again. Everyday words went from three to ten out of ten.", seconds: 7 },
+    { show: "Correct answers: from 19 to 26.", say: "Search is now twenty out of twenty. And correct answers went from nineteen to all twenty-six.", seconds: 7.5 }] },
+  { id: "choose", step: 3, captions: [
+    { show: "We gave four free models our own exam.", say: "Which model is best? We did not trust lists on the internet. We gave four free models our own exam.", seconds: 8.5 },
+    { show: "All four are good. We chose a small one with full marks.", say: "All four did well. We chose a small one with full marks and an open license.", seconds: 6.5 }] },
+  { id: "limit", step: 4, captions: [
+    { show: "Search by meaning always finds something.", say: "But be careful. Search by meaning always finds something, even when the handbook has no answer.", seconds: 7.5 },
+    { show: "The closest piece is not always an answer.", say: "The closest piece is not always an answer. So the answer model must admit when it is not there.", seconds: 7.25 },
+    { show: "It did: 6 of 6 correct.", say: "In our exam it did, six out of six times.", seconds: 4.5 }] },
+  { id: "long", step: 4, captions: [
+    { show: "Too long? The model silently ignores the end.", say: "We also found a hidden problem. If a text is too long, the model ignores the end, and does not tell us.", seconds: 8.5 },
+    { show: "So our application refuses it, with a clear message.", say: "So our application refuses it, and says which section to divide.", seconds: 5.5 }] },
+  { id: "provider", step: 4, captions: [
+    { show: "Use the free local model, or your own key.", say: "You can use the free local model, or another provider with your own key.", seconds: 5.5 },
+    { show: "A hosted model receives your whole handbook.", say: "But remember: a hosted model receives your whole handbook.", seconds: 5 }] },
+  { id: "takeaway", captions: [
+    { show: "Compare meanings, not words. Then measure.", say: "Remember: compare meanings, not words. And measure that it really helps.", seconds: 6.75 },
+    { show: "Next, lesson 5: a real database.", say: "Next, in lesson five, we add a real database.", seconds: 5.25 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

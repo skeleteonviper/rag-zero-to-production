@@ -5,6 +5,10 @@ from pathlib import Path
 
 from handbook_assistant.errors import DocumentError
 
+# Embedding models read only the first part of a long text, and some do not tell us. The rest
+# could then never be found. This limit is safely below what our default model reads.
+MAX_CHUNK_CHARACTERS = 4000
+
 
 @dataclass(frozen=True)
 class Chunk:
@@ -50,4 +54,10 @@ def load_chunks(folder: Path) -> list[Chunk]:
 
     if not chunks:
         raise DocumentError(f"No Markdown (.md) documents with text in: {folder.absolute()}")
+    for chunk in chunks:
+        if len(chunk.text) > MAX_CHUNK_CHARACTERS:
+            raise DocumentError(
+                f'"{chunk.source}" is too long ({len(chunk.text)} characters, and the limit is '
+                f'{MAX_CHUNK_CHARACTERS}). Divide it with more "## " headings.'
+            )
     return chunks
