@@ -138,7 +138,7 @@ def _has_lost_part(page: Page) -> bool:
 def _has_unreadable(lines: list[Line]) -> bool:
     """An unknown sign alone is normal, but inside a word, or several together, it is not."""
     sign = r"\(cid:\d+\)"
-    pattern = re.compile(rf"\w{sign}|{sign}\w|({sign}\s*){{3}}")
+    pattern = re.compile(rf"\w{sign}|{sign}\w|({sign}\s*){{2}}")
     texts = [line.text for line in lines]
     texts += [cell for line in lines for row in line.table for cell in row]
     return any(pattern.search(text) for text in texts)
