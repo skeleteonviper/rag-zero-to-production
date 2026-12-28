@@ -1,0 +1,25 @@
+{
+  "search_limit": 3,
+  "positions": {
+    "annual-leave-days": 1,
+    "leave-expiry": 1,
+    "sick-certificate": 1,
+    "parental-weeks": 1,
+    "meal-limit": 1,
+    "claim-deadline": 1,
+    "home-office-limit": 1,
+    "password-length": 1,
+    "stolen-laptop": 1,
+    "customer-data-ai": 1,
+    "vacation": null,
+    "keep-holidays": 2,
+    "flu": 3,
+    "baby": null,
+    "beer": null,
+    "old-bill": null,
+    "desk": null,
+    "share-login": null,
+    "computer-taken": null,
+    "client-chatgpt": 2
+  }
+}

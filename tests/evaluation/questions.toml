@@ -1,0 +1,19 @@
+# A small question set for the tests, about the test handbook.
+[[questions]]
+id = "dogs"
+kind = "same_words"
+question = "When may dogs come to the office?"
+source = "holidays.md > Pets"
+facts = ["Fridays|Friday"]
+
+[[questions]]
+id = "puppy"
+kind = "other_words"
+question = "Can I bring my puppy?"
+source = "holidays.md > Pets"
+facts = ["Fridays|Friday"]
+
+[[questions]]
+id = "zebra"
+kind = "no_answer"
+question = "Where is the zebra?"

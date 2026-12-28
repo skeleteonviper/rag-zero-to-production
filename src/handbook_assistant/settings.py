@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     model_url: str = ""
     model_timeout_seconds: float = Field(default=300, gt=0)
     handbook_folder: Path = Path("data/handbook")
+    evaluation_folder: Path = Path("data/evaluation")
     search_limit: int = Field(default=3, ge=1, le=20)
 
     @model_validator(mode="after")

@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.2.0"
+version = "0.3.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -53,11 +53,13 @@ ignore = ["SIM905"] # our list of stop words is easier to read as a sentence
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+mypy_path = "tests"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"] # lets tests import support.py
 # Fail when less than 90% of the application is covered by tests.
-addopts = "--strict-markers --cov=handbook_assistant --cov-branch --cov-fail-under=90"
+addopts = "--import-mode=importlib --strict-markers --cov=handbook_assistant --cov-branch --cov-fail-under=90"
 
 [tool.coverage.report]
 show_missing = true

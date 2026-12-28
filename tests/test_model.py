@@ -5,10 +5,10 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from conftest import FakeService
 from handbook_assistant.errors import ModelError
 from handbook_assistant.model import create_model
 from handbook_assistant.settings import Settings
+from support import FakeService
 
 MakeService = Callable[[httpx.Response | Exception], FakeService]
 

@@ -9,6 +9,7 @@ import httpx
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.documents import Chunk, load_chunks
 from handbook_assistant.errors import HandbookAssistantError
+from handbook_assistant.evaluate_command import run_evaluation
 from handbook_assistant.model import create_model
 from handbook_assistant.prompt import build_prompt
 from handbook_assistant.settings import load_settings
@@ -47,6 +48,12 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
     find = commands.add_parser("search", help="show matching pieces, without using the model")
     find.add_argument("question", type=_question)
+
+    evaluate = commands.add_parser("evaluate", help="measure quality with known questions")
+    choice = evaluate.add_mutually_exclusive_group()
+    choice.add_argument("--answers", action="store_true", help="also test the model (slow)")
+    choice.add_argument("--check", action="store_true", help="fail if search got worse")
+    choice.add_argument("--save", action="store_true", help="save this search score to compare")
     return parser.parse_args(arguments)
 
 
@@ -65,6 +72,9 @@ def _run(options: argparse.Namespace) -> None:
     # "with" closes the connection when we are done, also after an error.
     with httpx.Client(timeout=settings.model_timeout_seconds) as client:
         assistant = HandbookAssistant(chunks, create_model(settings, client), settings.search_limit)
+        if options.command == "evaluate":
+            run_evaluation(assistant, chunks, settings, options)
+            return
         if options.command == "search":
             _print_matches(assistant, options.question)
             return

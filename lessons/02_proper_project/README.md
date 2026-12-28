@@ -142,4 +142,4 @@ GitHub runs all of them on Windows and Linux after every change ([see the result
 2. In `search.py`, change `reverse=True` to `reverse=False` and run `uv run pytest`. Which test notices? Undo it with `git restore src`.
 3. Set `MODEL_PROVIDER=anthropic` without a key and read the message.
 
-**Next:** Lesson 3 measures how good the search and the answers are.
+**Next:** [Lesson 3](../03_measure_quality/README.md) measures how good the search and the answers are.

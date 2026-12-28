@@ -38,5 +38,7 @@ jobs:
         run: uv run mypy
       - name: Does the application work?
         run: uv run pytest
+      - name: Is the search at least as good as before?
+        run: uv run handbook evaluate --check
       - name: Does lesson 1 still work?
         run: uv run python -m unittest discover -s lessons/01_tiny_rag

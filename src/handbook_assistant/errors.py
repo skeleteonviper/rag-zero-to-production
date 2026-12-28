@@ -13,5 +13,9 @@ class DocumentError(HandbookAssistantError):
     """The company documents cannot be read."""
 
 
+class EvaluationError(HandbookAssistantError):
+    """The questions or the saved score cannot be used."""
+
+
 class ModelError(HandbookAssistantError):
     """The language model did not give a usable answer."""

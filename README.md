@@ -31,6 +31,16 @@ uv run handbook ask "How many days of annual leave do I get?"
 
 To use OpenAI, Gemini, Claude or another model, copy `.env.example` to `.env` and change the settings. [Lesson 2](lessons/02_proper_project/README.md#choose-your-model) shows how.
 
+## How good is it today?
+
+We ask it 26 questions with known answers ([lesson 3](lessons/03_measure_quality/README.md) explains how). These are the scores after each lesson that changes them, with the free `qwen3.5:4b` model:
+
+| After lesson | Search finds the right piece | Correct answers |
+|---|---|---|
+| 3 (first measurement) | 13 of 20 | 19 of 26 |
+
+Six of the 26 questions have no answer in the handbook, so search is measured on the other 20.
+
 ## Start learning here
 
 You need Python 3.12 and one of these:
@@ -56,7 +66,7 @@ Prefer watching? Each finished lesson has a short video, starting with [lesson 1
 | | **Part 1: Understand it** | | |
 | 1 | [Tiny RAG in one file](lessons/01_tiny_rag/README.md) | The model does not know your documents | Done |
 | 2 | [A proper project](lessons/02_proper_project/README.md) | One file does not scale: structure, settings, tests, automatic checks | Done |
-| 3 | Measure before improving | You cannot tell if a change helps | |
+| 3 | [Measure before improving](lessons/03_measure_quality/README.md) | You cannot tell if a change helps | Done |
 | | **Part 2: Get good answers** | | |
 | 4 | Search by meaning (embeddings) | "Vacation" does not find "annual leave" | |
 | 5 | A real database (Postgres + pgvector) | Everything is re-read on every question | |
@@ -84,5 +94,7 @@ Prefer watching? Each finished lesson has a short video, starting with [lesson 1
 | 24 | Load test and launch review | You do not know its limits | |
 
 Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
+
+[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, and [Contributing](CONTRIBUTING.md) how to change it.
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.

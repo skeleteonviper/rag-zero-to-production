@@ -1,0 +1,189 @@
+# Questions with known answers, used to measure the assistant.
+#
+#   id      a short name that never changes
+#   kind    same_words   uses the handbook's own words
+#           other_words  asks for the same thing in everyday words
+#           no_answer    the handbook does not say, so the assistant must admit it
+#   source  the piece of the handbook that holds the answer
+#   facts   what a correct answer must contain; "|" separates accepted ways to write it
+#
+# For a yes/no question, do not accept "not" alone: "the sources do not say" is not a "no".
+#
+# Write questions the way people really ask them, before looking at the score.
+# Never change or remove one only because the assistant gets it wrong.
+
+# --- The handbook's own words ---
+
+[[questions]]
+id = "annual-leave-days"
+kind = "same_words"
+question = "How many days of annual leave do I get?"
+source = "leave.md > Annual leave"
+facts = ["24"]
+
+[[questions]]
+id = "leave-expiry"
+kind = "same_words"
+question = "When do unused days of annual leave expire?"
+source = "leave.md > Annual leave"
+facts = ["31 March|March 31"]
+
+[[questions]]
+id = "sick-certificate"
+kind = "same_words"
+question = "When do I need a doctor's certificate for sick leave?"
+source = "leave.md > Sick leave"
+facts = ["3|three"]
+
+[[questions]]
+id = "parental-weeks"
+kind = "same_words"
+question = "How many weeks of paid parental leave do parents get?"
+source = "leave.md > Parental leave"
+facts = ["16"]
+
+[[questions]]
+id = "meal-limit"
+kind = "same_words"
+question = "How much does the company pay for meals on business trips?"
+source = "expenses.md > Meals while travelling"
+facts = ["45"]
+
+[[questions]]
+id = "claim-deadline"
+kind = "same_words"
+question = "What is the deadline for expense claims?"
+source = "expenses.md > Claim deadline"
+facts = ["30"]
+
+[[questions]]
+id = "home-office-limit"
+kind = "same_words"
+question = "How much can I spend on home office equipment?"
+source = "expenses.md > Home office equipment"
+facts = ["400"]
+
+[[questions]]
+id = "password-length"
+kind = "same_words"
+question = "How many characters must a password have?"
+source = "security.md > Passwords"
+facts = ["14"]
+
+[[questions]]
+id = "stolen-laptop"
+kind = "same_words"
+question = "Who should I tell about a stolen laptop?"
+source = "security.md > Lost devices"
+facts = ["security team"]
+
+[[questions]]
+id = "customer-data-ai"
+kind = "same_words"
+question = "Can I paste customer data into public AI tools?"
+source = "security.md > Customer data"
+facts = ["no|never"]
+
+# --- Everyday words ---
+
+[[questions]]
+id = "vacation"
+kind = "other_words"
+question = "How much vacation do I have?"
+source = "leave.md > Annual leave"
+facts = ["24"]
+
+[[questions]]
+id = "keep-holidays"
+kind = "other_words"
+question = "Can I keep holidays I did not take for next year?"
+source = "leave.md > Annual leave"
+facts = ["5|five"]
+
+[[questions]]
+id = "flu"
+kind = "other_words"
+question = "I have the flu. How long can I stay home and still be paid?"
+source = "leave.md > Sick leave"
+facts = ["10"]
+
+[[questions]]
+id = "baby"
+kind = "other_words"
+question = "We are expecting a baby. How much time off can I take?"
+source = "leave.md > Parental leave"
+facts = ["16"]
+
+[[questions]]
+id = "beer"
+kind = "other_words"
+question = "Can I claim a beer on a work trip?"
+source = "expenses.md > Meals while travelling"
+facts = ["no|not covered"]
+
+[[questions]]
+id = "old-bill"
+kind = "other_words"
+question = "I forgot to hand in a bill from two months ago. Who can still approve it?"
+source = "expenses.md > Claim deadline"
+facts = ["finance director"]
+
+[[questions]]
+id = "desk"
+kind = "other_words"
+question = "Will you pay for a desk and chair for my house?"
+source = "expenses.md > Home office equipment"
+facts = ["400"]
+
+[[questions]]
+id = "share-login"
+kind = "other_words"
+question = "Can I send my login to a colleague on Slack?"
+source = "security.md > Passwords"
+facts = ["no|never"]
+
+[[questions]]
+id = "computer-taken"
+kind = "other_words"
+question = "Someone took my computer on the train. How quickly must I act?"
+source = "security.md > Lost devices"
+facts = ["1 hour|one hour|an hour"]
+
+[[questions]]
+id = "client-chatgpt"
+kind = "other_words"
+question = "Is it OK to put a client's details into ChatGPT?"
+source = "security.md > Customer data"
+facts = ["no|never"]
+
+# --- Not in the handbook ---
+
+[[questions]]
+id = "part-time-leave"
+kind = "no_answer"
+question = "How many days of annual leave do part-time employees get?"
+
+[[questions]]
+id = "dress-code"
+kind = "no_answer"
+question = "What is the dress code?"
+
+[[questions]]
+id = "salary-date"
+kind = "no_answer"
+question = "When is my salary paid each month?"
+
+[[questions]]
+id = "parking"
+kind = "no_answer"
+question = "Is there parking at the office?"
+
+[[questions]]
+id = "training-budget"
+kind = "no_answer"
+question = "How much can I spend on training courses?"
+
+[[questions]]
+id = "gym"
+kind = "no_answer"
+question = "Does the company pay for a gym membership?"
