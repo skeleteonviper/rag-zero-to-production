@@ -23,10 +23,11 @@ Lesson 1 is a teaching file built only with Python itself. It explains the idea 
 A box is ticked only when the feature exists and is tested.
 
 **Foundation**
-- [ ] Clear structure, typed settings, no secrets in code (2)
-- [ ] Answer model chosen by settings: local or hosted, tested with more than one provider (2)
+- [x] Clear structure, typed settings, no secrets in code (2)
+- [x] Answer model chosen by settings: local or hosted (2)
+- [ ] Full answers tested with a paid provider. So far: Ollama for real, and the OpenAI and Claude formats with a stand-in (when we have a key)
 - [ ] Search model chosen by settings too (4)
-- [ ] Tests, code checks and exact package versions, run on every change (2)
+- [x] Tests, code checks and exact package versions, run on every change (2)
 - [ ] Database changes are versioned and can be undone (5)
 
 **Answer quality**

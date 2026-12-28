@@ -1,0 +1,64 @@
+# The project's identity card: what it needs, how to start it, and how it is checked.
+
+[project]
+name = "handbook-assistant"
+version = "0.2.0"
+description = "Answers employees' questions from the company handbook, with sources."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28",             # talks to the language model over the web
+    "pydantic-settings>=2.12", # reads and checks the settings
+]
+
+[project.scripts]
+# Creates the "handbook" command.
+handbook = "handbook_assistant.cli:main"
+
+[dependency-groups]
+# Tools for developers. People who only run the application do not need them.
+dev = [
+    "mypy>=1.19",
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+# --- Checks -----------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", # common mistakes
+    "I",           # tidy imports
+    "B",           # likely bugs
+    "UP",          # outdated Python
+    "S",           # security
+    "SIM", "RUF",  # simpler, clearer code
+]
+
+ignore = ["SIM905"] # our list of stop words is easier to read as a sentence
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]        # tests use assert and made-up passwords
+"lessons/*" = ["S310", "SIM117", "RUF012"]  # lesson 1 uses only what comes with Python
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Fail when less than 90% of the application is covered by tests.
+addopts = "--strict-markers --cov=handbook_assistant --cov-branch --cov-fail-under=90"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

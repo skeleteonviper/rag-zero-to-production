@@ -1,5 +1,7 @@
 # RAG from zero to production
 
+[![Checks](https://github.com/skeleteonviper/rag-zero-to-production/actions/workflows/checks.yml/badge.svg)](https://github.com/skeleteonviper/rag-zero-to-production/actions/workflows/checks.yml)
+
 We are building a company handbook assistant: employees ask a question and get an answer from their own company's documents, with the source. It starts as one small Python file and becomes a production-grade application, one lesson at a time.
 
 Each lesson adds one thing, because the previous version failed in a way you can see for yourself.
@@ -19,7 +21,17 @@ A language model does not know your private documents. RAG (retrieval-augmented 
 
 This is the destination. The Status column below shows what exists today.
 
-## Start here
+## Use the application
+
+This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, and a model (see below).
+
+```
+uv run handbook ask "How many days of annual leave do I get?"
+```
+
+To use OpenAI, Gemini, Claude or another model, copy `.env.example` to `.env` and change the settings. [Lesson 2](lessons/02_proper_project/README.md#choose-your-model) shows how.
+
+## Start learning here
 
 You need Python 3.12 and one of these:
 
@@ -43,7 +55,7 @@ Prefer watching? Each finished lesson has a short video, starting with [lesson 1
 |---|---|---|---|
 | | **Part 1: Understand it** | | |
 | 1 | [Tiny RAG in one file](lessons/01_tiny_rag/README.md) | The model does not know your documents | Done |
-| 2 | A proper project | One file does not scale: structure, settings, tests, automatic checks | |
+| 2 | [A proper project](lessons/02_proper_project/README.md) | One file does not scale: structure, settings, tests, automatic checks | Done |
 | 3 | Measure before improving | You cannot tell if a change helps | |
 | | **Part 2: Get good answers** | | |
 | 4 | Search by meaning (embeddings) | "Vacation" does not find "annual leave" | |
@@ -71,6 +83,6 @@ Prefer watching? Each finished lesson has a short video, starting with [lesson 1
 | 23 | Backups and incident guide | Something breaks and nobody knows what to do | |
 | 24 | Load test and launch review | You do not know its limits | |
 
-Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there.
+Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.

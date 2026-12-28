@@ -123,7 +123,7 @@ def search(question: str, chunks: list[Chunk], limit: int = 3) -> list[tuple[flo
     question_words = words(question)
     chunk_words = [words(chunk.text) for chunk in chunks]
     results = []
-    for chunk, found in zip(chunks, chunk_words):
+    for chunk, found in zip(chunks, chunk_words, strict=True):
         score = 0.0
         # Add points for every word that the question and this piece share.
         for word in question_words & found:

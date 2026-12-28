@@ -1,0 +1,42 @@
+# GitHub runs these checks on every change, on a clean computer.
+# If one fails, the change gets a red mark and we know before anyone else is affected.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The checks may only read the code. They cannot change anything in the repository.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false # show the results of both systems, even if one fails
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      # Exact versions of other people's tools, so that they cannot change unnoticed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Install exactly the packages in uv.lock
+        run: uv sync --locked
+      - name: Is the code tidy?
+        run: uv run ruff format --check .
+      - name: Are there common mistakes or security problems?
+        run: uv run ruff check .
+      - name: Do all the types fit together?
+        run: uv run mypy
+      - name: Does the application work?
+        run: uv run pytest
+      - name: Does lesson 1 still work?
+        run: uv run python -m unittest discover -s lessons/01_tiny_rag

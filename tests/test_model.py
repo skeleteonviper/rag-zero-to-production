@@ -1,0 +1,104 @@
+"""Step 4: talking to model providers, using a fake service instead of the internet."""
+
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from conftest import FakeService
+from handbook_assistant.errors import ModelError
+from handbook_assistant.model import create_model
+from handbook_assistant.settings import Settings
+
+MakeService = Callable[[httpx.Response | Exception], FakeService]
+
+
+def make_settings(provider: str) -> Settings:
+    """Settings as they would arrive from the environment: plain text, checked by Settings."""
+    return Settings.model_validate(
+        {"model_provider": provider, "model_name": "big", "model_api_key": "secret-key"}
+    )
+
+
+def openai_reply(content: str | None, finish_reason: str = "stop") -> httpx.Response:
+    choice = {"message": {"content": content}, "finish_reason": finish_reason}
+    return httpx.Response(200, json={"choices": [choice]})
+
+
+def anthropic_reply(*blocks: dict[str, str], stop_reason: str = "end_turn") -> httpx.Response:
+    return httpx.Response(200, json={"content": blocks, "stop_reason": stop_reason})
+
+
+def test_openai_request_and_answer(fake_service: MakeService) -> None:
+    service = fake_service(openai_reply(" Fridays [1] "))
+    model = create_model(make_settings("openai"), service.client)
+
+    assert model.reply("When?") == "Fridays [1]"
+    assert str(service.requests[0].url) == "https://api.openai.com/v1/chat/completions"
+    assert service.requests[0].headers["Authorization"] == "Bearer secret-key"
+    assert service.body == {"model": "big", "messages": [{"role": "user", "content": "When?"}]}
+
+
+def test_ollama_needs_no_key(fake_service: MakeService) -> None:
+    service = fake_service(openai_reply("ok"))
+    create_model(Settings(), service.client).reply("When?")
+
+    assert "Authorization" not in service.requests[0].headers
+    assert service.body["model"] == "qwen3.5:4b"
+    assert service.body["temperature"] == 0
+
+
+def test_anthropic_request_and_answer(fake_service: MakeService) -> None:
+    thinking, text = {"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "Fridays"}
+    service = fake_service(anthropic_reply(thinking, text))
+    model = create_model(make_settings("anthropic"), service.client)
+
+    assert model.reply("When?") == "Fridays"
+    assert str(service.requests[0].url) == "https://api.anthropic.com/v1/messages"
+    assert service.requests[0].headers["x-api-key"] == "secret-key"
+    assert service.requests[0].headers["anthropic-version"] == "2023-06-01"
+    assert service.body["max_tokens"] > 0
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (httpx.Response(401, text="wrong key: secret-key"), "MODEL_API_KEY"),
+        (httpx.Response(400), "refused the request"),
+        (httpx.Response(404), "MODEL_NAME"),
+        (httpx.Response(429), "busy"),
+        (httpx.Response(302), "302"),
+        (httpx.Response(500, text="secret-key"), "500"),
+        (httpx.Response(200, text="not json"), "could not read"),
+        (httpx.ReadTimeout("slow"), "too long"),
+        (httpx.ConnectError("secret-key"), "Could not reach"),
+    ],
+)
+@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+def test_failures_are_explained_without_the_key(
+    fake_service: MakeService, provider: str, response: httpx.Response | Exception, message: str
+) -> None:
+    model = create_model(make_settings(provider), fake_service(response).client)
+    with pytest.raises(ModelError, match=message) as caught:
+        model.reply("When?")
+    assert "secret-key" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("provider", "response", "message"),
+    [
+        ("openai", openai_reply("Dogs may", "length"), "cut short"),
+        ("openai", openai_reply("  "), "empty"),
+        ("openai", openai_reply(None), "could not read"),
+        ("openai", httpx.Response(200, json=[]), "could not read"),
+        ("anthropic", anthropic_reply(stop_reason="max_tokens"), "cut short"),
+        ("anthropic", anthropic_reply(), "empty"),
+        ("anthropic", httpx.Response(200, json={}), "could not read"),
+    ],
+)
+def test_unusable_answers_are_refused(
+    fake_service: MakeService, provider: str, response: httpx.Response, message: str
+) -> None:
+    model = create_model(make_settings(provider), fake_service(response).client)
+    with pytest.raises(ModelError, match=message):
+        model.reply("When?")

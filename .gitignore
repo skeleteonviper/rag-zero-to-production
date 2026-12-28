@@ -1,3 +1,11 @@
-__pycache__/
-.venv/
+# Secrets: never publish these
 .env
+
+# Files that tools create
+.venv/
+__pycache__/
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/

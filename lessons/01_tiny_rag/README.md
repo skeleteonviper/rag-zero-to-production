@@ -117,4 +117,4 @@ A prompt is a request, not a guarantee: the model can still ignore it. There is 
 2. Change `limit` in `search` from 3 to 1. Which questions get worse?
 3. Find another question that fails, and work out whether search or the model was at fault.
 
-**Next:** Lesson 2 turns this file into a proper project.
+**Next:** [Lesson 2](../02_proper_project/README.md) turns this file into a proper project.

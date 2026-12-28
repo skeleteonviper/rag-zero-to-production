@@ -1,0 +1,17 @@
+"""Problems that we expect and can explain to the person using the application."""
+
+
+class HandbookAssistantError(Exception):
+    """Base for all our own errors, so that callers can catch them together."""
+
+
+class SettingsError(HandbookAssistantError):
+    """A setting is missing or wrong."""
+
+
+class DocumentError(HandbookAssistantError):
+    """The company documents cannot be read."""
+
+
+class ModelError(HandbookAssistantError):
+    """The language model did not give a usable answer."""
