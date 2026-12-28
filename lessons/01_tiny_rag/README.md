@@ -29,7 +29,7 @@ py -3.12 lessons/01_tiny_rag/tiny_rag.py "Can I expense a beer on a business tri
 
 Add `--explain` to the end to watch all four steps happen.
 
-Our run answered no, because alcohol is not covered, and cited `expenses.md > Meals while travelling`. The handbook never says "beer". Search found the section through "business" and "trip", and the model made the connection.
+Our run answered no, because alcohol is not covered, and cited `expenses.md > Meals while travelling`. The handbook never says "beer". Search found the section through one shared word, "business" (even "trip" did not match, because the handbook says "trips"). The model then worked out that beer is alcohol.
 
 The first question is slow while the model loads. On an 8 GB laptop with no graphics card, answers took about 20 to 45 seconds.
 
