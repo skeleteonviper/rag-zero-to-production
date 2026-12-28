@@ -53,9 +53,12 @@ def test_last_sentence_is_repeated_in_the_next_piece() -> None:
 
 def test_huge_heading_leaves_room_for_the_text() -> None:
     chunks = split_section("a.docx", Section("many words " * 100, [Block("The text.")]), 200)
-    assert len(chunks) == 1
-    assert chunks[0].text.endswith("...\nThe text.")
+    assert all(len(chunk.text) <= 200 and " ...\n" in chunk.text for chunk in chunks)
+    assert sum(chunk.text.count("many words") for chunk in chunks) >= 100  # nothing is lost
+    assert chunks[-1].text.endswith("The text.")
 
 
-def test_section_without_text_gives_nothing() -> None:
-    assert split_section("a.md", Section("Empty"), 200) == []
+def test_heading_without_text_is_kept() -> None:
+    chunk = Chunk("a.md > No dogs in the office", "No dogs in the office")
+    assert split_section("a.md", Section("No dogs in the office"), 200) == [chunk]
+    assert split_section("a.md", Section(""), 200) == []

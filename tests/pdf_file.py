@@ -23,6 +23,11 @@ class PdfPage:
             self._y -= max(LINE, size * 1.4)
         return self
 
+    def space(self, points: float) -> "PdfPage":
+        """Move down, or up with a negative number."""
+        self._y -= points
+        return self
+
     def footer(self, text: str) -> "PdfPage":
         self._text(LEFT, 30, 9, text)
         return self
@@ -36,6 +41,11 @@ class PdfPage:
                 self.commands.append(f"{x} {self._y} {TABLE_COLUMN} {TABLE_ROW} re S")
                 self._text(x + 5, self._y + 6, 11, text)
             self._y -= TABLE_ROW
+        return self
+
+    def beside(self, text: str) -> "PdfPage":
+        """Write to the right of the last table row."""
+        self._text(LEFT + 3 * TABLE_COLUMN, self._y + TABLE_ROW + 6, 11, text)
         return self
 
     def _text(self, x: float, y: float, size: int, text: str) -> None:

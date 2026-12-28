@@ -32,7 +32,7 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
 
-`compose.yaml` starts the database on your own computer.
+`compose.yaml` starts the database on your own computer. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
 
 ## Modules
 

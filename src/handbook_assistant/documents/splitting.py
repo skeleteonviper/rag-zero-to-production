@@ -8,7 +8,7 @@ import re
 import textwrap
 from dataclasses import dataclass
 
-from handbook_assistant.documents.sections import Chunk, Section
+from handbook_assistant.documents.sections import Block, Chunk, Section
 
 # The last sentence of a piece is repeated in the next one, unless it is longer than this. It
 # often explains what the next sentences are about.
@@ -26,12 +26,21 @@ class Part:
 
 def split_section(name: str, section: Section, limit: int) -> list[Chunk]:
     """Return the pieces of one section. Each one has the heading, so that it makes sense alone."""
-    # A very long "heading" is a mistake in the document. It must not fill the whole piece.
-    heading = textwrap.shorten(section.heading, limit // 4, placeholder=" ...")
+    where = f"{name} > {section.heading}" if section.heading else name
+    blocks = section.blocks
+    heading = section.heading
+    if len(heading) > limit // 4:
+        # Such a long "heading" is probably normal text. It must not fill every piece, so we
+        # repeat only its beginning, and keep all of it once as text.
+        heading = textwrap.shorten(heading, limit // 4, placeholder=" ...")
+        where = f"{name} > {heading}"
+        blocks = [Block(section.heading), *blocks]
+    if heading and not blocks:
+        return [Chunk(where, heading)]  # a heading can be a rule itself: "No dogs in the office"
     room = limit - len(heading) - 1
 
     pieces: list[list[Part]] = []
-    for part in _parts(section, room):
+    for part in _parts(blocks, room):
         if pieces and _length([*pieces[-1], part]) <= room:
             pieces[-1].append(part)
             continue
@@ -39,7 +48,6 @@ def split_section(name: str, section: Section, limit: int) -> list[Chunk]:
         fits = _length([*repeated, part]) <= room
         pieces.append([*repeated, part] if fits else [part])
 
-    where = f"{name} > {heading}" if heading else name
     return [
         Chunk(
             source=where + _pages(piece),
@@ -49,10 +57,10 @@ def split_section(name: str, section: Section, limit: int) -> list[Chunk]:
     ]
 
 
-def _parts(section: Section, room: int) -> list[Part]:
+def _parts(blocks: list[Block], room: int) -> list[Part]:
     """Return the paragraphs, and cut those that are too long for one piece."""
     parts = []
-    for block in section.blocks:
+    for block in blocks:
         sentences = [block.text] if len(block.text) <= room else _sentences(block.text)
         texts = [text for sentence in sentences for text in textwrap.wrap(sentence, room)]
         if len(texts) == 1:

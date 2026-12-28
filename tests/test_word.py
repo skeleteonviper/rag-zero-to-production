@@ -4,6 +4,11 @@ from pathlib import Path
 
 import docx
 import pytest
+from docx.enum.style import WD_STYLE_TYPE
+from docx.opc.packuri import PackURI
+from docx.opc.part import Part
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 
 from handbook_assistant.documents.sections import Block, Section
 from handbook_assistant.documents.word import read_word
@@ -30,6 +35,99 @@ def test_headings_lists_and_tables_are_read_in_order(tmp_path: Path) -> None:
             "Food > Lunch", [Block("We offer:"), Block("- soup"), Block("Day: Monday; Dish: Rice")]
         ),
         Section("Travel", [Block("Take the train.")]),
+    ]
+
+
+def read_body(tmp_path: Path, xml: str) -> list[str]:
+    """Read a document with this content, written as Word saves it."""
+    names = f'{nsdecls("w")} xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+    document = docx.Document()
+    for element in parse_xml(f"<w:body {names}>{xml}</w:body>"):
+        document.element.body.append(element)
+    document.save(str(tmp_path / "a.docx"))
+    sections = read_word(tmp_path / "a.docx")
+    return [block.text for section in sections for block in section.blocks]
+
+
+def words(text: str) -> str:
+    return f"<w:r><w:t>{text}</w:t></w:r>"
+
+
+@pytest.mark.parametrize(
+    ("xml", "expected"),
+    [
+        (f"<w:p><w:ins>{words('Accepted')}</w:ins></w:p>", ["Accepted"]),
+        ("<w:p><w:del><w:r><w:delText>Old</w:delText></w:r></w:del></w:p>", []),
+        (f"<w:p><w:moveFrom>{words('Old place')}</w:moveFrom></w:p>", []),
+        (f"<w:p><w:sdt><w:sdtContent>{words('Form')}</w:sdtContent></w:sdt></w:p>", ["Form"]),
+        (f"<w:sdt><w:sdtContent><w:p>{words('Form')}</w:p></w:sdtContent></w:sdt>", ["Form"]),
+        (f"<w:p><w:fldSimple w:instr='DATE'>{words('May 1')}</w:fldSimple></w:p>", ["May 1"]),
+        (
+            "<w:p><w:r><mc:AlternateContent><mc:Choice Requires='wps'><w:txbxContent>"
+            f"<w:p>{words('Box')}</w:p></w:txbxContent></mc:Choice><mc:Fallback>{words('Box')}"
+            "</mc:Fallback></mc:AlternateContent></w:r></w:p>",
+            ["Box"],
+        ),
+    ],
+)
+def test_text_in_unusual_places(tmp_path: Path, xml: str, expected: list[str]) -> None:
+    assert read_body(tmp_path, xml) == expected
+
+
+def test_tables_inside_tables_are_read(tmp_path: Path) -> None:
+    document = docx.Document()
+    outer = document.add_table(rows=1, cols=1).cell(0, 0)
+    outer.text = "Rules"
+    outer.add_table(rows=1, cols=1).cell(0, 0).text = "No smoking"
+    document.save(str(tmp_path / "a.docx"))
+    (block,) = read_word(tmp_path / "a.docx")[0].blocks
+    assert block.text == "Rules No smoking"
+
+
+def test_own_styles_and_table_of_contents(tmp_path: Path) -> None:
+    document = docx.Document()
+    ours = document.styles.add_style("Our heading", WD_STYLE_TYPE.PARAGRAPH)
+    ours.base_style = document.styles["Heading 1"]
+    contents = document.styles.add_style("toc 1", WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("Food ... 1", style=contents)
+    document.add_paragraph("Food", style=ours)
+    document.add_paragraph("", style="List Bullet")
+    document.add_paragraph("Lunch is at noon.")
+    document.save(str(tmp_path / "a.docx"))
+    assert read_word(tmp_path / "a.docx") == [Section("Food", [Block("Lunch is at noon.")])]
+
+
+def test_footnotes_are_read(tmp_path: Path) -> None:
+    document = docx.Document()
+    document.add_paragraph("Dogs are welcome.")
+    xml = f"<w:footnotes {nsdecls('w')}><w:footnote><w:p>{words('Not on Mondays.')}</w:p>"
+    part = Part(
+        PackURI("/word/footnotes.xml"),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+        f"{xml}</w:footnote></w:footnotes>".encode(),
+        document.part.package,
+    )
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+    document.part.relate_to(part, kind)
+    document.save(str(tmp_path / "a.docx"))
+    assert read_word(tmp_path / "a.docx") == [
+        Section("", [Block("Dogs are welcome.")]),
+        Section("Notes", [Block("Not on Mondays.")]),
+    ]
+
+
+def test_merged_cells_keep_the_columns(tmp_path: Path) -> None:
+    document = docx.Document()
+    table = document.add_table(rows=3, cols=3)
+    for cell, text in zip(table._cells, ("City", "Limit", "Note"), strict=False):
+        cell.text = text
+    table.cell(1, 0).merge(table.cell(1, 1)).text = "Oslo"
+    table.cell(1, 2).merge(table.cell(2, 2)).text = "Book early"
+    table.cell(2, 0).text = "Rome"
+    document.save(str(tmp_path / "a.docx"))
+    assert [block.text for block in read_word(tmp_path / "a.docx")[0].blocks] == [
+        "City: Oslo; Note: Book early",
+        "City: Rome; Note: Book early",
     ]
 
 

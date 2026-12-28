@@ -35,7 +35,7 @@ uv run alembic upgrade head
 uv run handbook ingest
 ```
 
-The last command stores the handbook in the database. Run it again when a document changes.
+The last command reads all documents in `data/handbook` (PDF, Word, Markdown and text files) and stores them in the database. Run it again when a document changes.
 
 **Then ask as often as you like:**
 
@@ -47,15 +47,16 @@ The first model writes the answers. The second one, the **embedding model**, let
 
 ## How good is it today?
 
-We ask it 26 questions with known answers ([lesson 3](lessons/03_measure_quality/README.md) explains how). These are the scores after each lesson that changes them, with the free `qwen3.5:4b` model writing the answers:
+We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/README.md) explains how). These are the scores after each lesson that changes them, with the free `qwen3.5:4b` model writing the answers:
 
 | After lesson | Search finds the right piece | Correct answers |
 |---|---|---|
 | 3 (first measurement) | 13 of 20 | 19 of 26 |
 | 4 (search by meaning) | 20 of 20 | 26 of 26 |
 | 5 (a real database) | 20 of 20 | 26 of 26 |
+| 6 (PDF and Word files, 15 harder questions) | 33 of 33 | 41 of 41 |
 
-Six of the 26 questions have no answer in the handbook, so search is measured on the other 20. Full marks on a small exam do not mean that the assistant is finished: the handbook has only 9 sections, and the questions must grow with it.
+Eight of the 41 questions have no answer in the handbook, so search is measured on the other 33. Full marks on a small exam do not mean that the assistant is finished: the handbook has only 6 documents, and the questions must grow with it.
 
 ## Start learning here
 

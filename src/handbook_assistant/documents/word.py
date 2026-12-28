@@ -1,47 +1,134 @@
-"""Read Word files (.docx)."""
+"""Read Word files (.docx).
+
+A Word file is a tree of XML elements. We walk through the tree ourselves, because the usual
+functions of the library leave out text in text boxes, forms, footnotes and accepted changes.
+"""
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
-from zipfile import BadZipFile
+from typing import Any
 
 import docx
-from docx.opc.exceptions import OpcError
-from docx.table import Table
+from docx.document import Document
+from docx.oxml import parse_xml
+from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
 
 from handbook_assistant.documents.sections import Outline, Section, describe_table
 from handbook_assistant.errors import DocumentError
+
+PARAGRAPH, TABLE, ROW, CELL = qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")
+TEXT = qn("w:t")
+OTHER_SIGNS = {qn("w:tab"): " ", qn("w:br"): "\n", qn("w:cr"): "\n", qn("w:noBreakHyphen"): "-"}
+# Text that was moved away, and the second copy of a text box for old versions of Word.
+LEFT_OUT = {
+    qn("w:moveFrom"),
+    "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback",
+}
 
 
 def read_word(path: Path) -> list[Section]:
     """Return one section per heading. Word stores headings as styles, such as "Heading 2"."""
     try:
-        document = docx.Document(str(path))
-    except (OpcError, BadZipFile, KeyError, ValueError):
+        return _read(docx.Document(str(path)))
+    except OSError:
+        raise  # the file cannot be opened, for example because we may not read it
+    except Exception:
+        # Damaged files cause many kinds of errors in the library, without a common type.
         # A file with a password also ends here: from the outside, it is not a Word file.
         raise DocumentError(
             "It is damaged, protected with a password, or not a real Word file."
         ) from None
 
+
+def _read(document: Document) -> list[Section]:
     outline = Outline()
-    for item in document.iter_inner_content():
-        if isinstance(item, Table):
+    for item in _find(document.element.body, PARAGRAPH, TABLE):
+        if item.tag == TABLE:
             for row in describe_table(_cells(item)):
                 outline.add_text(row)
             continue
-        style = (item.style.name or "") if item.style else ""
-        heading = re.fullmatch(r"heading (\d)", style, re.IGNORECASE)
-        if item.text.strip() and (heading or style == "Title"):
-            outline.add_heading(int(heading[1]) if heading else 0, item.text.strip())
+        text = _text(item).strip()
+        styles = _styles(Paragraph(item, document))
+        if any(style.startswith("toc ") for style in styles):
+            continue  # the table of contents only repeats the headings
+        level = _heading_level(styles)
+        if text and level is not None:
+            outline.add_heading(level, text)
         else:
-            outline.add_text(f"- {item.text}" if style.startswith("List") else item.text)
+            is_list = text and any(style.startswith("list") for style in styles)
+            outline.add_text(f"- {text}" if is_list else text)
+
+    notes = [note for note in _notes(document) if note]
+    if notes:
+        outline.add_heading(1, "Notes")
+        for note in notes:
+            outline.add_text(note)
     return outline.sections
 
 
-def _cells(table: Table) -> list[list[str]]:
-    """Read the text of all cells."""
-    rows = []
-    for row in table.rows:
-        # A merged cell appears once for every column it covers, but we keep it only once.
-        different = {id(cell._tc): cell for cell in row.cells}
-        rows.append([cell.text for cell in different.values()])
+def _find(element: Any, *tags: str) -> Iterator[Any]:
+    """Return the nearest elements of these kinds, also inside forms and accepted changes."""
+    for child in element:
+        if child.tag in tags:
+            yield child
+        elif child.tag not in LEFT_OUT:
+            yield from _find(child, *tags)
+
+
+def _text(element: Any) -> str:
+    """Return all text inside an element, with text boxes and tables inside a cell."""
+    if element.tag in LEFT_OUT:
+        return ""
+    if element.tag == TEXT:
+        return element.text or ""
+    if element.tag in OTHER_SIGNS:
+        return OTHER_SIGNS[element.tag]
+    text = "".join(_text(child) for child in element)
+    return f"\n{text}\n" if element.tag == PARAGRAPH else text
+
+
+def _styles(paragraph: Paragraph) -> list[str]:
+    """Return the name of the style, and of the styles it is based on."""
+    names: list[str] = []
+    style = paragraph.style
+    # Companies make their own styles, such as "Our heading", based on "Heading 1".
+    while style and (style.name or "").lower() not in names:
+        names.append((style.name or "").lower())
+        style = style.base_style
+    return names
+
+
+def _heading_level(styles: list[str]) -> int | None:
+    """Return 0 for the title, 1 for a chapter and so on, or None for normal text."""
+    for style in styles:
+        if style == "title":
+            return 0
+        if heading := re.fullmatch(r"heading (\d)", style):
+            return int(heading[1])
+    return None
+
+
+def _cells(table: Any) -> list[list[str]]:
+    """Return the text of all cells, each one in its right column."""
+    rows: list[list[str]] = []
+    for row in _find(table, ROW):
+        cells = [""] * row.grid_before  # a row may start further to the right
+        for cell in _find(row, CELL):
+            if cell.vMerge == "continue" and rows and len(cells) < len(rows[-1]):
+                text = rows[-1][len(cells)]  # one cell over several rows counts for each row
+            else:
+                text = _text(cell)
+            # A cell over several columns keeps their places, so that the next ones stay right.
+            cells += [text] + [""] * (cell.grid_span - 1)
+        rows.append(cells)
     return rows
+
+
+def _notes(document: Document) -> Iterator[str]:
+    """Return footnotes and endnotes. Word keeps them in separate parts of the file."""
+    for relation in document.part.rels.values():
+        if relation.reltype.endswith(("/footnotes", "/endnotes")):
+            for paragraph in _find(parse_xml(relation.target_part.blob), PARAGRAPH):
+                yield _text(paragraph).strip()

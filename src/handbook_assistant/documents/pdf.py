@@ -2,6 +2,8 @@
 
 A PDF only says which letter stands where on the page. It does not know what a heading or a
 paragraph is, so we find that out from the size of the letters and the space between the lines.
+
+Known limit: a page with two columns of text is read from left to right over both columns.
 """
 
 import logging
@@ -11,13 +13,19 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
+from typing import Any
 
 import pdfplumber
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.page import Page
 from pdfplumber.utils.exceptions import PdfminerException
 
-from handbook_assistant.documents.sections import Outline, Section, describe_table
+from handbook_assistant.documents.sections import (
+    Outline,
+    Section,
+    count_header_rows,
+    describe_table,
+)
 from handbook_assistant.errors import DocumentError
 
 logger = logging.getLogger(__name__)
@@ -28,6 +36,11 @@ HEADING_SIZE = 1.15  # letters at least this much larger than normal text
 HEADING_LENGTH = 120  # longer lines are not headings
 PARAGRAPH_SPACE = 1.5  # a space this much larger than usual starts a paragraph
 PAGE_EDGE = 0.12  # the part at the top and bottom where page numbers and repeated titles stand
+
+NO_TEXT = (
+    "It has no text that a computer can read. It is probably a scan, so a photo of each page. "
+    "Use the original file, or a program that recognises text (OCR)."
+)
 
 
 @dataclass(frozen=True)
@@ -48,17 +61,17 @@ def read_pdf(path: Path) -> list[Section]:
     try:
         with pdfplumber.open(path) as document:
             pages = [_read_page(page) for page in document.pages]
-    except PdfminerException as error:
-        if error.args and isinstance(error.args[0], PDFPasswordIncorrect):
+    except (DocumentError, OSError):
+        raise  # these already say what is wrong
+    except Exception as error:
+        if isinstance(error, PdfminerException) and isinstance(error.args[0], PDFPasswordIncorrect):
             raise DocumentError("It is protected with a password.") from None
+        # Damaged files cause many kinds of errors in the library, without a common type.
         raise DocumentError("It is damaged or not a real PDF file.") from None
 
     empty = [number for number, lines in enumerate(pages, 1) if not lines]
     if len(empty) == len(pages):
-        raise DocumentError(
-            "It has no text that a computer can read. It is probably a scan, so a photo of each "
-            "page. Use the original file, or a program that recognises text (OCR)."
-        )
+        raise DocumentError(NO_TEXT)
     if empty:
         # It may only be a picture on the cover, but it may also be a scanned contract.
         logger.warning(
@@ -66,34 +79,33 @@ def read_pdf(path: Path) -> list[Section]:
             path.name,
             ", ".join(map(str, empty)),
         )
-    return _find_structure(_without_repeated_lines(pages))
+    lines = _without_repeated_lines(pages)
+    if not lines:
+        raise DocumentError(NO_TEXT)  # there were only page numbers
+    return _find_structure(lines)
 
 
 def _read_page(page: Page) -> list[Line]:
     """Return the lines and tables of a page, from top to bottom."""
-    tables = page.find_tables()
-    found = [
-        Line(
-            page.page_number,
-            table.bbox[1],
-            table.bbox[3],
-            "",
-            table=tuple(tuple(cell or "" for cell in row) for row in table.extract()),
-        )
-        for table in tables
-    ]
+    found = []
+    cells = []
+    for table in page.find_tables():
+        rows = tuple(tuple(cell or "" for cell in row) for row in table.extract())
+        text = " ".join(cell for row in rows for cell in row).strip()
+        if text:  # some "tables" are only empty frames
+            _check_letters(text)
+            cells += table.cells
+            found.append(Line(page.page_number, table.bbox[1], table.bbox[3], "", table=rows))
 
-    for line in page.extract_text_lines():
+    def is_outside(item: dict[str, Any]) -> bool:
+        """Text in a cell is already in the table, but text beside the table is not."""
+        x, y = (item["x0"] + item["x1"]) / 2, (item["top"] + item["bottom"]) / 2
+        return not any(x0 <= x < x1 and top <= y < bottom for x0, top, x1, bottom in cells)
+
+    for line in page.filter(is_outside).extract_text_lines():
+        text = line["text"]
+        _check_letters(text)
         middle = (line["top"] + line["bottom"]) / 2
-        if any(table.bbox[1] <= middle <= table.bbox[3] for table in tables):
-            continue  # this text is already in the table
-        text = line["text"].replace("\x00", "")  # the database refuses this invisible sign
-        # Letters without a known meaning look like "(cid:12)". Such text is useless.
-        if text.count("(cid:") > len(text.split()) / 2:
-            raise DocumentError(
-                "Its letters cannot be read, because the file does not say what they mean. "
-                "Create the PDF again from the original file."
-            )
         edge = middle < page.height * PAGE_EDGE or middle > page.height * (1 - PAGE_EDGE)
         size = median(char["size"] for char in line["chars"])
         found.append(Line(page.page_number, line["top"], line["bottom"], text, size, edge))
@@ -102,11 +114,25 @@ def _read_page(page: Page) -> list[Line]:
     return sorted(found, key=lambda line: line.top)
 
 
+def _check_letters(text: str) -> None:
+    """Refuse letters without a known meaning. They look like "(cid:12)", and are useless."""
+    if text.count("(cid:") > len(text.split()) / 2:
+        raise DocumentError(
+            "Its letters cannot be read, because the file does not say what they mean. "
+            "Create the PDF again from the original file."
+        )
+
+
 def _without_repeated_lines(pages: list[list[Line]]) -> list[Line]:
     """Leave out page numbers and titles that are repeated on most pages."""
+    normal = _normal_size([line for lines in pages for line in lines])
 
     def pattern(line: Line) -> tuple[int, str]:
-        return round(line.top), re.sub(r"\d+", "#", line.text)  # "Page 2 of 4" is "Page # of #"
+        text = line.text
+        if line.size < normal * HEADING_SIZE:  # "Chapter 2" on page 2 is a heading, and stays
+            # "Page 2 of 4" becomes "Page # of #". Other numbers stay, because they are content.
+            text = re.sub(rf"\b({line.page}|{len(pages)})\b", "#", text)
+        return round(line.top), text
 
     counts = Counter(pattern(line) for lines in pages for line in lines if line.at_edge)
     often = max(2, len(pages) * 0.6)
@@ -118,13 +144,17 @@ def _without_repeated_lines(pages: list[list[Line]]) -> list[Line]:
     ]
 
 
-def _find_structure(lines: list[Line]) -> list[Section]:
-    """Decide what is a heading, what belongs to one paragraph, and what is a table."""
-    # Most letters belong to normal text, so the most common size is the normal one.
+def _normal_size(lines: list[Line]) -> float:
+    """Most letters belong to normal text, so the most common size is the normal one."""
     letters: Counter[float] = Counter()
     for line in lines:
         letters[round(line.size, 1)] += len(line.text)
-    normal = letters.most_common(1)[0][0]
+    return letters.most_common(1)[0][0]
+
+
+def _find_structure(lines: list[Line]) -> list[Section]:
+    """Decide what is a heading, what belongs to one paragraph, and what is a table."""
+    normal = _normal_size(lines)
     usual_space = _usual_space([line for line in lines if round(line.size, 1) == normal])
 
     def is_heading(line: Line) -> bool:
@@ -134,11 +164,14 @@ def _find_structure(lines: list[Line]) -> list[Section]:
     # the title of the document.
     headings = [round(line.size, 1) for line in lines if is_heading(line)]
     sizes = sorted(set(headings), reverse=True)
-    first_level = 0 if headings and headings.count(sizes[0]) == 1 else 1
+    has_title = bool(headings) and headings[0] == sizes[0] and headings.count(sizes[0]) == 1
+    first_level = 0 if has_title else 1
 
     outline = Outline()
     paragraph: list[Line] = []
-    header: tuple[str, ...] = ()  # the first row of a table that may continue on the next page
+    # The first rows of a table that may continue on the next page, and its page.
+    header: tuple[tuple[str, ...], ...] = ()
+    header_page = 0
 
     def finish_paragraph() -> None:
         if paragraph and is_heading(paragraph[0]):
@@ -153,9 +186,10 @@ def _find_structure(lines: list[Line]) -> list[Section]:
         if line.table:
             finish_paragraph()
             rows = line.table
-            if header and len(header) == len(rows[0]) and rows[0] != header:
-                rows = (header, *rows)
-            header = rows[0]
+            continues = header and line.page == header_page + 1 and len(header[0]) == len(rows[0])
+            if continues and rows[: len(header)] != header:
+                rows = (*header, *rows)
+            header, header_page = rows[: count_header_rows(rows)], line.page
             for row in describe_table(rows):
                 outline.add_text(row, (line.page,))
             continue

@@ -1,15 +1,18 @@
 """Read plain text files. They have no headings, so the whole text is one section."""
 
+import re
 from pathlib import Path
 
-from handbook_assistant.documents.sections import Block, Section
+from handbook_assistant.documents.sections import Outline, Section
 from handbook_assistant.errors import DocumentError
 
 
 def read_plain_text(path: Path) -> list[Section]:
     """Return one section with all paragraphs. An empty line ends a paragraph."""
-    parts = read_utf8(path).split("\n\n")
-    return [Section("", [Block(part.strip()) for part in parts if part.strip()])]
+    outline = Outline()
+    for paragraph in re.split(r"\n\s*\n", read_utf8(path)):
+        outline.add_text(paragraph)
+    return outline.sections
 
 
 def read_utf8(path: Path) -> str:
