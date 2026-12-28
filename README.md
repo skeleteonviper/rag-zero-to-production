@@ -59,6 +59,23 @@ On Mac or Linux, use `python3.12` instead of `py -3.12`.
 
 Prefer watching? Each finished lesson has a short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
 
+## How to follow the course
+
+The application grows with every lesson, so the newest code is not the code of lesson 2. That is why we keep a **snapshot** of the project at the end of each lesson. A snapshot never changes.
+
+| You want to | Do this |
+|---|---|
+| Understand a lesson | Open its guide in the table below, or watch its video |
+| Build it yourself | Follow **Build it yourself** in the guide: which files to create or change, in which order, and how to test each step |
+| See a lesson's finished code | Open its snapshot, for example [`lesson-02`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-02), or run `git switch --detach lesson-02` |
+| Start working from a lesson | `git switch -c my-lesson-03 lesson-02` makes your own branch that starts where lesson 2 ended |
+| See what a lesson changed | Open **Every changed line** in the guide |
+| Return to the newest code | `git switch main` |
+
+Save your own changes with `git commit` before you switch. Always read the guides on GitHub or on `main`, because the guides inside a snapshot may be older.
+
+Lesson 1 needs only Python. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 ## Lessons
 
 | # | Lesson | Problem it solves | Status |

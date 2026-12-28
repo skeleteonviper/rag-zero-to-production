@@ -8,6 +8,25 @@
 
 The video has a voice and captions. You can also [read it as text](video/captions.md).
 
+## Build it yourself
+
+| | |
+|---|---|
+| **Start from** | [Snapshot `lesson-02`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-02): `git switch -c my-lesson-03 lesson-02` |
+| **Finished code** | [Snapshot `lesson-03`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-03) |
+| **Every changed line** | [Compare lesson 2 with lesson 3](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-02...lesson-03) |
+
+The links open each file as it was in this lesson. The newest code may look different, because later lessons improve it. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+
+| Step | Create | Change | Check that it works |
+|---|---|---|---|
+| 1. Shared test helpers | [support.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/support.py), [LICENSE](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/LICENSE) | [pyproject.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/pyproject.toml), [uv.lock](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/uv.lock), [conftest.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/conftest.py), [test_model.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/test_model.py): the fake service moves to `support.py` | `uv run pytest --no-cov tests/test_model.py` |
+| 2. Questions and scoring | [questions.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/data/evaluation/questions.toml), [evaluation.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/evaluation.py), the [test questions](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/evaluation/questions.toml), [test_evaluation.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/test_evaluation.py) | [errors.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/errors.py), [settings.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/settings.py), [.env.example](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/.env.example): an error and a setting for the questions | `uv run pytest --no-cov tests/test_evaluation.py` |
+| 3. The command | [evaluate_command.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/evaluate_command.py) | [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/cli.py), [test_cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/test_cli.py): the new `evaluate` command | `uv run pytest` shows `89 passed`, and `uv run handbook evaluate` shows 13/20 found |
+| 4. Protect the score | `search_score.json`, made by `uv run handbook evaluate --save` | [checks.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/.github/workflows/checks.yml): run the check on every change | `uv run handbook evaluate --check` says search is at least as good |
+
+This lesson also added documents for people who work on the project: [Architecture](../../docs/ARCHITECTURE.md), [Contributing](../../CONTRIBUTING.md) and [Security](../../SECURITY.md).
+
 ## The problem
 
 After lesson 2 we tried a few questions, and the answers were right. Is the assistant good? We cannot know. We asked questions we expected to work, using words from the handbook.

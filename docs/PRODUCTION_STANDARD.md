@@ -12,6 +12,8 @@ This page keeps us honest. The first part applies to every lesson. The second li
 - [ ] From lesson 3: quality scores before and after are recorded, even if they got worse
 - [ ] The guide explains what, why and how in plain words, including the limits
 - [ ] A newcomer can follow it from the README alone
+- [ ] "Build it yourself" lists every file to create or change and how to test it, and we followed those steps from the previous snapshot
+- [ ] A snapshot (`lesson-NN` tag) keeps the finished code, and passes its checks from a clean download
 - [ ] A short video with a written version shows the flow step by step
 - [ ] Nothing is tied to one model or provider
 - [ ] All data and examples are our own

@@ -10,6 +10,22 @@ The whole program is [tiny_rag.py](tiny_rag.py). It uses only Python itself and 
 
 The video has a voice and captions. You can also [read it as text](video/captions.md).
 
+## Build it yourself
+
+| | |
+|---|---|
+| **Start from** | An empty folder. You need Python 3.12 and a model |
+| **Finished code** | [Snapshot `lesson-01`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-01) |
+
+The links open each file as it was in this lesson. The newest code may look different, because later lessons improve it. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+
+| Step | Create | Check that it works |
+|---|---|---|
+| 1 | The documents: [leave.md](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-01/data/handbook/leave.md), [expenses.md](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-01/data/handbook/expenses.md) and [security.md](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-01/data/handbook/security.md), in `data/handbook/` | |
+| 2 | [tiny_rag.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-01/lessons/01_tiny_rag/tiny_rag.py), in `lessons/01_tiny_rag/`. Write it from top to bottom: load, search, build the prompt, ask the model | `py -3.12 lessons/01_tiny_rag/tiny_rag.py "How many days of annual leave do I get?" --search-only` shows `leave.md > Annual leave` |
+| 3 | [test_tiny_rag.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-01/lessons/01_tiny_rag/test_tiny_rag.py), in the same folder | `py -3.12 -m unittest discover -s lessons/01_tiny_rag` ends with `OK` |
+| 4 | Nothing new: ask the model | The same command as step 2, without `--search-only`, answers 24 days |
+
 ## The four steps
 
 | Step | Function | What it does |

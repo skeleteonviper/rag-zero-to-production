@@ -10,6 +10,30 @@ The answers do not get better in this lesson. We build a solid base first, so th
 
 The video has a voice and captions. You can also [read it as text](video/captions.md).
 
+## Build it yourself
+
+| | |
+|---|---|
+| **Start from** | [Snapshot `lesson-01`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-01): `git switch -c my-lesson-02 lesson-01` |
+| **Finished code** | [Snapshot `lesson-02`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-02) |
+| **Every changed line** | [Compare lesson 1 with lesson 2](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-01...lesson-02) |
+
+The links open each file as it was in this lesson. The newest code may look different, because later lessons improve it. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots. Install `uv` first, as described in [Run it](#run-it).
+
+Application files go in `src/handbook_assistant/` and test files in `tests/`.
+
+| Step | Create | Check that it works |
+|---|---|---|
+| 1. Project | [pyproject.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/pyproject.toml), [uv.lock](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/uv.lock), [.python-version](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/.python-version), [.gitattributes](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/.gitattributes), [__init__.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/__init__.py). Change [.gitignore](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/.gitignore) | `uv sync` installs everything |
+| 2. Settings and documents | [errors.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/errors.py), [settings.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/settings.py), [.env.example](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/.env.example), [documents.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/documents.py). Tests: [conftest.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/conftest.py), the [test handbook](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-02/tests/handbook), [test_settings.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_settings.py), [test_documents.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_documents.py) | `uv run pytest --no-cov tests/test_settings.py tests/test_documents.py` |
+| 3. Search | [search.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/search.py), [test_search.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_search.py) | `uv run pytest --no-cov tests/test_search.py` |
+| 4. Prompt and model | [prompt.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/prompt.py), [model.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/model.py), [test_model.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_model.py) | `uv run pytest --no-cov tests/test_model.py` |
+| 5. All steps together | [assistant.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/assistant.py), [test_assistant.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_assistant.py) | `uv run pytest --no-cov tests/test_assistant.py` |
+| 6. The command | [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/src/handbook_assistant/cli.py), [test_cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/tests/test_cli.py) | `uv run pytest` shows `63 passed`, and `uv run handbook search "stolen laptop"` finds `security.md > Lost devices` |
+| 7. Automatic checks | [checks.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-02/.github/workflows/checks.yml) | Runs when you push to GitHub |
+
+`--no-cov` skips the rule that 90% of the code must be tested, because half of it does not exist yet.
+
 ## What was wrong with one file?
 
 | Problem in lesson 1 | What we do now |
@@ -23,6 +47,8 @@ The video has a voice and captions. You can also [read it as text](video/caption
 You can see the third problem yourself. Add a section to `data/handbook/leave.md` and run the tests of both lessons: lesson 1 fails although nothing is wrong, and lesson 2 passes.
 
 ## The structure
+
+This is the project at the end of this lesson. [Architecture](../../docs/ARCHITECTURE.md) shows it as it is today.
 
 ```
 rag-zero-to-production/
