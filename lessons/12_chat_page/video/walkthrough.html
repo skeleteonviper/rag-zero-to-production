@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 12 walkthrough: Chat page</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 12: Chat page</b><div id="steps"><span>1 Problem</span><span>2 Page</span><span>3 Everybody</span><span>4 Safe</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>event: answer
+data: {"outcome":"answered","text":"Full-time employees
+  receive 24 days of annual leave each calendar year [1]. ...
+</span><span data-in="1:0">
+<b>a language for programs, not for people</b>
+</span></div>
+</div>
+
+<!-- 2. A page in the browser -->
+<div class="scene" id="page">
+  <img src="../chat-page.png" alt="The chat page: a question about annual leave, the answer with a numbered source, and the open page of the handbook that it comes from" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -125px">
+</div>
+
+<!-- 3. Small on purpose -->
+<div class="scene" id="small">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">Five small files</div><div class="sub">the browser reads them as they are</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">No framework, no build step</div><div class="sub">one form and one list do not need it</div></div>
+</div>
+
+<!-- 4. A page that everybody can use -->
+<div class="scene" id="everybody">
+  <table><tr><th>Who</th><th>What we do</th></tr>
+    <tr class=""><td>people with only a keyboard</td><td>Tab reaches everything</td></tr>
+    <tr class=""><td>people who cannot see the page</td><td>new answers are read out</td></tr>
+    <tr class="" data-in="1:0"><td>people with a phone</td><td>nothing is wider than the screen</td></tr>
+    <tr class="" data-in="1:0"><td>people in a dark room</td><td>dark colours, with enough contrast</td></tr>
+  </table>
+</div>
+
+<!-- 5. Never trust a text -->
+<div class="scene" id="attack">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&lt;img src=x onerror="steal everything"&gt;
+</span><span data-in="1:0">
+1. we add texts only as text, never as HTML
+2. the browser may only run our own files
+
+<b>nothing runs</b>
+</span></div>
+</div>
+
+<!-- 6. Tested in a real browser -->
+<div class="scene" id="tests">
+  <div>
+    <div class="label" style="left:20px;top:70px">Only the models are fake</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">real server</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">real browser</div><div class="sub">types a question</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">result</div><div class="sub">the same on every run</div></div>
+  </div>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Build for everybody</div><div class="sub">keyboard, phone and screen reader</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Never trust a text</div><div class="sub">not from a model, and not from a document</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 13: a memory</div><div class="sub">so that you can ask a follow-up question</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 12", title: "Chat page", line: "A page that everybody can use" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "The assistant speaks JSON.", say: "The assistant has a web address. But it speaks a language for programs.", seconds: 6.5 },
+    { show: "Employees do not use a terminal.", say: "Somebody who wants to know about parental leave will not open a terminal.", seconds: 5.25 }] },
+  { id: "page", step: 2, captions: [
+    { show: "First the pages, then the answer.", say: "So we build a chat page. You ask, and the closest pages appear first.", seconds: 6.75 },
+    { show: "A number opens its page.", say: "Then comes the checked answer. Click a number in it, and you see the page it comes from.", seconds: 6.75 }] },
+  { id: "small", step: 2, captions: [
+    { show: "Five small files.", say: "The page is five small files. The browser reads them as they are.", seconds: 5.75 },
+    { show: "No framework, because we do not need one.", say: "There is no framework. One form and one list do not need it, and there is less to update.", seconds: 7.25 }] },
+  { id: "everybody", step: 3, captions: [
+    { show: "Keyboard and screen reader.", say: "Everybody must be able to use it: with only a keyboard, or with a program that reads the page out loud.", seconds: 7.5 },
+    { show: "Phone, and light or dark.", say: "On a small phone, and on a light or a dark screen. Our tests check many of these rules.", seconds: 7 }] },
+  { id: "attack", step: 4, captions: [
+    { show: "Somebody could hide a script in a document.", say: "Somebody could hide a small program inside a document. A careless page would run it.", seconds: 6.75 },
+    { show: "We stop it twice.", say: "We stop it twice. We only show texts as text, and the browser may only run our own files.", seconds: 7.75 }] },
+  { id: "tests", step: 4, captions: [
+    { show: "The tests open the page and type.", say: "And we test it in a real browser: the test opens the page, types a question, and looks at the result.", seconds: 7.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Build for everybody, from the start.", say: "Remember: build for everybody, from the start.", seconds: 4.75 },
+    { show: "Never trust a text from outside.", say: "Never trust a text, not from a model, and not from a document.", seconds: 5.75 },
+    { show: "Next, lesson 13: conversations.", say: "Next, in lesson thirteen, the assistant remembers the conversation.", seconds: 6 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
