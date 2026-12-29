@@ -5,7 +5,8 @@
 #
 #   kind    follow_up   makes no sense without the conversation
 #           new_topic   is complete, and has nothing to do with the conversation
-#           no_answer   the handbook does not say, so the assistant must admit it
+#           no_answer   the handbook does not say, so the assistant must admit it. This can also
+#                       be right by accident, so read how each question was completed
 #
 # Write questions the way people really ask them, before looking at the score.
 # Never change or remove one only because the assistant gets it wrong.
@@ -109,12 +110,12 @@ earlier = [
 [[questions]]
 id = "without-receipt"
 kind = "follow_up"
-question = "I lost the receipt for one of them. Which form is that?"
+question = "I lost it. Which form do I need?"
 source = "forms.txt"
 passage = "Form F-22"
 facts = ["F-22"]
 earlier = [
-    { question = "What is the deadline for expense claims?", answer = "Submit expense claims within 30 days of the purchase." },
+    { question = "I bought a book for 30 euros. Do I need the receipt?", answer = "Yes, you need a receipt for anything above 20 euros." },
 ]
 
 [[questions]]
@@ -131,10 +132,10 @@ earlier = [
 [[questions]]
 id = "two-steps-back"
 kind = "follow_up"
-question = "Back to the hotel: is breakfast included?"
+question = "Back to the hotel: what if there is a trade fair?"
 source = "travel-policy.pdf > Hotels"
-passage = "with breakfast"
-facts = ["breakfast"]
+passage = "large trade fairs"
+facts = ["50"]
 earlier = [
     { question = "What may a hotel in Lisbon cost?", answer = "The limit for a hotel in Lisbon is 130 euros per night." },
     { question = "And what do I get for food there?", answer = "The company pays for meals up to 45 euros a day on business trips." },

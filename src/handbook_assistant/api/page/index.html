@@ -15,9 +15,12 @@
     <header>
       <h1>Handbook assistant</h1>
       <p>Answers from the company handbook, with the pages they come from.</p>
+      <button type="button" id="delete" hidden>Delete conversation</button>
     </header>
 
     <main>
+      <!-- "status" tells a screen reader to read out a new text here. -->
+      <p id="notice" class="warning" role="status"></p>
       <!-- "log" tells a screen reader to read out what is added here. -->
       <div id="conversation" role="log" aria-label="Conversation"></div>
 
@@ -37,7 +40,7 @@
       <textarea id="question" name="question" rows="2" maxlength="1000" required autofocus
         aria-describedby="hint"></textarea>
       <div class="actions">
-        <p id="hint">Enter sends, Shift+Enter starts a new line. Every question stands alone.</p>
+        <p id="hint">Enter sends, Shift+Enter starts a new line.</p>
         <button type="submit" id="send">Send</button>
         <button type="button" id="stop" hidden>Stop</button>
       </div>

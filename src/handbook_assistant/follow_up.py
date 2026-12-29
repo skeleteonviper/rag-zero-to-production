@@ -18,6 +18,8 @@ EXCHANGES_TO_READ = 3
 # A completed question is short. If the model writes more, it did something else.
 LONGEST_QUESTION = 1000
 
+QUOTATION_MARKS = ('"', "'", "\u201c", "\u201d")
+
 
 @dataclass(frozen=True)
 class Exchange:
@@ -32,10 +34,14 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     if not earlier:
         return question
     reply = model.reply(_build_prompt(earlier[-EXCHANGES_TO_READ:], question))
-    # One line, without the quotation marks that some models add, and without the one character
-    # that the database refuses.
-    completed = " ".join(reply.replace("\0", " ").split()).strip("\"'\u201c\u201d ")
-    return completed if 0 < len(completed) <= LONGEST_QUESTION else question
+    # One line, without the one character that the database refuses.
+    completed = " ".join(reply.replace("\0", " ").split())
+    # Some models put quotation marks around it.
+    if completed[:1] in QUOTATION_MARKS and completed[-1:] in QUOTATION_MARKS:
+        completed = completed[1:-1].strip()
+    if completed.split() == question.split() or not 0 < len(completed) <= LONGEST_QUESTION:
+        return question
+    return completed
 
 
 def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:

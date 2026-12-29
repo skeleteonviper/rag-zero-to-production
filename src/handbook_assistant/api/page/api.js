@@ -1,7 +1,30 @@
-// Ask the web API, and read the events of its reply one by one.
+// Talk to the web API, and read the events of an answer one by one.
 
 /** An error with a text that we can show to the person. */
-export class Problem extends Error {}
+export class Problem extends Error {
+  constructor(text, status) {
+    super(text);
+    this.status = status; // of the reply, such as 404. Without a reply, it is undefined
+  }
+}
+
+/** Send a request, and return the reply when it is a good one. */
+export async function request(method, address, content, signal) {
+  let response;
+  try {
+    response = await fetch(address, {
+      method,
+      headers: content && { "Content-Type": "application/json" },
+      body: content && JSON.stringify(content),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Problem("The assistant cannot be reached. Please check your connection.");
+  }
+  if (!response.ok) throw new Problem(await explain(response), response.status);
+  return response;
+}
 
 /**
  * Send a question, and give back each event: {name: "pages", data: [...]} and so on.
@@ -9,24 +32,12 @@ export class Problem extends Error {}
  * The browser has a tool for event streams, "EventSource", but it cannot send a question in the
  * body of a request. A question in the address would end up in the logs of every server.
  */
-export async function* ask(question, signal) {
-  let response;
-  try {
-    response = await fetch("/api/v1/answers/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
-      signal,
-    });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new Problem("The assistant cannot be reached. Please check your connection.");
-  }
-  if (!response.ok) throw new Problem(await explain(response));
-
+export async function* ask(question, conversationId, signal) {
+  const content = { question, conversation_id: conversationId };
+  const response = await request("POST", "/api/v1/answers/stream", content, signal);
   try {
     for await (const event of readEvents(response.body)) {
-      if (event.name === "problem") throw new Problem(event.data.detail);
+      if (event.name === "problem") throw new Problem(event.data.detail, event.data.status);
       yield event;
       if (event.name === "answer") return; // nothing important can follow
     }

@@ -14,7 +14,12 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from handbook_assistant.api.schemas import ProblemOut, WrongInput
-from handbook_assistant.errors import BusyError, HandbookAssistantError, ModelError
+from handbook_assistant.errors import (
+    BusyError,
+    HandbookAssistantError,
+    ModelError,
+    UnknownConversationError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +38,8 @@ OUR_MISTAKE = ProblemOut(
 
 def describe(error: Exception) -> ProblemOut:
     """Return what the person may know about this error, and write the rest to the log."""
+    if isinstance(error, UnknownConversationError):
+        return _problem(HTTPStatus.NOT_FOUND, "This conversation does not exist any more.")
     if isinstance(error, BusyError):
         log.warning("Refused a question: %s", error)
         detail = "Many people are asking right now. Please try again in a few seconds."
@@ -40,8 +47,8 @@ def describe(error: Exception) -> ProblemOut:
         log.error("A model failed: %s", error)
         detail = "The assistant cannot write an answer right now. Please try again later."
     elif isinstance(error, HandbookAssistantError):
-        log.error("The handbook cannot be searched: %s", error)
-        detail = "The handbook cannot be searched right now. Please try again later."
+        log.error("The database cannot be used: %s", error)
+        detail = "The assistant cannot be used right now. Please try again later."
     else:
         # A mistake in our code. The log keeps the exact place.
         log.error("Unexpected error", exc_info=error)
@@ -55,7 +62,9 @@ def add_problem_handlers(app: FastAPI) -> None:
     # "async" keeps these in the main thread: they do no slow work.
     @app.exception_handler(HandbookAssistantError)
     async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
-        return _reply(describe(error), {"Retry-After": str(TRY_AGAIN_AFTER)})
+        problem = describe(error)
+        may_try_again = problem.status == HTTPStatus.SERVICE_UNAVAILABLE
+        return _reply(problem, {"Retry-After": str(TRY_AGAIN_AFTER)} if may_try_again else None)
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, error: Exception) -> JSONResponse:

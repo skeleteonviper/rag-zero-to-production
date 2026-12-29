@@ -129,7 +129,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | | **Part 3: Make it an app** | | |
 | 11 | [API with streaming](lessons/11_api_with_streaming/README.md) | Only one person can use it, and they wait in silence | Done |
 | 12 | [Chat page](lessons/12_chat_page/README.md) | Employees do not use a terminal | Done |
-| 13 | Conversation memory | "And for part-time staff?" makes no sense on its own | |
+| 13 | [Conversation memory](lessons/13_conversation_memory/README.md) | "And for part-time staff?" makes no sense on its own | Done |
 | 14 | Background processing | Big uploads block everyone else | |
 | | **Part 4: Make it safe** | | |
 | 15 | Login | Anyone can use it | |

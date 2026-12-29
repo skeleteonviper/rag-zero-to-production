@@ -52,7 +52,7 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
-| `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words. All SQL is here |
+| `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words. All SQL about them is here |
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
@@ -61,6 +61,8 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 | `chat_model.py` | Step 4: let a model write the answer |
 | `model_service.py` | Send a request to a model provider, and explain failures |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source, and point out unknown numbers |
+| `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
+| `conversation_store.py` | Keep conversations in the database. All SQL about them is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
@@ -70,14 +72,15 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
 | `api/chat_page.py` | Deliver the chat page, with rules for what the browser may load |
-| `api/page/stream.js` | In the browser: send a question, and read the events of the reply |
+| `api/page/api.js` | In the browser: send requests, and read the events of an answer |
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
+| `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
 | `errors.py` | Problems we expect and can explain |
 
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore` hides the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore` and `ConversationStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -85,3 +88,4 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 7. **The web API never tells a stranger how we are built.** The person who asks gets a sentence that helps them. Names of settings and addresses go to the log.
 8. **Published names in the API stay.** Other programs depend on them. A change that would break one gets a new version of the address, such as `/api/v2`.
 9. **The chat page shows texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.
+10. **An answer comes only from the handbook, never from an earlier answer.** The conversation is used to understand a question, and for nothing else.

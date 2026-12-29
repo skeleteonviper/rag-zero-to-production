@@ -54,7 +54,9 @@ A box is ticked only when the feature exists and is tested.
 - [x] A limit on how many questions run at once. Others are asked to come back, instead of waiting for ever (11)
 - [x] Chat page usable by keyboard and on a phone, tested in a real browser (12)
 - [ ] Chat page tried with a real screen reader, and in Firefox and Safari. So far: prepared for them, and tested in Chrome (before launch)
-- [ ] Conversations saved per user (13, 15)
+- [x] Follow-up questions are understood, and we measure how well (13)
+- [x] Conversations are kept, and a person can delete them (13)
+- [ ] Each conversation belongs to a user, and nobody else can read it (15)
 - [ ] Large uploads run in the background, retry safely and show progress (14)
 
 **Security and privacy**

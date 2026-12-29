@@ -5,10 +5,12 @@ breaks them, so that needs a new version: /api/v2.
 """
 
 from typing import Annotated, Self
+from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from handbook_assistant.answer_check import Answer, Outcome, Source
+from handbook_assistant.conversation_store import StoredExchange
 
 
 def _without_null(text: str) -> str:
@@ -27,6 +29,20 @@ class QuestionIn(BaseModel):
         AfterValidator(_without_null),
         Field(examples=["How many days of annual leave do I get?"]),
     ]
+    conversation_id: UUID | None = Field(
+        None,
+        description="The conversation that the question belongs to. Then it may refer to earlier "
+        "questions, and the answer is kept. Without it, the question stands alone",
+        examples=[None],
+    )
+
+
+class QuestionOut(BaseModel):
+    """How we understood a question."""
+
+    understood_as: str = Field(
+        description="The question, completed with the help of the conversation"
+    )
 
 
 class PageOut(BaseModel):
@@ -45,6 +61,10 @@ class PageOut(BaseModel):
 class AnswerOut(BaseModel):
     """The checked answer."""
 
+    understood_as: str = Field(
+        description="The question that was answered. For a follow-up question, it is completed "
+        "with the help of the conversation"
+    )
     outcome: Outcome = Field(
         description="answered: the answer names real pages. not found: the handbook does not say. "
         "unconfirmed: the model wrote something that we could not confirm, so we do not show it"
@@ -61,14 +81,43 @@ class AnswerOut(BaseModel):
     )
 
     @classmethod
-    def from_answer(cls, answer: Answer) -> Self:
+    def from_answer(cls, understood_as: str, answer: Answer) -> Self:
         """Leave out what the model really wrote, because it did not pass the check."""
         return cls(
+            understood_as=understood_as,
             outcome=answer.outcome,
             text=answer.text,
             pages=[PageOut.from_source(source) for source in answer.sources],
             unknown_numbers=answer.unknown_numbers,
             names_missing_page=answer.names_missing_source,
+        )
+
+
+class ExchangeOut(BaseModel):
+    """One question of a conversation, and its answer."""
+
+    question: str = Field(description="As the person typed it")
+    answer: AnswerOut
+
+
+class ConversationOut(BaseModel):
+    """A conversation, oldest question first."""
+
+    id: UUID
+    exchanges: list[ExchangeOut]
+
+    @classmethod
+    def from_stored(cls, conversation_id: UUID, stored: list[StoredExchange]) -> Self:
+        """Show each exchange in the same form as when it was new."""
+        return cls(
+            id=conversation_id,
+            exchanges=[
+                ExchangeOut(
+                    question=one.question,
+                    answer=AnswerOut.from_answer(one.understood_as, one.answer),
+                )
+                for one in stored
+            ],
         )
 
 
