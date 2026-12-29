@@ -223,8 +223,8 @@ earlier = [
     { question = "Who leads the People team?", answer = "Marta Lindqvist leads the People team." },
 ]
 
-# --- Written after we had chosen the instructions for the model. So these show how well it
-#     does with questions that did not help us to choose. ---
+# --- We kept these aside until we had chosen the instructions for the model. So they show how
+#     well it does with questions that did not help us to choose. ---
 
 [[questions]]
 id = "expire-when"

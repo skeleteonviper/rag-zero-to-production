@@ -75,6 +75,8 @@ Twelve of the 61 questions have no answer in the handbook, so search is measured
 
 Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: 48 of 49. Of the 7 answers that count as wrong, 4 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains them.
 
+Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): search finds the right piece for 18 of 20, and 18 of 20 answers are right.
+
 ## Start learning here
 
 You need Python 3.12 and one of these:

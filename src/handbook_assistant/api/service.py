@@ -106,7 +106,7 @@ class QuestionService:
         return write_answer(self._chat_model, question, matches, typed)
 
     def check_ready(self) -> None:
-        """Raise an error when we could not search right now."""
+        """Raise an error when we could not search or keep conversations right now."""
         with self._open_search():
             pass  # opening it already checks the database and the stored handbook
         with self._borrow_conversations() as store:

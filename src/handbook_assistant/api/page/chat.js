@@ -49,7 +49,7 @@ examples.addEventListener("click", (event) => {
 remove.addEventListener("click", async () => {
   if (!confirm("Delete this conversation for good?")) return;
   running?.abort();
-  form.inert = true; // a question in this moment would be deleted too
+  document.body.inert = true; // a question in this moment would be deleted too
   try {
     await deleteConversation();
     conversation.replaceChildren();
@@ -58,7 +58,7 @@ remove.addEventListener("click", async () => {
   } catch (error) {
     notice.textContent = explain(error);
   }
-  form.inert = false;
+  document.body.inert = false;
   field.focus();
 });
 

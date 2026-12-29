@@ -31,15 +31,19 @@ def test_only_the_last_exchanges_are_read() -> None:
 
 
 @pytest.mark.parametrize(
-    ("reply", "completed"),
+    ("typed", "reply", "accepted"),
     [
-        ("How do I solve VPN-821?", "PRT-71 what now"),  # another code, so another question
-        ("How do I solve PRT-71?", "How do I solve PRT-71?"),
+        ("PRT-71 what now", "How do I solve VPN-821?", False),  # another code: another question
+        ("PRT-71 what now", "How do I solve PRT-71?", True),
+        ("now it says 82", "How do I solve VPN-821?", False),  # only a part of the number
+        ("now it says 846", "How do I solve VPN-846?", True),
+        ("and vpn-846?", "How do I solve VPN-846?", True),
     ],
 )
-def test_a_code_must_not_get_lost(reply: str, completed: str) -> None:
+def test_a_code_must_not_get_lost(typed: str, reply: str, accepted: bool) -> None:
     earlier = [Exchange("My laptop shows VPN-821", "Restart it [1].")]
-    assert complete_question(FakeChatModel(reply), earlier, "PRT-71 what now") == completed
+    completed = complete_question(FakeChatModel(reply), earlier, typed)
+    assert completed == (reply if accepted else typed)
 
 
 @pytest.mark.parametrize(

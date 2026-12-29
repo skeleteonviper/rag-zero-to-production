@@ -188,9 +188,10 @@ def create_app(service: QuestionService) -> FastAPI:
 
     @app.get("/health/ready", tags=["health"], responses=UNAVAILABLE)
     def ready() -> StatusOut:
-        """Say if we can search the handbook. If this fails, a restart does not help.
+        """Say if we can search the handbook and keep conversations.
 
-        We do not ask the models, because every request to a hosted one costs money.
+        If this fails, a restart does not help. We do not ask the models, because every
+        request to a hosted one costs money.
         """
         service.check_ready()
         return StatusOut(status="ready")

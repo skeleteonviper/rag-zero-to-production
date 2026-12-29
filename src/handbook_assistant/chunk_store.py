@@ -1,6 +1,6 @@
 """Keep the pieces of the handbook and their embeddings, and find the closest ones.
 
-The rest of the application only knows `ChunkStore`. All SQL, the language of the database, is
+The rest of the application only knows `ChunkStore`. All its SQL, the language of the database, is
 in this file.
 """
 

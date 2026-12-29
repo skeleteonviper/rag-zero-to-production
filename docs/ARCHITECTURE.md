@@ -21,11 +21,13 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
         ->  the answer, with the sources it names
 ```
 
-`handbook serve` does the same for many people at once, over the web:
+`handbook serve` does the same for many people at once, over the web. It also understands follow-up questions, and keeps conversations:
 
 ```
-api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then assistant.py
-                   checks the request      limits the work, and shares the connections
+api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
+                   checks the request      limits the work,        search.py
+                                           and shares the          assistant.py
+                                           connections             conversation_store.py
 ```
 
 ## Folders

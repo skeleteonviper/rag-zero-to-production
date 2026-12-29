@@ -45,10 +45,15 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
         completed = completed[1:-1].strip()
     # A lost number or code changes the question: "PRT-71" once became "VPN-821". Then it is better
     # to search for what the person typed.
-    lost = [part for part in WITH_DIGITS.findall(question) if part not in completed]
+    lost = [part for part in WITH_DIGITS.findall(question) if not _contains(completed, part)]
     if lost or completed.split() == question.split() or len(completed) > LONGEST_QUESTION:
         return question
     return completed or question
+
+
+def _contains(text: str, part: str) -> bool:
+    """Is this number or code in the text? "82" is not in "VPN-821", but "846" is in "VPN-846"."""
+    return bool(re.search(rf"(?<!\d){re.escape(part)}(?!\d)", text, re.IGNORECASE))
 
 
 def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:
