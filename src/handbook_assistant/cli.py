@@ -1,11 +1,9 @@
-"""The "handbook" command, for asking questions in a terminal."""
+"""The "handbook" command: ask questions in a terminal, or start the web API."""
 
 import argparse
 import logging
 import sys
 from collections.abc import Sequence
-
-import httpx
 
 from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
@@ -15,12 +13,11 @@ from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
 from handbook_assistant.ingestion import IngestReport, ingest
+from handbook_assistant.model_service import open_client
 from handbook_assistant.prompt import build_prompt
 from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.settings import load_settings
-
-CONNECT_TIMEOUT_SECONDS = 10
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -71,6 +68,9 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice.add_argument("--answers", action="store_true", help="also test the answers (slow)")
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
+
+    server = commands.add_parser("serve", help="start the web API on this computer")
+    server.add_argument("--port", type=_port, default=8000, help="its number (default: 8000)")
     return parser.parse_args(arguments)
 
 
@@ -81,13 +81,25 @@ def _question(text: str) -> str:
     return text.strip()
 
 
+def _port(text: str) -> int:
+    """Refuse a number that cannot be a port."""
+    if not text.isdecimal() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError("please type a number from 1 to 65535")
+    return int(text)
+
+
 def _run(options: argparse.Namespace) -> None:
     """Put the parts together, then do what was asked."""
     settings = load_settings()
-    # Writing an answer may take minutes, but a service that is running accepts us at once.
-    timeout = httpx.Timeout(settings.model_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
+    if options.command == "serve":
+        # Loading the web packages takes a moment, so the other commands do without them.
+        from handbook_assistant.api import serve
+
+        serve(settings, options.port)
+        return
+
     # "with" closes both connections when we are done, also after an error.
-    with httpx.Client(timeout=timeout) as client, open_chunk_store(settings) as store:
+    with open_client(settings) as client, open_chunk_store(settings) as store:
         embedding_model = create_embedding_model(settings, client)
         if options.command == "ingest":
             report = ingest(

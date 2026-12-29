@@ -1,0 +1,93 @@
+"""Give the failures of our addresses one common form, without telling secrets.
+
+Our own error messages help the people who run the server: they name settings and addresses.
+Those go to the log. The person who asked gets a sentence that helps them.
+"""
+
+import logging
+from http import HTTPStatus
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from handbook_assistant.api.schemas import ProblemOut, WrongInput
+from handbook_assistant.errors import BusyError, HandbookAssistantError, ModelError
+
+log = logging.getLogger(__name__)
+
+PROBLEM_TYPE = "application/problem+json"
+
+# How many seconds a program should wait before it tries again.
+TRY_AGAIN_AFTER = 10
+
+
+OUR_MISTAKE = ProblemOut(
+    title=HTTPStatus.INTERNAL_SERVER_ERROR.phrase,
+    status=HTTPStatus.INTERNAL_SERVER_ERROR,
+    detail="Something went wrong on our side.",
+)
+
+
+def describe(error: Exception) -> ProblemOut:
+    """Return what the person may know about this error, and write the rest to the log."""
+    if isinstance(error, BusyError):
+        log.warning("Refused a question: %s", error)
+        detail = "Many people are asking right now. Please try again in a few seconds."
+    elif isinstance(error, ModelError):
+        log.error("A model failed: %s", error)
+        detail = "The assistant cannot write an answer right now. Please try again later."
+    elif isinstance(error, HandbookAssistantError):
+        log.error("The handbook cannot be searched: %s", error)
+        detail = "The handbook cannot be searched right now. Please try again later."
+    else:
+        # A mistake in our code. The log keeps the exact place.
+        log.error("Unexpected error", exc_info=error)
+        return OUR_MISTAKE
+    return _problem(HTTPStatus.SERVICE_UNAVAILABLE, detail)
+
+
+def add_problem_handlers(app: FastAPI) -> None:
+    """Tell the application to use our format for every kind of failure."""
+
+    # "async" keeps these in the main thread: they do no slow work.
+    @app.exception_handler(HandbookAssistantError)
+    async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
+        return _reply(describe(error), {"Retry-After": str(TRY_AGAIN_AFTER)})
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, error: Exception) -> JSONResponse:
+        return _reply(OUR_MISTAKE)  # the server itself writes this error to the log
+
+    @app.exception_handler(HTTPException)
+    async def _wrong_address(request: Request, error: HTTPException) -> JSONResponse:
+        return _reply(_problem(HTTPStatus(error.status_code), error.detail), error.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def _wrong_input(request: Request, error: RequestValidationError) -> JSONResponse:
+        # Do not send the input back. It can be private, long, or not even text.
+        errors = [
+            WrongInput(
+                # Where the mistake is: ("body", "question"). For broken JSON, all of it.
+                field="body" if problem["type"] == "json_invalid" else str(problem["loc"][-1]),
+                message=problem["msg"].removeprefix("Value error, "),
+            )
+            for problem in error.errors()
+        ]
+        problem = _problem(HTTPStatus.UNPROCESSABLE_ENTITY, "Please correct your request.")
+        return _reply(problem.model_copy(update={"errors": errors}))
+
+
+def _problem(status: HTTPStatus, detail: str) -> ProblemOut:
+    return ProblemOut(title=status.phrase, status=status, detail=detail)
+
+
+def _reply(problem: ProblemOut, headers: Any = None) -> JSONResponse:
+    return JSONResponse(
+        problem.model_dump(mode="json", exclude_none=True),
+        problem.status,
+        headers,
+        media_type=PROBLEM_TYPE,
+    )

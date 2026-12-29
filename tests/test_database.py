@@ -4,8 +4,9 @@ These tests need Docker: "docker compose up --detach --wait". They create a sepa
 and remove it afterwards, so they never touch the stored handbook.
 """
 
+import time
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import psycopg
@@ -15,7 +16,12 @@ from alembic.config import Config
 from pydantic import SecretStr
 
 from handbook_assistant import cli
-from handbook_assistant.chunk_store import PostgresChunkStore, StoredDocument
+from handbook_assistant.api.service import open_service
+from handbook_assistant.chunk_store import (
+    PostgresChunkStore,
+    StoredDocument,
+    open_chunk_store_pool,
+)
 from handbook_assistant.database import connect
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, DocumentError, ModelError
@@ -331,3 +337,35 @@ def test_commands_work_with_the_real_database(
     assert cli.main(["ingest"]) == 0
     assert cli.main(["ask", "When may dogs come?"]) == 0
     assert "[1] holidays.md > Pets" in capsys.readouterr().out
+
+
+def test_many_requests_share_a_few_connections(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store_pieces(connection)
+    with open_chunk_store_pool(settings, 5) as borrow_store:
+        with ExitStack() as together:
+            stores = [together.enter_context(borrow_store()) for _ in range(5)]
+            assert [store.count_chunks() for store in stores] == [3] * 5
+        # The database restarts, or cuts a connection that was not used for a long time.
+        connection.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND pid != pg_backend_pid()"
+        )
+        connection.commit()
+        started = time.monotonic()
+        with borrow_store() as store:
+            assert store.count_chunks() == 3
+        assert time.monotonic() - started < 5  # not one failed attempt after the other
+
+
+def test_the_web_api_waits_for_a_database_that_is_not_running(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("handbook_assistant.database.CONNECT_TIMEOUT_SECONDS", 1)
+    stopped = settings.model_copy(update={"database_port": 1, "reranker_provider": "none"})
+    with (
+        open_service(stopped) as service,  # opening works, so that the server can start first
+        pytest.raises(DatabaseError, match="Could not connect"),
+    ):
+        service.check_ready()

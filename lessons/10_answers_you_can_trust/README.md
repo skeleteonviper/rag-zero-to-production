@@ -166,4 +166,4 @@ A model does not write exactly the same text every time, so a difference of one 
 2. In `prompt.py`, delete one of the rules and run `uv run handbook evaluate --answers`. Which questions change? Undo it afterwards.
 3. Write a question with a wrong belief in it. Does the model agree with you, or correct you?
 
-**Next:** Lesson 11 puts the assistant behind a web address, so that many people can use it at the same time.
+**Next:** [Lesson 11](../11_api_with_streaming/README.md) puts the assistant behind a web address, so that many people can use it at the same time.

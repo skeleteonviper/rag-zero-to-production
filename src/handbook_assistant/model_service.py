@@ -9,9 +9,19 @@ from typing import Any, Literal
 import httpx
 
 from handbook_assistant.errors import ModelError
+from handbook_assistant.settings import Settings
+
+CONNECT_TIMEOUT_SECONDS = 10
 
 # How the names of the settings start: MODEL_NAME, EMBEDDING_MODEL_NAME or RERANKER_NAME.
 SettingsPrefix = Literal["MODEL", "EMBEDDING_MODEL", "RERANKER"]
+
+
+def open_client(settings: Settings) -> httpx.Client:
+    """Create the connection to the model services. All models share it. The caller closes it."""
+    # Writing an answer may take minutes, but a service that is running accepts us at once.
+    timeout = httpx.Timeout(settings.model_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
+    return httpx.Client(timeout=timeout)
 
 
 def post_json(

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 11 walkthrough: API with streaming</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 11: API with streaming</b><div id="steps"><span>1 Problem</span><span>2 Address</span><span>3 Stream</span><span>4 Many</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook ask "How many days of annual leave do I get?"
+
+  ...
+</span><span data-in="1:0">  ...
+  ...
+  <b>10 seconds of silence</b>
+</span></div>
+</div>
+
+<!-- 2. A web address -->
+<div class="scene" id="address">
+  <div>
+    <div class="label" style="left:20px;top:70px">Any program can ask</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">chat page</div><div class="sub">lesson 12</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">web API</div><div class="sub">handbook serve</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">assistant</div><div class="sub">same search, same check</div></div>
+  </div>
+</div>
+
+<!-- 3. The answer comes in steps -->
+<div class="scene" id="stream">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>event: <b>pages</b>
+data: [{"number": 1, "title": "leave.md &gt; Annual leave", ...
+</span><span data-in="1:0">: ping
+</span><span data-in="2:0">event: <b>answer</b>
+data: {"outcome":"answered","text":"Full-time employees
+  receive 24 days of annual leave each calendar year [1]. ...
+</span></div>
+</div>
+
+<!-- 4. Why not word by word? -->
+<div class="scene" id="words">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">The check needs the whole answer</div><div class="sub">the last sentence can take everything back</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">So we send only what is certain</div><div class="sub">first the pages, then the checked answer</div></div>
+</div>
+
+<!-- 5. Many people at once -->
+<div class="scene" id="many">
+  <table><tr><th>What could happen</th><th>What we do</th></tr>
+    <tr class=""><td>one slow question stops all others</td><td>each request has its own worker</td></tr>
+    <tr class=""><td>opening the database takes time</td><td>requests share a few open connections</td></tr>
+    <tr class="on" data-in="1:0"><td>too many questions at once</td><td>"Please try again in a few seconds"</td></tr>
+  </table>
+</div>
+
+<!-- 6. When something goes wrong -->
+<div class="scene" id="wrong">
+  <table><tr><th>The log of the server</th><th>The person who asked</th></tr>
+    <tr class=""><td>The model service refused the key.<br>Check MODEL_API_KEY.</td><td>The assistant cannot write an answer right now. Please try again later.</td></tr>
+  </table>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Send early what is certain</div><div class="sub">the pages first, then the checked answer</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Every server needs a limit</div><div class="sub">and a clear message when it is reached</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 12: a chat page</div><div class="sub">so that nobody needs a terminal</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 11", title: "API with streaming", line: "Many people, and no silence" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "One terminal, one person.", say: "Until now, the assistant lives in one terminal. Only one person can ask.", seconds: 6.5 },
+    { show: "And nobody knows if it still works.", say: "And while the model writes, nothing happens for ten seconds or more. Did it crash?", seconds: 7 }] },
+  { id: "address", step: 2, captions: [
+    { show: "An API is a web address for programs.", say: "So we give it a web address, called an API. Any program can ask there: a chat page, or a phone app.", seconds: 9 },
+    { show: "The assistant behind it is the same.", say: "Behind it is the same assistant, with the same search and the same check.", seconds: 5.5 }] },
+  { id: "stream", step: 3, captions: [
+    { show: "First, the closest pages.", say: "The reply is a stream: it comes in steps. First come the closest pages, at once.", seconds: 7.5 },
+    { show: "A small sign of life.", say: "While the model writes, a small sign says: I am still here.", seconds: 5.75 },
+    { show: "Then the checked answer.", say: "And then comes the answer, with its pages.", seconds: 4.25 }] },
+  { id: "words", step: 3, captions: [
+    { show: "Other chat tools show word after word.", say: "Other chat tools show each word as it is written. But our check needs the whole answer.", seconds: 6.5 },
+    { show: "Nobody can forget what they have read.", say: "Nobody can forget a wrong answer that they have already read. So we send only what is certain.", seconds: 7 }] },
+  { id: "many", step: 4, captions: [
+    { show: "Nobody blocks the others.", say: "Many people can ask at once. A slow question does not stop the others, and they share a few database connections.", seconds: 8.75 },
+    { show: "A clear no is better than endless waiting.", say: "If too many people ask, the next one hears at once: please try again in a few seconds.", seconds: 7.25 }] },
+  { id: "wrong", step: 4, captions: [
+    { show: "Details go to the log, not to strangers.", say: "If something fails, the details go to the log. The person gets a sentence that helps, and no secrets.", seconds: 8.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Send early what is certain.", say: "Remember: send early what is certain.", seconds: 4 },
+    { show: "Set a limit, and say it clearly.", say: "Set a limit, and say it clearly when it is reached.", seconds: 4.75 },
+    { show: "Next, lesson 12: a chat page.", say: "Next, in lesson twelve, we build a chat page.", seconds: 5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

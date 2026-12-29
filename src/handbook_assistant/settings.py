@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     evaluation_folder: Path = Path("data/evaluation")
     search_limit: int = Field(default=3, ge=1, le=20)
 
+    # How many questions the web API answers at the same moment. It refuses the others at once.
+    # The server has 40 workers, and some must stay free to say that we are ready.
+    questions_at_once: int = Field(default=4, ge=1, le=32)
+
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:
         """Fill in what is missing for the answer model, then check it."""

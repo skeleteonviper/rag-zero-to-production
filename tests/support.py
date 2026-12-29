@@ -13,7 +13,6 @@ import httpx
 from handbook_assistant.chunk_store import StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import Embedding
-from handbook_assistant.errors import ModelError
 
 TEST_HANDBOOK = Path(__file__).parent / "handbook"
 TEST_QUESTIONS = Path(__file__).parent / "evaluation" / "questions.toml"
@@ -43,13 +42,13 @@ class FakeService:
 class FakeChatModel:
     """Remembers what it was asked. Gives a fixed answer, or fails like a real service."""
 
-    def __init__(self, answer: str | ModelError) -> None:
+    def __init__(self, answer: str | Exception) -> None:
         self.prompts: list[str] = []
         self._answer = answer
 
     def reply(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        if isinstance(self._answer, ModelError):
+        if isinstance(self._answer, Exception):
             raise self._answer
         return self._answer
 

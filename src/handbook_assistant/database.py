@@ -2,8 +2,10 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import psycopg
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from handbook_assistant.errors import DatabaseError
 from handbook_assistant.settings import Settings
@@ -14,22 +16,71 @@ CONNECT_TIMEOUT_SECONDS = 10
 def connect(settings: Settings) -> psycopg.Connection:
     """Open a connection. The caller must close it."""
     try:
-        return psycopg.connect(
-            host=settings.database_host,
-            port=settings.database_port,
-            dbname=settings.database_name,
-            user=settings.database_user,
-            password=settings.database_password.get_secret_value(),
-            sslmode=settings.database_sslmode,
-            connect_timeout=CONNECT_TIMEOUT_SECONDS,
-        )
+        return psycopg.connect(**_connection_options(settings))
     except psycopg.OperationalError:
         # Leave out the original message: it is long, technical and names the user.
-        raise DatabaseError(
-            f"Could not connect to the database at {settings.database_host}:"
-            f"{settings.database_port}. Is it running (docker compose up --detach --wait)? "
-            "If it is, check the DATABASE_ settings, such as DATABASE_PASSWORD."
-        ) from None
+        raise _no_connection(settings) from None
+
+
+@contextmanager
+def open_pool(settings: Settings, connections: int) -> Iterator[ConnectionPool]:
+    """Keep connections open for many requests, because opening one takes time.
+
+    The database does not have to run yet, and it may restart later.
+    """
+
+    def check(connection: psycopg.Connection) -> None:
+        # Never hand out a dead connection. When one is dead, the database has probably restarted.
+        # So replace all of them at once, instead of finding out one after the other.
+        try:
+            ConnectionPool.check_connection(connection)
+        except psycopg.OperationalError:
+            pool.drain()
+            raise
+
+    with ConnectionPool(
+        kwargs=_connection_options(settings),
+        min_size=1,
+        max_size=connections,
+        timeout=CONNECT_TIMEOUT_SECONDS,  # how long a request waits for a connection
+        # After this time the pool gives up, and the next request makes it try again. A longer
+        # time means longer pauses, and then we would notice late that the database is back.
+        reconnect_timeout=CONNECT_TIMEOUT_SECONDS,
+        check=check,
+        name="handbook",
+    ) as pool:
+        yield pool
+
+
+@contextmanager
+def borrow_connection(pool: ConnectionPool, settings: Settings) -> Iterator[psycopg.Connection]:
+    """Take a connection out of the pool, and give it back afterwards."""
+    try:
+        with pool.connection() as connection:
+            yield connection
+    except PoolTimeout:
+        raise _no_connection(settings) from None
+
+
+def _connection_options(settings: Settings) -> dict[str, Any]:
+    """Return what PostgreSQL needs to know to let us in."""
+    return {
+        "host": settings.database_host,
+        "port": settings.database_port,
+        "dbname": settings.database_name,
+        "user": settings.database_user,
+        "password": settings.database_password.get_secret_value(),
+        "sslmode": settings.database_sslmode,
+        "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+    }
+
+
+def _no_connection(settings: Settings) -> DatabaseError:
+    return DatabaseError(
+        f"Could not connect to the database at {settings.database_host}:"
+        f"{settings.database_port}. Is it running (docker compose up --detach --wait)? "
+        "If it is, check the DATABASE_ settings, such as DATABASE_PASSWORD."
+    )
 
 
 @contextmanager

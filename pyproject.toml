@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.10.0"
+version = "0.11.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -10,9 +10,11 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
     "alembic>=1.18",           # changes the database tables in small, numbered steps
+    "fastapi>=0.135",          # the web API: checks every request, and describes itself
+    "uvicorn>=0.40",           # the web server that runs it
     "httpx>=0.28",             # talks to the models over the web
     "pydantic-settings>=2.12", # reads and checks the settings
-    "psycopg[binary]>=3.3",    # talks to PostgreSQL
+    "psycopg[binary,pool]>=3.3", # talks to PostgreSQL, over a few shared connections
     "sqlalchemy>=2.0",         # Alembic changes the tables through it
     "pdfplumber>=0.11.9",      # reads PDF files
     "python-docx>=1.2",        # reads Word files
@@ -28,6 +30,7 @@ handbook = "handbook_assistant.cli:main"
 [dependency-groups]
 # Tools for developers. People who only run the application do not need them.
 dev = [
+    "httpx2>=2.0", # FastAPI's test client needs it
     "mypy>=1.19",
     "pytest>=9.0",
     "pytest-cov>=7.0",
