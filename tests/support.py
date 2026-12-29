@@ -74,6 +74,20 @@ class FakeEmbeddingModel:
         return [*found, 0.1]  # the last number is never zero, like in a real embedding
 
 
+class FakeReranker:
+    """Prefers the texts that contain a certain word."""
+
+    def __init__(self, word: str) -> None:
+        self._word = word
+        self.question = ""
+        self.texts: list[str] = []
+
+    def score(self, question: str, texts: list[str]) -> list[float]:
+        self.question = question
+        self.texts = texts
+        return [float(self._word in text) for text in texts]
+
+
 class FakeChunkStore:
     """Keeps the documents in memory, so that most tests need no database."""
 

@@ -25,6 +25,8 @@ This is the destination. The Status column below shows what exists today.
 
 This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database, and [Ollama](https://ollama.com) with two free models.
 
+**On a Mac?** With an Apple chip, you need macOS 14 or newer. With an Intel chip, set `RERANKER_PROVIDER=none` and `SEARCH_LIMIT=5` in `.env` (see below), or use a hosted reranker.
+
 **Once, to set up:** copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD` in it. Then:
 
 ```
@@ -43,7 +45,7 @@ The last command reads all documents in `data/handbook` (PDF, Word, Markdown and
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. Each can also come from a provider such as OpenAI or Gemini, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model) (also Claude) and the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model).
+The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
 
 ## How good is it today?
 
@@ -56,8 +58,9 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 5 (a real database) | 20 of 20 | 26 of 26 |
 | 6 (PDF and Word files, 15 harder questions) | 33 of 33 | 41 of 41 |
 | 8 (exact codes and names, 13 new questions) | 43 of 45 | 51 of 54 |
+| 9 (the best results are read again) | 45 of 45 | 53 of 54 |
 
-Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions no longer find their piece among the best 5, so their answers are missing too. Lesson 9 works on that.
+Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search finds the right piece for all 45, although the model now reads 3 pieces instead of 5. One of those two answers is still wrong, because the model contradicts itself.
 
 ## Start learning here
 
@@ -108,7 +111,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 6 | [Real documents](lessons/06_real_documents/README.md) | PDFs, Word files, tables and long pages | Done |
 | 7 | [Keeping the index correct](lessons/07_keep_index_correct/README.md) | Files change or are deleted, but old answers stay | Done |
 | 8 | [Hybrid search](lessons/08_hybrid_search/README.md) | Meaning search misses exact codes and names | Done |
-| 9 | Reranking | The right piece is found but not at the top | |
+| 9 | [Reranking](lessons/09_reranking/README.md) | The right piece is found but not at the top | Done |
 | 10 | Answers you can trust | Wrong citations and made-up answers | |
 | | **Part 3: Make it an app** | | |
 | 11 | API with streaming | Only one person can use it, and they wait in silence | |
@@ -120,13 +123,16 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 16 | Document permissions | Anyone can read anything | |
 | 17 | Defending against attacks | Harmful text hidden in documents, abuse, leaked secrets | |
 | 18 | Privacy | Personal data stays in logs and history for ever | |
-| | **Part 5: Run it for real** | | |
-| 19 | Monitoring and feedback | You cannot see what is wrong, slow or unhelpful | |
-| 20 | Reliability and caching | The model is slow or down | |
-| 21 | Docker and deployment | It only runs on your machine | |
-| 22 | Safe releases | A bad change or unsafe package reaches users | |
-| 23 | Backups and incident guide | Something breaks and nobody knows what to do | |
-| 24 | Load test and launch review | You do not know its limits | |
+| | **Part 5: Let it act** | | |
+| 19 | Taking actions | It explains what to do, but cannot do it for you | |
+| 20 | Approvals and several steps | Some requests need more than one step, or a manager's yes | |
+| | **Part 6: Run it for real** | | |
+| 21 | Monitoring and feedback | You cannot see what is wrong, slow or unhelpful | |
+| 22 | Reliability and caching | The model is slow or down | |
+| 23 | Docker and deployment | It only runs on your machine | |
+| 24 | Safe releases | A bad change or unsafe package reaches users | |
+| 25 | Backups and incident guide | Something breaks and nobody knows what to do | |
+| 26 | Load test and launch review | You do not know its limits | |
 
 Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
 

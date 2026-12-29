@@ -59,7 +59,8 @@ class SavedScore(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     search_limit: int
-    embedding_model: str  # which model made this score. Another model may be compared with it
+    embedding_model: str  # the models that made this score. Others may be compared with it
+    reranker: str  # its name, or "none"
     positions: Positions
 
 

@@ -1,21 +1,26 @@
-"""Step 2, retrieve: find the pieces that fit the question, by meaning and by words.
+"""Step 2, retrieve: find the pieces that fit the question, and put the best ones first.
 
 Search by meaning understands "vacation" when the handbook says "annual leave". Search by words
 finds exact codes and names, such as "VPN-821". Each is good where the other one is weak, so we
-use both and combine their results.
+use both and combine their results. Then a reranker reads the best ones again, to improve the order.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from handbook_assistant.chunk_store import ChunkStore
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import DatabaseError
+from handbook_assistant.reranker import Reranker
 from handbook_assistant.settings import Settings
 
 # How many results each search may suggest, before we choose the best of both.
 CANDIDATES = 50
+
+# How many of them the reranker reads, or SEARCH_LIMIT if that is higher. More takes longer, and
+# did not help in our measurement.
+RERANK_CANDIDATES = 10
 
 # From the method "reciprocal rank fusion". A larger number makes first places count less.
 RANK_CONSTANT = 60
@@ -28,6 +33,7 @@ class Match:
     chunk: Chunk
     meaning_place: int | None = None  # its place in the search by meaning. 1 is the best
     words_place: int | None = None  # its place in the search by words
+    reranker_place: int | None = None  # its place after the reranker read it
 
     @property
     def score(self) -> float:
@@ -36,14 +42,19 @@ class Match:
         We use places and not the scores of the two searches, because those cannot be compared:
         one measures an angle, and the other counts words.
         """
-        places = (self.meaning_place, self.words_place)
-        return sum(1 / (RANK_CONSTANT + place) for place in places if place)
+        return _points(self.meaning_place) + _points(self.words_place)
 
 
 class HandbookSearch:
     """Searches the stored handbook. Only the question still needs an embedding."""
 
-    def __init__(self, store: ChunkStore, model: EmbeddingModel, settings: Settings) -> None:
+    def __init__(
+        self,
+        store: ChunkStore,
+        model: EmbeddingModel,
+        reranker: Reranker | None,
+        settings: Settings,
+    ) -> None:
         """Check first that the store can be searched with this embedding model."""
         model_name = settings.embedding_model_name
         stored_models = store.embedding_models()
@@ -61,6 +72,7 @@ class HandbookSearch:
             )
         self._store = store
         self._model = model
+        self._reranker = reranker
         self._language = settings.handbook_language
 
     def search(self, question: str, limit: int) -> list[Match]:
@@ -77,4 +89,25 @@ class HandbookSearch:
             for place, chunk in enumerate(found, 1):
                 places[chunk].setdefault(name, place)
         matches = [Match(chunk, **where) for chunk, where in places.items()]
-        return sorted(matches, key=lambda match: match.score, reverse=True)[:limit]
+        matches.sort(key=lambda match: match.score, reverse=True)
+        if self._reranker:
+            candidates = matches[: max(limit, RERANK_CANDIDATES)]
+            matches = self._rerank(self._reranker, question, candidates)
+        return matches[:limit]
+
+    def _rerank(self, reranker: Reranker, question: str, matches: list[Match]) -> list[Match]:
+        """Improve the order: combine the opinion of the reranker with the order we had."""
+        scores = reranker.score(question, [match.chunk.text for match in matches])
+        ranked = sorted(zip(scores, matches, strict=True), key=lambda pair: pair[0], reverse=True)
+        judged = {match: place for place, (_, match) in enumerate(ranked, 1)}
+        # A small reranker is sometimes wrong. The old order protects us from its worst mistakes.
+        points = {
+            match: _points(place) + _points(judged[match]) for place, match in enumerate(matches, 1)
+        }
+        ordered = sorted(matches, key=lambda match: points[match], reverse=True)
+        return [replace(match, reranker_place=judged[match]) for match in ordered]
+
+
+def _points(place: int | None) -> float:
+    """Turn a place in a list into points. The best place gives the most."""
+    return 1 / (RANK_CONSTANT + place) if place else 0

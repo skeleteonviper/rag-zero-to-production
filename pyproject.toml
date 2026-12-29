@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.8.0"
+version = "0.9.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,6 +16,9 @@ dependencies = [
     "sqlalchemy>=2.0",         # Alembic changes the tables through it
     "pdfplumber>=0.11.9",      # reads PDF files
     "python-docx>=1.2",        # reads Word files
+    # Runs the small reranker. It does not exist for Macs with an Intel chip. There, everything
+    # else works, with RERANKER_PROVIDER=none or a hosted reranker.
+    "fastembed>=0.10; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 
 [project.scripts]

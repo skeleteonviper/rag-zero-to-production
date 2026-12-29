@@ -323,6 +323,7 @@ def test_commands_work_with_the_real_database(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("HANDBOOK_FOLDER", str(TEST_HANDBOOK))
+    monkeypatch.setenv("RERANKER_PROVIDER", "none")
     monkeypatch.setattr(cli, "create_embedding_model", lambda *_: FakeEmbeddingModel())
     monkeypatch.setattr(cli, "create_chat_model", lambda *_: FakeChatModel("On Fridays [1]"))
     assert cli.main(["ask", "dogs?"]) == 1  # nothing stored yet

@@ -1,6 +1,7 @@
 {
-  "search_limit": 5,
+  "search_limit": 3,
   "embedding_model": "embeddinggemma-2:270m",
+  "reranker": "Xenova/ms-marco-MiniLM-L-6-v2",
   "positions": {
     "annual-leave-days": 1,
     "leave-expiry": 1,
@@ -22,17 +23,17 @@
     "vacation": 1,
     "keep-holidays": 1,
     "flu": 1,
-    "baby": 2,
-    "beer": 4,
-    "old-bill": null,
-    "desk": 1,
-    "share-login": 1,
+    "baby": 1,
+    "beer": 3,
+    "old-bill": 2,
+    "desk": 2,
+    "share-login": 3,
     "computer-taken": 1,
     "client-chatgpt": 1,
     "friends-couch": 1,
     "roaming": 1,
     "overtime": 2,
-    "big-mistake": null,
+    "big-mistake": 2,
     "quit-early": 1,
     "fire": 2,
     "vpn-821": 1,
@@ -46,6 +47,6 @@
     "santhanam": 1,
     "vpn-821-message": 1,
     "form-s05-message": 1,
-    "okafor-message": 4
+    "okafor-message": 2
   }
 }

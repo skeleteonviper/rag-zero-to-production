@@ -11,7 +11,10 @@ from support import FakeChatModel, FakeEmbeddingModel, filled_store
 def search_in(chunks: list[Chunk]) -> HandbookSearch:
     """Search in these pieces."""
     return HandbookSearch(
-        filled_store(chunks), FakeEmbeddingModel(), Settings(embedding_model_name="test-model")
+        filled_store(chunks),
+        FakeEmbeddingModel(),
+        None,
+        Settings(embedding_model_name="test-model"),
     )
 
 
