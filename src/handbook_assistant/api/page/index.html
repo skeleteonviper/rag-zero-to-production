@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- The chat page. It needs no build step: the browser reads these files as they are. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <!-- On a phone, use the real width of the screen. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Handbook assistant</title>
+    <link rel="icon" href="/page/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/page/chat.css">
+    <script type="module" src="/page/chat.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Handbook assistant</h1>
+      <p>Answers from the company handbook, with the pages they come from.</p>
+    </header>
+
+    <main>
+      <!-- "log" tells a screen reader to read out what is added here. -->
+      <div id="conversation" role="log" aria-label="Conversation"></div>
+
+      <section id="examples" aria-label="Example questions">
+        <p>Ask anything about our rules. For example:</p>
+        <ul>
+          <li><button type="button">How many days of annual leave do I get?</button></li>
+          <li><button type="button">Can I bring my dog to the office?</button></li>
+          <li><button type="button">My laptop shows VPN-821. What should I do?</button></li>
+        </ul>
+      </section>
+      <noscript><p>Please turn on JavaScript to use this page.</p></noscript>
+    </main>
+
+    <form id="ask">
+      <label for="question">Your question</label>
+      <textarea id="question" name="question" rows="2" maxlength="1000" required autofocus
+        aria-describedby="hint"></textarea>
+      <div class="actions">
+        <p id="hint">Enter sends, Shift+Enter starts a new line. Every question stands alone.</p>
+        <button type="submit" id="send">Send</button>
+        <button type="button" id="stop" hidden>Stop</button>
+      </div>
+    </form>
+  </body>
+</html>

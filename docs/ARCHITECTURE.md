@@ -34,6 +34,7 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
 | `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
+| `src/handbook_assistant/api/page/` | The chat page. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents |
@@ -68,6 +69,9 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 | `api/service.py` | What all requests share, and how many questions run at once |
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
+| `api/chat_page.py` | Deliver the chat page, with rules for what the browser may load |
+| `api/page/stream.js` | In the browser: send a question, and read the events of the reply |
+| `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `errors.py` | Problems we expect and can explain |
 
 ## Rules
@@ -80,3 +84,4 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then a
 6. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.
 7. **The web API never tells a stranger how we are built.** The person who asks gets a sentence that helps them. Names of settings and addresses go to the log.
 8. **Published names in the API stay.** Other programs depend on them. A change that would break one gets a new version of the address, such as `/api/v2`.
+9. **The chat page shows texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.

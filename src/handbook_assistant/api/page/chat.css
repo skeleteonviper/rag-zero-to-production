@@ -1,0 +1,218 @@
+/* How the chat page looks. All colours are here, once for light and once for dark screens. */
+
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f7f6f2, #161b22);
+  --card: light-dark(#ffffff, #20262f);
+  --ink: light-dark(#1c2433, #e8eaed);
+  --quiet: light-dark(#565d6b, #a9b1bd);
+  --line: light-dark(#d9d7cf, #3a424e);
+  --main: light-dark(#0b6b52, #6fd3b2);
+  --on-main: light-dark(#ffffff, #10221c);
+  --soft: light-dark(#dcefe8, #1f3a32);
+  --warn: light-dark(#8a4b00, #f0b45c);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* "hidden" must win, also over the "display" of a button below. */
+[hidden] {
+  display: none !important;
+}
+
+/* The form at the bottom covers a part of the window. Never scroll something behind it. */
+html {
+  scroll-padding-bottom: 14rem;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  min-height: 100dvh; /* the real height on a phone, without the bars of the browser */
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+header {
+  padding: 1.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+header p,
+#hint,
+.status {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+
+main {
+  flex: 1;
+  padding: 1rem 0;
+}
+
+/* --- Questions and answers --- */
+
+.question,
+.answer {
+  overflow-wrap: anywhere; /* a very long word must not make the page wider */
+  white-space: pre-wrap; /* keep the line breaks of the text */
+}
+
+.question {
+  width: fit-content;
+  max-width: 85%;
+  margin: 1.25rem 0 0.75rem auto;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.9rem 0.9rem 0.2rem;
+  background: var(--soft);
+}
+
+.reply {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--card);
+}
+
+.reply > * {
+  margin: 0;
+}
+
+.reply > * + * {
+  margin-top: 0.75rem;
+}
+
+.warning {
+  color: var(--warn);
+}
+
+h2 {
+  font-size: 0.9rem;
+}
+
+details {
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  padding: 0.65rem 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+details p {
+  margin: 0 0 0.75rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--soft);
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* --- Buttons and the form --- */
+
+button {
+  min-height: 2.75rem; /* large enough for a finger */
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--main);
+}
+
+/* Show clearly where you are when you use the keyboard. */
+:focus-visible {
+  outline: 3px solid var(--main);
+  outline-offset: 2px;
+}
+
+/* The [1] inside an answer. */
+.source {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin: 0 0.1rem;
+  padding: 0 0.35rem;
+  background: var(--soft);
+  color: var(--main);
+  font-weight: 600;
+}
+
+#examples ul {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+#examples button {
+  width: 100%;
+  text-align: left;
+}
+
+form {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
+label {
+  font-weight: 600;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin: 0.35rem 0 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--quiet);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  resize: none; /* a higher field would cover the conversation */
+}
+
+.actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#send {
+  border-color: transparent;
+  background: var(--main);
+  color: var(--on-main);
+  font-weight: 600;
+}
+
+/* On a low screen, such as a small phone or one on its side, the form is below the conversation and covers nothing. */
+@media (max-height: 40rem) {
+  html {
+    scroll-padding-bottom: 0;
+  }
+
+  form {
+    position: static;
+  }
+}

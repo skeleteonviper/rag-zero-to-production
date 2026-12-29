@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from handbook_assistant.answer_check import Source
+from handbook_assistant.api.chat_page import add_chat_page
 from handbook_assistant.api.problems import PROBLEM_TYPE, add_problem_handlers, describe
 from handbook_assistant.api.schemas import AnswerOut, PageOut, ProblemOut, QuestionIn, StatusOut
 from handbook_assistant.api.service import QuestionService
@@ -69,6 +70,7 @@ def create_app(service: QuestionService) -> FastAPI:
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     add_problem_handlers(app)
+    add_chat_page(app)
 
     def take_place() -> Iterator[None]:
         # FastAPI continues after "yield" when the whole reply is sent, also if the person left.

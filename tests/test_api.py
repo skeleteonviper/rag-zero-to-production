@@ -2,10 +2,8 @@
 
 import json
 import logging
-import socket
 import threading
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from typing import Any
 
@@ -14,6 +12,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
+from api_support import SlowModel, make_service, running, wait_until
 from handbook_assistant import cli
 from handbook_assistant.api import server
 from handbook_assistant.api.application import create_app
@@ -22,25 +21,11 @@ from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, ModelError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
-from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, filled_store
+from support import FakeChunkStore, FakeEmbeddingModel, filled_store
 
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
 STREAM = "/api/v1/answers/stream"
-
-
-def make_service(
-    chunks: list[Chunk],
-    answer: str | Exception = "On Fridays [1]",
-    store: FakeChunkStore | None = None,
-    **settings: Any,
-) -> QuestionService:
-    """A service with fake parts. Only the settings are real."""
-    options = Settings(embedding_model_name="test-model", **settings)
-    ready = filled_store(chunks) if store is None else store
-    return QuestionService(
-        options, lambda: nullcontext(ready), FakeEmbeddingModel(), None, FakeChatModel(answer)
-    )
 
 
 def visit(service: QuestionService) -> TestClient:
@@ -242,53 +227,9 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
 # --- With a real web server ---
 
 
-class SlowModel:
-    """Writes only when the test allows it."""
-
-    def __init__(self) -> None:
-        self.started = threading.Event()
-        self.may_finish = threading.Event()
-
-    def reply(self, prompt: str) -> str:
-        self.started.set()
-        assert self.may_finish.wait(20)
-        return "On Fridays [1]"
-
-
-@contextmanager
-def running(service: QuestionService) -> Iterator[str]:
-    """Run a real server at a free address, and stop it after the test."""
-    with socket.socket() as place:
-        place.bind(("127.0.0.1", 0))
-        web = uvicorn.Server(uvicorn.Config(create_app(service), log_config=None))
-        thread = threading.Thread(target=web.run, kwargs={"sockets": [place]})
-        thread.start()
-        try:
-            wait_until(lambda: web.started)
-            yield f"http://127.0.0.1:{place.getsockname()[1]}"
-        finally:
-            web.should_exit = True
-            thread.join(20)
-            assert not thread.is_alive()
-
-
-def wait_until(ready: Callable[[], bool]) -> None:
-    end = time.monotonic() + 20
-    while not ready():
-        assert time.monotonic() < end, "This took too long."
-        time.sleep(0.02)
-
-
 def test_pages_arrive_early_and_a_person_who_leaves_frees_the_place(chunks: list[Chunk]) -> None:
     model = SlowModel()
-    store = filled_store(chunks)
-    service = QuestionService(
-        Settings(embedding_model_name="test-model", questions_at_once=1),
-        lambda: nullcontext(store),
-        FakeEmbeddingModel(),
-        None,
-        model,
-    )
+    service = make_service(chunks, model, questions_at_once=1)
     with running(service) as address, httpx.Client(base_url=address, timeout=20) as client:
         with client.stream("POST", STREAM, json=QUESTION) as reply:
             assert next(reply.iter_lines()) == "event: pages"  # the model has not finished

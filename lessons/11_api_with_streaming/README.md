@@ -140,4 +140,4 @@ The command and the API use the same search, the same prompt and the same check.
 2. Set `QUESTIONS_AT_ONCE=1` in `.env`, start the server again, and ask from two terminals at the same time.
 3. Send an empty question, and one with 1001 letters. What does the server say?
 
-**Next:** Lesson 12 adds a chat page, so that nobody needs a terminal.
+**Next:** [Lesson 12](../12_chat_page/README.md) adds a chat page, so that nobody needs a terminal.

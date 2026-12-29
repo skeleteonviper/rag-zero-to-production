@@ -32,7 +32,7 @@ def serve(settings: Settings, port: int) -> None:
         except DatabaseError as error:
             # Start anyway: the server is ready as soon as the database is.
             log.warning("Not ready yet: %s", error)
-        log.info("Try it in your browser: http://%s:%s/docs", HOST, port)
+        log.info("Open the chat page in your browser: http://%s:%s", HOST, port)
         uvicorn.run(
             create_app(service),
             host=HOST,
