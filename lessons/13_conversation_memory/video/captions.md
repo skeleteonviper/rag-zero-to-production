@@ -74,13 +74,13 @@ A table with Right page found, As typed, Completed.
 
 **1:01 Never change a code.**
 
-Voice: One version found every page, but it changed the error code of a person. We refused it, and our code now checks that no number gets lost.
+Voice: One version completed more questions, but it changed the error code of a person. We refused it, and our code now checks that no number gets lost.
 
 - a version that we refused | PRT-71 | became VPN-821
 
 ## The conversation is kept
 
-**1:11 Close the page and come back.**
+**1:12 Close the page and come back.**
 
 Voice: The conversation is in the database, and the browser only remembers its id. So you can close the page, and come back later.
 
@@ -108,7 +108,7 @@ Voice: And show how you understood it.
 
 "Show how you understood it: a person notices a mistake"
 
-**1:33 Next, lesson 14: background work.**
+**1:34 Next, lesson 14: background work.**
 
 Voice: Next, in lesson fourteen, large documents are prepared in the background.
 
