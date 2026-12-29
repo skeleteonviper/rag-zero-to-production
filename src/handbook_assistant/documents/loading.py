@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
 
 from handbook_assistant.documents.markdown import read_markdown
 from handbook_assistant.documents.pdf import read_pdf
@@ -23,41 +24,42 @@ READERS: dict[str, Callable[[Path], list[Section]]] = {
 }
 
 
-def load_chunks(folder: Path, limit: int) -> list[Chunk]:
-    """Read all documents, also in folders inside it. No piece is longer than the limit."""
-    if not folder.is_dir():
-        raise DocumentError(f"The handbook folder does not exist: {folder.absolute()}")
+def find_documents(folder: Path) -> dict[str, Path]:
+    """Find all documents we can read, also in folders inside it. Returns names and files."""
 
-    chunks = []
-    for path in sorted(folder.rglob("*")):
+    def stop(error: OSError) -> NoReturn:
+        # Never skip a folder in silence: its documents would look as if they were deleted.
+        place = Path(error.filename or folder).absolute()
+        raise DocumentError(f"This folder does not exist or cannot be opened: {place}") from None
+
+    try:
+        paths = [place / name for place, _, names in folder.walk(on_error=stop) for name in names]
+    except OSError as error:  # for example a network drive that disappears in the middle
+        stop(error)
+    files = {}
+    for path in sorted(paths):
         # Skip hidden files, and the "~$" files that Word makes while a document is open.
-        if not path.is_file() or path.name.startswith((".", "~$")):
+        if path.name.startswith((".", "~$")):
             continue
         name = path.relative_to(folder).as_posix()
-        reader = READERS.get(path.suffix.lower())
-        if not reader:
+        if path.is_dir():
+            logger.warning("%s: skipped, because we do not follow links to folders.", name)
+        elif path.suffix.lower() in READERS:
+            files[name] = path
+        else:
             logger.warning("%s: skipped, because we cannot read this kind of file.", name)
-            continue
-        chunks += _read(path, name, reader, limit)
 
-    if not chunks:
-        raise DocumentError(
-            f"No documents with text ({', '.join(READERS)}) in: {folder.absolute()}"
-        )
-    return chunks
+    if not files:
+        raise DocumentError(f"No documents ({', '.join(READERS)}) in: {folder.absolute()}")
+    return files
 
 
-def _read(
-    path: Path, name: str, reader: Callable[[Path], list[Section]], limit: int
-) -> list[Chunk]:
-    """Read one document and cut it into pieces."""
+def read_document(path: Path, name: str, limit: int) -> list[Chunk]:
+    """Read one document and cut it into pieces. No piece is longer than the limit."""
     try:
-        sections = reader(path)
-    except (DocumentError, OSError) as error:
-        # Stop instead of skipping: a missing document would give wrong answers unnoticed.
-        reason = error if isinstance(error, DocumentError) else "The file cannot be opened."
-        raise DocumentError(f"Could not read {name}. {reason}") from error
-
+        sections = READERS[path.suffix.lower()](path)
+    except OSError:
+        raise DocumentError("The file cannot be opened.") from None
     chunks = [chunk for section in sections for chunk in split_section(name, section, limit)]
     if not chunks:
         logger.warning("%s: this document has no text.", name)

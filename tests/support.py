@@ -2,13 +2,15 @@
 
 import json
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from handbook_assistant.chunk_store import Match
-from handbook_assistant.documents import Chunk
+from handbook_assistant.chunk_store import Match, StoredDocument
+from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import Embedding
 from handbook_assistant.errors import ModelError
 
@@ -72,27 +74,68 @@ class FakeEmbeddingModel:
 
 
 class FakeChunkStore:
-    """Keeps the pieces in memory, so that most tests need no database."""
+    """Keeps the documents in memory, so that most tests need no database."""
 
     def __init__(self) -> None:
-        self._rows: list[tuple[Chunk, Embedding]] = []
-        self._model: str | None = None
+        self._documents: dict[str, StoredDocument] = {}
+        self._rows: dict[str, list[tuple[Chunk, Embedding]]] = {}
+        self.locked = False  # changing something without the lock is a mistake in our code
 
-    def replace_all(
-        self, chunks: list[Chunk], embeddings: list[Embedding], embedding_model: str
+    @contextmanager
+    def only_writer(self) -> Iterator[None]:
+        self.locked = True
+        try:
+            yield
+        finally:
+            self.locked = False
+
+    def embedding_models(self) -> set[str]:
+        return {document.embedding_model for document in self._documents.values()}
+
+    def forget_fingerprints(self) -> None:
+        assert self.locked
+        for name, document in self._documents.items():
+            self._documents[name] = StoredDocument("", document.embedding_model)
+
+    def documents(self) -> dict[str, StoredDocument]:
+        return dict(self._documents)
+
+    def replace(
+        self, name: str, document: StoredDocument, chunks: list[Chunk], embeddings: list[Embedding]
     ) -> None:
-        self._rows = list(zip(chunks, embeddings, strict=True))
-        self._model = embedding_model
+        assert self.locked
+        self._documents[name] = document
+        self._rows[name] = list(zip(chunks, embeddings, strict=True))
+
+    def remove(self, name: str) -> None:
+        assert self.locked
+        del self._documents[name], self._rows[name]
 
     def find_closest(self, embedding: Embedding, limit: int) -> list[Match]:
-        matches = [Match(chunk, _similarity(embedding, stored)) for chunk, stored in self._rows]
+        rows = [row for name in sorted(self._rows) for row in self._rows[name]]
+        matches = [Match(chunk, _similarity(embedding, stored)) for chunk, stored in rows]
         return sorted(matches, key=lambda match: match.score, reverse=True)[:limit]
 
     def chunks(self) -> list[Chunk]:
-        return [chunk for chunk, _ in self._rows]
+        return [chunk for name in sorted(self._rows) for chunk, _ in self._rows[name]]
 
-    def embedding_model(self) -> str | None:
-        return self._model
+    def count_chunks(self) -> int:
+        return len(self.chunks())
+
+
+def filled_store(chunks: list[Chunk], model: str = "test-model") -> FakeChunkStore:
+    """A store that already holds these pieces."""
+    store = FakeChunkStore()
+    embeddings = FakeEmbeddingModel().embed_documents([chunk.text for chunk in chunks])
+    with store.only_writer():
+        store.replace("a.md", StoredDocument("fingerprint", model), chunks, embeddings)
+    return store
+
+
+def read_folder(folder: Path, limit: int = 1200) -> list[Chunk]:
+    """Read and cut all documents in a folder."""
+    files = find_documents(folder).items()
+    return [chunk for name, path in files for chunk in read_document(path, name, limit)]
 
 
 def _similarity(first: Embedding, second: Embedding) -> float:

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 7 walkthrough: Keep the index correct</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 7: Keep the index correct</b><div id="steps"><span>1 Problem</span><span>2 Compare</span><span>3 Update</span><span>4 Results</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">leave.md</div><div class="sub">now says 30 days</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:428px;top:114px;width:344px;height:220px"><div class="big bad" style="font-size:36px">Database</div><div class="sub">still says 24 days</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big bad" style="font-size:36px">24 days [1]</div><div class="sub">wrong, but with a source</div></div>
+  </div>
+</div>
+
+<!-- 2. Why the copy gets old -->
+<div class="scene" id="slow">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">Lesson 6 prepared everything again</div><div class="sub">21 seconds for 6 documents, also after one small change</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big bad">10,000 documents would take hours</div><div class="sub">so people update less often</div></div>
+</div>
+
+<!-- 3. A fingerprint for every document -->
+<div class="scene" id="fingerprint">
+  <div>
+    <div class="label" style="left:20px;top:0px">The same text</div>
+    <div class="box mid" style="left:20px;top:44px;width:548px;height:180px"><div class="big " style="font-size:36px">24 days</div></div>
+    <div class="arrow" style="left:568px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:44px;width:548px;height:180px"><div class="big good" style="font-size:36px">abca...</div><div class="sub">same fingerprint, every time</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">One small change</div>
+    <div class="box mid" style="left:20px;top:284px;width:548px;height:180px"><div class="big " style="font-size:36px">30 days</div></div>
+    <div class="arrow" style="left:568px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:284px;width:548px;height:180px"><div class="big good" style="font-size:36px">f30c...</div><div class="sub">a completely different one</div></div>
+  </div>
+</div>
+
+<!-- 4. Compare the folder with the database -->
+<div class="scene" id="compare">
+  <table><tr><th>What we see</th><th>What we do</th></tr>
+    <tr class=""><td>New file</td><td>prepare and store it</td></tr>
+    <tr class=""><td>Another fingerprint</td><td>replace the old version</td></tr>
+    <tr class="on" data-in="1:0"><td>Same fingerprint</td><td>nothing</td></tr>
+    <tr class="" data-in="2:0"><td>File is gone</td><td>remove it, with all its pieces</td></tr>
+  </table>
+</div>
+
+<!-- 5. Try it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook ingest
+<b>6 unchanged. The database now holds 36 pieces.</b>
+
+</span><span data-in="1:0">&gt; uv run handbook ingest
+  <b>changed  leave.md</b>
+5 unchanged. The database now holds 36 pieces.
+
+</span><span data-in="2:0">&gt; uv run handbook ask "How many days of annual
+  leave do I get?"
+<b>You get 30 days of annual leave each calendar year [1].</b>
+</span></div>
+</div>
+
+<!-- 6. Safe while people use it -->
+<div class="scene" id="safe">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">A document changes completely, or not at all</div><div class="sub">nobody ever sees half a document</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">One damaged file does not stop the others</div><div class="sub">its old version stays, and the command names the file</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">Most documents are gone? It stops</div><div class="sub">and changes nothing: perhaps a network drive is missing</div></div>
+</div>
+
+<!-- 7. Did it help? -->
+<div class="scene" id="results">
+  <table><tr><th>Time for one update</th><th>Lesson 6</th><th>Lesson 7</th></tr>
+    <tr class="on"><td>Nothing changed</td><td>21 seconds</td><td>2 seconds</td></tr>
+    <tr class="on" data-in="1:0"><td>One document changed</td><td>21 seconds</td><td>3 seconds</td></tr>
+  </table>
+</div>
+
+<!-- 8. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">Do only what is needed, and remove what is gone</div><div class="sub">then the answers follow the documents</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Lesson 8: exact codes and names</div><div class="sub">which search by meaning often misses</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 7", title: "Keep the index correct", line: "When documents change, the answers follow" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "The database holds a copy of the documents.", say: "The database holds a copy of our documents. If a rule changes and nobody updates the copy, the assistant still tells the old rule. And it even shows a source.", seconds: 11.75 }] },
+  { id: "slow", step: 1, captions: [
+    { show: "Every update did all the work again.", say: "Until now, every update prepared all documents again. That took twenty-one seconds, even if only one word was different.", seconds: 9.5 },
+    { show: "With many documents, people stop updating.", say: "With ten thousand documents it would take hours. So people update less often, and the copy gets old.", seconds: 8.25 }] },
+  { id: "fingerprint", step: 2, captions: [
+    { show: "Same content, same fingerprint.", say: "The solution is a fingerprint. It is a short text, calculated from the content of the file. The same content always gives the same fingerprint.", seconds: 10.75 },
+    { show: "One small change, another fingerprint.", say: "If only one letter changes, the fingerprint is completely different.", seconds: 5.75 }] },
+  { id: "compare", step: 2, captions: [
+    { show: "New and changed files are prepared.", say: "Now the update only has to compare. A new file is stored. A changed file replaces its old version.", seconds: 8.25 },
+    { show: "The same fingerprint means: nothing to do.", say: "If the fingerprint is the same, there is nothing to do. That is the usual case.", seconds: 6.75 },
+    { show: "Deleted files leave the database too.", say: "And if a file is gone, we remove it, together with all its pieces.", seconds: 5.75 }] },
+  { id: "run", step: 3, captions: [
+    { show: "Nothing changed, so nothing to do.", say: "Let us try it. Nothing changed, so all six documents stay as they are.", seconds: 6.75 },
+    { show: "One changed document is prepared again.", say: "Now we change the rule for annual leave from twenty-four to thirty days, and update. Only that document is prepared again.", seconds: 9 },
+    { show: "The answer follows the document.", say: "And the answer follows: thirty days.", seconds: 4.25 }] },
+  { id: "safe", step: 3, captions: [
+    { show: "Completely, or not at all.", say: "It must also be safe while people use it. Each document changes completely, or not at all.", seconds: 7.75 },
+    { show: "One damaged file does not stop the rest.", say: "If one file is damaged, the others are still updated, and you see which file has the problem.", seconds: 7 },
+    { show: "It does not delete the handbook by mistake.", say: "And if most documents are suddenly gone, it stops, and changes nothing. Perhaps only the network drive is missing.", seconds: 8.75 }] },
+  { id: "results", step: 4, captions: [
+    { show: "From 21 seconds to 2.", say: "Did it help? Without changes, an update took twenty-one seconds. Now it takes two.", seconds: 8 },
+    { show: "Only the changed document takes time.", say: "With one changed document, it takes three. So you can run it every hour.", seconds: 6.5 }] },
+  { id: "takeaway", captions: [
+    { show: "The answers follow the documents.", say: "Remember: do only what is needed, and remove what is gone. Then the answers follow the documents.", seconds: 8 },
+    { show: "Next, lesson 8: exact codes and names.", say: "Next, in lesson eight, we find exact codes and names, which search by meaning often misses.", seconds: 7.75 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

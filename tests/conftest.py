@@ -6,9 +6,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from handbook_assistant.documents import Chunk, load_chunks
+from handbook_assistant.documents import Chunk
 from handbook_assistant.settings import Settings
-from support import TEST_HANDBOOK, FakeService
+from support import TEST_HANDBOOK, FakeService, read_folder
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 @pytest.fixture
 def chunks() -> list[Chunk]:
     """The pieces of the small test handbook."""
-    return load_chunks(TEST_HANDBOOK, limit=1200)
+    return read_folder(TEST_HANDBOOK)
 
 
 @pytest.fixture

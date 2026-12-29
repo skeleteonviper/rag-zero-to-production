@@ -4,7 +4,6 @@ These tests need Docker: "docker compose up --detach --wait". They create a sepa
 and remove it afterwards, so they never touch the stored handbook.
 """
 
-import threading
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
@@ -16,10 +15,10 @@ from alembic.config import Config
 from pydantic import SecretStr
 
 from handbook_assistant import cli
-from handbook_assistant.chunk_store import PostgresChunkStore
+from handbook_assistant.chunk_store import PostgresChunkStore, StoredDocument
 from handbook_assistant.database import connect
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import DatabaseError
+from handbook_assistant.errors import DatabaseError, DocumentError, ModelError
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
 
@@ -28,6 +27,7 @@ pytestmark = pytest.mark.database
 PROJECT = Path(__file__).parents[1]
 TEST_DATABASE = "handbook_test"
 PIECES = [Chunk("a.md > Dogs", "Dogs"), Chunk("b.md > Coffee", "Coffee"), Chunk("c.md > Tea", "T")]
+DOCUMENT = StoredDocument("fingerprint", "test-model")
 EMBEDDINGS = [[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]
 
 
@@ -67,10 +67,16 @@ def connection(settings: Settings) -> Iterator[psycopg.Connection]:
         yield connection
 
 
-def test_closest_piece_comes_first(connection: psycopg.Connection) -> None:
+def store_pieces(connection: psycopg.Connection) -> PostgresChunkStore:
+    """Store three pieces as one document."""
     store = PostgresChunkStore(connection)
-    store.replace_all(PIECES, EMBEDDINGS, "test-model")
-    matches = store.find_closest([5.0, 0.0], limit=2)  # the length does not matter
+    store.replace("a.md", DOCUMENT, PIECES, EMBEDDINGS)
+    return store
+
+
+def test_closest_piece_comes_first(connection: psycopg.Connection) -> None:
+    # The length of an embedding does not matter, only its direction.
+    matches = store_pieces(connection).find_closest([5.0, 0.0], limit=2)
     assert [match.chunk for match in matches] == [PIECES[0], PIECES[2]]
     assert [match.score for match in matches] == pytest.approx([1, 0.6])
 
@@ -78,61 +84,96 @@ def test_closest_piece_comes_first(connection: psycopg.Connection) -> None:
 def test_what_is_stored_is_saved_for_good(
     settings: Settings, connection: psycopg.Connection
 ) -> None:
-    PostgresChunkStore(connection).replace_all(PIECES, EMBEDDINGS, "test-model")
+    store_pieces(connection)
     with closing(connect(settings)) as other:
         store = PostgresChunkStore(other)
         assert store.chunks() == PIECES
-        assert store.embedding_model() == "test-model"
+        assert store.count_chunks() == len(PIECES)
+        assert store.documents() == {"a.md": DOCUMENT}
+        assert store.embedding_models() == {"test-model"}
+
+
+def test_forgetting_fingerprints_keeps_the_pieces(connection: psycopg.Connection) -> None:
+    store = store_pieces(connection)
+    store.forget_fingerprints()
+    assert store.documents() == {"a.md": StoredDocument("", "test-model")}
+    assert store.chunks() == PIECES
 
 
 def test_text_is_never_run_as_a_command(connection: psycopg.Connection) -> None:
     store = PostgresChunkStore(connection)
-    piece = Chunk("x.md > Trick", "'); DROP TABLE chunks; -- %s 日本語")
-    store.replace_all([piece], [[1.0, 0.0]], "test-model")
-    assert store.find_closest([1.0, 0.0], limit=1)[0].chunk == piece
+    trick = "'); DROP TABLE chunks; -- %s 日本語"
+    store.replace(trick, DOCUMENT, [Chunk(trick, trick)], [[1.0, 0.0]])
+    assert store.find_closest([1.0, 0.0], limit=1)[0].chunk == Chunk(trick, trick)
 
 
-def test_a_failed_change_keeps_the_old_handbook(connection: psycopg.Connection) -> None:
-    store = PostgresChunkStore(connection)
-    store.replace_all(PIECES, EMBEDDINGS, "test-model")
+def test_a_new_version_replaces_only_its_own_document(connection: psycopg.Connection) -> None:
+    store = store_pieces(connection)
+    other = Chunk("b.md", "Other")
+    store.replace("b.md", DOCUMENT, [other], [[1.0, 0.0]])
+    new = Chunk("a.md > Cats", "Cats")
+    store.replace("a.md", StoredDocument("new", "test-model"), [new], [[1.0, 0.0]])
+    assert store.chunks() == [new, other]
+    assert store.documents()["a.md"].fingerprint == "new"
+
+
+def test_a_removed_document_takes_its_pieces_with_it(connection: psycopg.Connection) -> None:
+    store = store_pieces(connection)
+    store.remove("a.md")
+    assert store.chunks() == []
+    assert connection.execute("SELECT count(*) FROM chunks").fetchone() == (0,)
+
+
+def test_a_failed_change_keeps_the_old_version(connection: psycopg.Connection) -> None:
+    store = store_pieces(connection)
     with pytest.raises(DatabaseError, match="reported a problem"):
         # The second embedding is empty, which the database refuses.
-        store.replace_all(PIECES[:2], [[1.0, 0.0], []], "test-model")
+        store.replace("a.md", StoredDocument("new", "x"), PIECES[:2], [[1.0, 0.0], []])
     assert store.chunks() == PIECES
+    assert store.documents() == {"a.md": DOCUMENT}
 
 
-def test_people_can_search_while_the_handbook_is_replaced(
+def test_people_can_search_while_a_document_is_replaced(
     settings: Settings, connection: psycopg.Connection
 ) -> None:
-    store = PostgresChunkStore(connection)
-    store.replace_all(PIECES, EMBEDDINGS, "test-model")
+    store = store_pieces(connection)
     with closing(connect(settings)) as other:
         # Stop in the middle of a change: everything is deleted, but not yet final.
-        other.execute("LOCK TABLE chunks IN SHARE ROW EXCLUSIVE MODE")
-        other.execute("DELETE FROM chunks")
+        other.execute("DELETE FROM documents")
         assert len(store.find_closest([1.0, 0.0], limit=10)) == len(PIECES)
 
 
-def test_two_changes_at_once_do_not_mix(settings: Settings, connection: psycopg.Connection) -> None:
-    def replace(name: str) -> None:
-        with closing(connect(settings)) as own:
-            pieces = [Chunk(f"{name}-{number}", "text") for number in range(50)]
-            PostgresChunkStore(own).replace_all(pieces, [[1.0, 0.0]] * 50, name)
+def test_only_one_program_changes_the_handbook(
+    settings: Settings, connection: psycopg.Connection
+) -> None:
+    store = store_pieces(connection)
+    with closing(connect(settings)) as connection_of_other:
+        other = PostgresChunkStore(connection_of_other)
+        with store.only_writer():
+            with pytest.raises(DatabaseError, match="Someone else"), other.only_writer():
+                pass
+            assert other.chunks() == PIECES  # reading is always possible
+        with pytest.raises(DocumentError), other.only_writer():
+            raise DocumentError("Something went wrong.")
+        with store.only_writer():
+            pass  # free again, also after an error
 
-    threads = [threading.Thread(target=replace, args=(name,)) for name in ("first", "second")]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    store = PostgresChunkStore(connection)
-    names = [chunk.source for chunk in store.chunks()]
-    assert names == [f"{store.embedding_model()}-{number}" for number in range(50)]
+
+def test_a_lost_connection_does_not_hide_the_real_problem(
+    settings: Settings, connection: psycopg.Connection
+) -> None:
+    with (
+        closing(connect(settings)) as lost,
+        pytest.raises(ModelError, match="asleep"),
+        PostgresChunkStore(lost).only_writer(),
+    ):
+        connection.execute("SELECT pg_terminate_backend(%s)", [lost.info.backend_pid])
+        raise ModelError("The model is asleep.")
 
 
 def test_embedding_of_another_length_is_explained(connection: psycopg.Connection) -> None:
-    store = PostgresChunkStore(connection)
-    store.replace_all(PIECES, EMBEDDINGS, "test-model")
-    with pytest.raises(DatabaseError, match="handbook ingest"):
+    store = store_pieces(connection)
+    with pytest.raises(DatabaseError, match="ingest --all"):
         store.find_closest([1.0, 0.0, 0.0], limit=1)
 
 
@@ -144,7 +185,16 @@ def test_missing_tables_are_explained(settings: Settings) -> None:
         PostgresChunkStore(connection).chunks()
 
 
+def test_tables_of_an_older_version_are_explained(connection: psycopg.Connection) -> None:
+    command.downgrade(alembic_config(), "0001")
+    with pytest.raises(DatabaseError, match="alembic upgrade head"):
+        PostgresChunkStore(connection).documents()
+
+
 def test_table_changes_can_be_undone_and_repeated(connection: psycopg.Connection) -> None:
+    store_pieces(connection)  # also when the tables are not empty
+    command.downgrade(alembic_config(), "0001")
+    command.upgrade(alembic_config(), "head")
     command.downgrade(alembic_config(), "base")
     assert connection.execute("SELECT to_regclass('chunks')").fetchone() == (None,)
     connection.rollback()

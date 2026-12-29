@@ -27,7 +27,22 @@ def test_handbook(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
         cli, "create_embedding_model", lambda settings, client: FakeEmbeddingModel()
     )
     assert cli.main(["ingest"]) == 0
-    assert "Stored 4 pieces" in capsys.readouterr().out
+    assert "now holds 4 pieces" in capsys.readouterr().out
+
+
+def test_ingest_shows_what_changed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    shutil.copytree(TEST_HANDBOOK, tmp_path / "handbook")
+    monkeypatch.setenv("HANDBOOK_FOLDER", str(tmp_path / "handbook"))
+    (tmp_path / "handbook" / "kitchen.md").unlink()
+    (tmp_path / "handbook" / "holidays.md").write_bytes(b"\xff\xfe\xfa")
+    (tmp_path / "handbook" / "new.txt").write_text("A new rule.")
+    assert cli.main(["ingest"]) == 1  # not everything could be read
+    output = capsys.readouterr()
+    assert "removed  kitchen.md" in output.out
+    assert "added    new.txt" in output.out
+    assert "holidays.md: It is not saved as UTF-8" in output.err
 
 
 def use_model(monkeypatch: pytest.MonkeyPatch, answer: str | ModelError) -> None:

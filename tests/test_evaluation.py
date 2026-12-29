@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from handbook_assistant.documents import Chunk, load_chunks
+from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import (
     Positions,
@@ -17,6 +17,7 @@ from handbook_assistant.evaluation import (
     save_score,
 )
 from handbook_assistant.prompt import NOT_FOUND
+from support import read_folder
 
 PROJECT = Path(__file__).parents[1]
 VALID = 'id = "a"\nkind = "same_words"\nquestion = "Q?"\nsource = "a.md > A"\nfacts = ["1"]\n'
@@ -69,7 +70,7 @@ def test_right_piece_of_a_long_section(source: str, text: str, right: bool) -> N
 
 
 def test_real_questions_fit_the_real_handbook() -> None:
-    chunks = load_chunks(PROJECT / "data" / "handbook", limit=1200)
+    chunks = read_folder(PROJECT / "data" / "handbook")
     assert load_questions(PROJECT / "data" / "evaluation" / "questions.toml", chunks)
 
 

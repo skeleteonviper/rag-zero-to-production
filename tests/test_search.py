@@ -5,7 +5,7 @@ import pytest
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError
 from handbook_assistant.search import HandbookSearch
-from support import FakeChunkStore, FakeEmbeddingModel
+from support import FakeChunkStore, FakeEmbeddingModel, filled_store
 
 MODEL = "test-model"
 
@@ -13,10 +13,7 @@ MODEL = "test-model"
 @pytest.fixture
 def store(chunks: list[Chunk]) -> FakeChunkStore:
     """A store that already holds the test handbook."""
-    store = FakeChunkStore()
-    texts = [chunk.text for chunk in chunks]
-    store.replace_all(chunks, FakeEmbeddingModel().embed_documents(texts), MODEL)
-    return store
+    return filled_store(chunks, MODEL)
 
 
 def test_same_meaning_is_found_without_shared_words(store: FakeChunkStore) -> None:

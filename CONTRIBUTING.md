@@ -29,7 +29,9 @@ uv run handbook evaluate --check
 
 The tests create their own database and remove it, so they never touch your stored handbook.
 
-**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0002 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0003 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+
+**Changing a reader or how texts are cut?** Raise `PREPARATION_VERSION` in `ingestion.py`. Otherwise `ingest` sees that the files are the same, and keeps the old pieces.
 
 If you changed the search, the prompt or a model, also measure the answers, and include the score before and after. Run `uv run handbook evaluate --answers`, or let GitHub do it: push your branch to your copy of the project, open **Actions**, choose **Answer quality** and start it for your branch.
 

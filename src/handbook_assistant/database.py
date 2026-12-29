@@ -37,9 +37,10 @@ def explain_problems() -> Iterator[None]:
     """Turn the database's technical errors into messages that say what to do."""
     try:
         yield
-    except psycopg.errors.UndefinedTable:
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
         raise DatabaseError(
-            "The database has no tables yet. Create them with: uv run alembic upgrade head"
+            "The tables in the database are missing or too old. Update them with: "
+            "uv run alembic upgrade head"
         ) from None
     except psycopg.Error as error:
         # The code is safe to show. The full message could repeat a text from the handbook.

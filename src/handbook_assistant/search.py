@@ -10,16 +10,17 @@ class HandbookSearch:
 
     def __init__(self, store: ChunkStore, model: EmbeddingModel, model_name: str) -> None:
         """Check first that the store can be searched with this embedding model."""
-        stored_model = store.embedding_model()
-        if stored_model is None:
+        stored_models = store.embedding_models()
+        if not stored_models:
             raise DatabaseError(
                 "The handbook is not in the database yet. Store it with: uv run handbook ingest"
             )
         # Every model has its own map of meanings. Comparing places on two different maps
         # would give wrong results without any error.
-        if stored_model != model_name:
+        if stored_models != {model_name}:
             raise DatabaseError(
-                f"The handbook was stored with the embedding model {stored_model}, but the "
+                "The handbook was stored with the embedding model "
+                f"{', '.join(sorted(stored_models))}, but the "
                 f"settings say {model_name}. Store it again with: uv run handbook ingest"
             )
         self._store = store

@@ -4,14 +4,12 @@ from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.search import HandbookSearch
-from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel
+from support import FakeChatModel, FakeEmbeddingModel, filled_store
 
 
 def search_in(chunks: list[Chunk]) -> HandbookSearch:
     """Search in these pieces."""
-    model, store = FakeEmbeddingModel(), FakeChunkStore()
-    store.replace_all(chunks, model.embed_documents([chunk.text for chunk in chunks]), "test")
-    return HandbookSearch(store, model, "test")
+    return HandbookSearch(filled_store(chunks), FakeEmbeddingModel(), "test-model")
 
 
 def test_answer_comes_with_its_sources(chunks: list[Chunk]) -> None:
