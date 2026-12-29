@@ -13,12 +13,12 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from handbook_assistant.chunk_store import Match
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.prompt import NOT_FOUND
+from handbook_assistant.search import Match
 
-Kind = Literal["same_words", "other_words", "no_answer"]
+Kind = Literal["same_words", "other_words", "exact", "no_answer"]
 
 # For each question id: the place of the right piece in the results (1 is best), or None.
 Positions = dict[str, int | None]

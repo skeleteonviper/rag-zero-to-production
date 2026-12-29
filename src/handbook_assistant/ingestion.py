@@ -15,8 +15,8 @@ from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import DocumentError
 from handbook_assistant.settings import Settings
 
-# Raise this number when the readers or the splitting change. Then every document is prepared
-# again, although the files are the same.
+# Raise this number when the readers, the splitting or the stored words change. Then every
+# document is prepared again, although the files are the same.
 PREPARATION_VERSION = 1
 
 # Losing this many documents at once is more often a mistake than a wish.
@@ -120,7 +120,7 @@ def _update(
         return "unchanged"
     chunks = read_document(path, name, settings.chunk_characters)
     embeddings = model.embed_documents([chunk.text for chunk in chunks])
-    store.replace(name, new, chunks, embeddings)
+    store.replace(name, new, chunks, embeddings, settings.handbook_language)
     return "changed" if old else "added"
 
 
@@ -139,6 +139,7 @@ def _fingerprint(path: Path, settings: Settings) -> str:
         PREPARATION_VERSION,
         settings.chunk_characters,
         settings.embedding_document_prefix,
+        settings.handbook_language,
         content,
     )
     return hashlib.sha256(repr(parts).encode()).hexdigest()

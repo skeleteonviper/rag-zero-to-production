@@ -35,6 +35,7 @@ A box is ticked only when the feature exists and is tested.
 **Answer quality**
 - [x] Question set with known answers, including questions with no answer (3)
 - [x] Search quality measured, and a drop blocks the change (3)
+- [x] Search finds codes made of letters followed by numbers, such as VPN-821, also in a long question (8)
 - [ ] Answers and citations measured (10)
 - [ ] The app says "I could not find that" instead of guessing (10)
 

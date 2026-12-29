@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # Longest piece of a document, in letters. Above 4000, embedding models may ignore the end.
     chunk_characters: int = Field(default=1200, ge=200, le=4000)
 
+    # The language of the documents, for search by words. PostgreSQL knows about 30 languages, and
+    # "simple" for all others.
+    handbook_language: str = Field(default="english", pattern="^[a-z_]+$")
+
     handbook_folder: Path = Path("data/handbook")
     evaluation_folder: Path = Path("data/evaluation")
     search_limit: int = Field(default=5, ge=1, le=20)

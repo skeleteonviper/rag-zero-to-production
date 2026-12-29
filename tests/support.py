@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from handbook_assistant.chunk_store import Match, StoredDocument
+from handbook_assistant.chunk_store import StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import Embedding
 from handbook_assistant.errors import ModelError
@@ -101,7 +102,12 @@ class FakeChunkStore:
         return dict(self._documents)
 
     def replace(
-        self, name: str, document: StoredDocument, chunks: list[Chunk], embeddings: list[Embedding]
+        self,
+        name: str,
+        document: StoredDocument,
+        chunks: list[Chunk],
+        embeddings: list[Embedding],
+        language: str,
     ) -> None:
         assert self.locked
         self._documents[name] = document
@@ -111,10 +117,16 @@ class FakeChunkStore:
         assert self.locked
         del self._documents[name], self._rows[name]
 
-    def find_closest(self, embedding: Embedding, limit: int) -> list[Match]:
+    def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
         rows = [row for name in sorted(self._rows) for row in self._rows[name]]
-        matches = [Match(chunk, _similarity(embedding, stored)) for chunk, stored in rows]
-        return sorted(matches, key=lambda match: match.score, reverse=True)[:limit]
+        rows.sort(key=lambda row: _similarity(embedding, row[1]), reverse=True)
+        return [chunk for chunk, _ in rows][:limit]
+
+    def find_words(self, question: str, language: str, limit: int) -> list[Chunk]:
+        words = set(re.findall(r"[\w-]{4,}", question.lower()))
+        found = [chunk for chunk in self.chunks() if words & _words(chunk.text)]
+        found.sort(key=lambda chunk: len(words & _words(chunk.text)), reverse=True)
+        return found[:limit]
 
     def chunks(self) -> list[Chunk]:
         return [chunk for name in sorted(self._rows) for chunk, _ in self._rows[name]]
@@ -128,7 +140,7 @@ def filled_store(chunks: list[Chunk], model: str = "test-model") -> FakeChunkSto
     store = FakeChunkStore()
     embeddings = FakeEmbeddingModel().embed_documents([chunk.text for chunk in chunks])
     with store.only_writer():
-        store.replace("a.md", StoredDocument("fingerprint", model), chunks, embeddings)
+        store.replace("a.md", StoredDocument("fingerprint", model), chunks, embeddings, "english")
     return store
 
 
@@ -136,6 +148,10 @@ def read_folder(folder: Path, limit: int = 1200) -> list[Chunk]:
     """Read and cut all documents in a folder."""
     files = find_documents(folder).items()
     return [chunk for name, path in files for chunk in read_document(path, name, limit)]
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[\w-]+", text.lower()))
 
 
 def _similarity(first: Embedding, second: Embedding) -> float:

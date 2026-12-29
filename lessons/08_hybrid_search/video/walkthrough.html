@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 8 walkthrough: Hybrid search</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 8: Hybrid search</b><div id="steps"><span>1 Problem</span><span>2 Words</span><span>3 Combine</span><span>4 Results</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook search "How often can I use F-22?"
+
+  score 0.66  onboarding-guide.docx &gt; Borrowing equipment
+  score 0.65  expenses.md &gt; Home office equipment
+  score 0.63  onboarding-guide.docx &gt; Working hours
+  score 0.63  travel-policy.pdf &gt; During the trip
+</span><span data-in="1:0">  score 0.62  <b>forms.txt</b>   &lt;- the right one is last
+</span></div>
+</div>
+
+<!-- 2. Why does this happen? -->
+<div class="scene" id="why">
+  <div>
+    <div class="label" style="left:20px;top:0px">Search by meaning</div>
+    <div class="box mid" style="left:20px;top:44px;width:548px;height:180px"><div class="big " style="font-size:36px">vacation</div></div>
+    <div class="arrow" style="left:568px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:44px;width:548px;height:180px"><div class="big good" style="font-size:36px">annual leave</div><div class="sub">the same meaning</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">But a code has no meaning</div>
+    <div class="box mid" style="left:20px;top:284px;width:548px;height:180px"><div class="big " style="font-size:36px">F-22</div></div>
+    <div class="arrow" style="left:568px;top:340px;width:64px">→</div>
+    <div class="box mid badbox" style="left:632px;top:284px;width:548px;height:180px"><div class="big bad" style="font-size:36px">?</div><div class="sub">just a sign, like any other</div></div>
+  </div>
+</div>
+
+<!-- 3. Search by words -->
+<div class="scene" id="weights">
+  <table><tr><th>Word in the question</th><th>Pieces that have it</th><th>Weight</th></tr>
+    <tr class=""><td>error</td><td>10</td><td>light</td></tr>
+    <tr class="on"><td>headset</td><td>1</td><td>heavy</td></tr>
+  </table>
+</div>
+
+<!-- 4. People write codes in many ways -->
+<div class="scene" id="codes">
+  <div>
+    <div class="label" style="left:20px;top:0px">In the document</div>
+    <div class="box mid" style="left:20px;top:44px;width:548px;height:180px"><div class="big " style="font-size:36px">VPN-821</div></div>
+    <div class="arrow" style="left:568px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:44px;width:548px;height:180px"><div class="big good" style="font-size:36px">vpn821</div><div class="sub">one form for every code</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">In the question</div>
+    <div class="box mid" style="left:20px;top:284px;width:548px;height:180px"><div class="big " style="font-size:36px">VPN 821  or  vpn-821</div></div>
+    <div class="arrow" style="left:568px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:632px;top:284px;width:548px;height:180px"><div class="big good" style="font-size:36px">vpn821</div><div class="sub">the same, so it is found</div></div>
+  </div>
+</div>
+
+<!-- 5. Combine the two lists -->
+<div class="scene" id="combine">
+  <table><tr><th></th><th>Place by meaning</th><th>Place by words</th></tr>
+    <tr class="on"><td>forms.txt</td><td>5</td><td>1</td></tr>
+    <tr class=""><td>Borrowing equipment</td><td>1</td><td>not found</td></tr>
+    <tr class=""><td>Home office equipment</td><td>2</td><td>not found</td></tr>
+  </table>
+</div>
+
+<!-- 6. Try it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook search "How often can I use F-22?"
+
+  meaning  words
+        5      1  <b>forms.txt</b>
+        1      -  onboarding-guide.docx &gt; Borrowing equipment
+        2      -  expenses.md &gt; Home office equipment
+        3      -  onboarding-guide.docx &gt; Working hours
+</span></div>
+</div>
+
+<!-- 7. Did it help? -->
+<div class="scene" id="results">
+  <table><tr><th>Right piece in first place</th><th>Only meaning</th><th>Hybrid</th></tr>
+    <tr class="on"><td>Exact codes and names</td><td>6 of 12</td><td>11 of 12</td></tr>
+    <tr class="" data-in="1:0"><td>Everyday words</td><td>12 of 16</td><td>10 of 16</td></tr>
+    <tr class="on" data-in="2:0"><td>All questions</td><td>35 of 45</td><td>38 of 45</td></tr>
+  </table>
+</div>
+
+<!-- 8. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">Two searches are better than one</div><div class="sub">meaning for everyday words, words for exact codes</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Lesson 9: put the best piece first</div><div class="sub">a second look at the results</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 8", title: "Hybrid search", line: "Find exact codes and names too" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "A question about a form.", say: "Employees often ask about exact things, such as a form number or an error code. Here somebody asks about form F twenty-two.", seconds: 9.75 },
+    { show: "The right piece is only in fifth place.", say: "The right document is only in fifth place. With a few more documents, we would have lost it.", seconds: 7.5 }] },
+  { id: "why", step: 1, captions: [
+    { show: "Meaning is good with everyday words.", say: "Search by meaning is good with everyday words. It knows that vacation and annual leave are the same.", seconds: 7.25 },
+    { show: "A code means nothing to it.", say: "But a code has no meaning. For the model, it is just a sign like any other.", seconds: 6.25 }] },
+  { id: "weights", step: 2, captions: [
+    { show: "A rare word says more than a common one.", say: "So we add a second search, which looks for the words themselves. A rare word counts more than a common one. In our handbook, the word error is in ten pieces, but the word headset is in only one.", seconds: 13.75 }] },
+  { id: "codes", step: 2, captions: [
+    { show: "Every code gets one form.", say: "People write the same code in many ways. So we store every code in one form.", seconds: 6.5 },
+    { show: "Then every way of writing matches.", say: "We do the same with the question. Now every way of writing it matches, also in the middle of a long message.", seconds: 8 }] },
+  { id: "combine", step: 3, captions: [
+    { show: "We compare places, not scores.", say: "Now we have two lists. Their scores cannot be compared, so we look at the places: first, second, third.", seconds: 9.5 },
+    { show: "Good in both lists wins.", say: "A piece that is good in both lists wins. So the forms document moves from fifth place to first.", seconds: 7.75 }] },
+  { id: "run", step: 3, captions: [
+    { show: "The same question again.", say: "Let us ask the same question again. Now the right document comes first. You can also see its place in each search.", seconds: 9 }] },
+  { id: "results", step: 4, captions: [
+    { show: "Exact codes and names: from 6 to 11 of 12.", say: "Did it help? For exact codes and names, very much. Eleven of twelve are now in first place, instead of six.", seconds: 10 },
+    { show: "Everyday questions became a little worse.", say: "But we are honest: two everyday questions lost their first place, although their piece is still among the best five.", seconds: 8.25 },
+    { show: "Together, it is better.", say: "All together, it is better. And because we measure, we know what to improve next.", seconds: 7 }] },
+  { id: "takeaway", captions: [
+    { show: "Two searches are better than one.", say: "Remember: two searches are better than one. Meaning for everyday words, and words for exact codes.", seconds: 8.25 },
+    { show: "Next, lesson 9: put the best piece first.", say: "Next, in lesson nine, we take a second look at the results, and put the best piece first.", seconds: 7.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

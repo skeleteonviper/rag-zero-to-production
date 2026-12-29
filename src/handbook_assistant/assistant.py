@@ -3,10 +3,9 @@
 from dataclasses import dataclass
 
 from handbook_assistant.chat_model import ChatModel
-from handbook_assistant.chunk_store import Match
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
-from handbook_assistant.search import HandbookSearch
+from handbook_assistant.search import HandbookSearch, Match
 
 
 @dataclass(frozen=True)
@@ -26,7 +25,7 @@ class HandbookAssistant:
         self._search_limit = search_limit
 
     def search(self, question: str) -> list[Match]:
-        """Step 2: find the pieces closest in meaning to the question."""
+        """Step 2: find the pieces that fit the question best."""
         return self._search.search(question, self._search_limit)
 
     def answer(self, question: str, matches: list[Match]) -> Answer:
