@@ -15,6 +15,7 @@ from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
 from handbook_assistant.ingestion import IngestReport, ingest
 from handbook_assistant.prompt import build_prompt
+from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.settings import load_settings
 
@@ -99,7 +100,7 @@ def _run(options: argparse.Namespace) -> None:
             _print_report(report, store.count_chunks())
             return
 
-        search = HandbookSearch(store, embedding_model, settings)
+        search = HandbookSearch(store, embedding_model, create_reranker(settings, client), settings)
         chat_model = create_chat_model(settings, client)
         assistant = HandbookAssistant(search, chat_model, settings.search_limit)
         if options.command == "evaluate":
@@ -138,9 +139,10 @@ def _print_report(report: IngestReport, pieces: int) -> None:
 
 def _print_matches(matches: list[Match]) -> None:
     """Show the best pieces, and their place in each search. "-" means that it was not found."""
-    print("  meaning  words")
+    print("  meaning  words  reranker")
     for match in matches:
         places = f"{match.meaning_place or '-':>7}  {match.words_place or '-':>5}"
+        places += f"  {match.reranker_place or '-':>8}"
         print(f"  {places}  {match.chunk.source}")
 
 

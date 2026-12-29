@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 9 walkthrough: Reranking</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 9: Reranking</b><div id="steps"><span>1 Problem</span><span>2 Idea</span><span>3 Combine</span><span>4 Results</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook search "I forgot to hand in a bill from two
+  months ago. Who can still approve it?"
+
+  1  forms.txt
+  2  it-help.md &gt; Error MAIL-350
+  3  it-help.md &gt; Error MAIL-305
+  4  onboarding-guide.docx &gt; Before the first day
+  5  travel-policy.pdf &gt; Before you book
+</span><span data-in="1:0">  6  it-help.md &gt; Error SSO-440
+  7  <b>expenses.md &gt; Claim deadline</b>   &lt;- the right one
+</span></div>
+</div>
+
+<!-- 2. Two ways to read -->
+<div class="scene" id="idea">
+  <table><tr><th></th><th>Search</th><th>Reranker</th></tr>
+    <tr class=""><td>Reads</td><td>separately</td><td>question and piece together</td></tr>
+    <tr class=""><td>Speed</td><td>thousands at once</td><td>one after the other</td></tr>
+    <tr class="on" data-in="1:0"><td>Good at</td><td>finding candidates</td><td>choosing between them</td></tr>
+  </table>
+</div>
+
+<!-- 3. A small, free model -->
+<div class="scene" id="local">
+  <div>
+    <div class="label" style="left:20px;top:70px">Inside our application</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">question + piece</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">small model</div><div class="sub">free, 80 MB, no key</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">how well do they fit?</div><div class="sub">one number per piece</div></div>
+  </div>
+</div>
+
+<!-- 4. Two opinions are better than one -->
+<div class="scene" id="combine">
+  <table><tr><th>Order</th><th>Among the best 3</th><th>In first place</th></tr>
+    <tr class=""><td>Search only</td><td>41 of 45</td><td>38 of 45</td></tr>
+    <tr class=""><td>Reranker only</td><td>44 of 45</td><td>35 of 45</td></tr>
+    <tr class="on" data-in="1:0"><td>Both combined</td><td>45 of 45</td><td>37 of 45</td></tr>
+  </table>
+</div>
+
+<!-- 5. Try it -->
+<div class="scene" id="run">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook search "I forgot to hand in a bill from two
+  months ago. Who can still approve it?"
+
+  meaning  words  reranker
+        1      -         3  forms.txt
+        7      -         1  <b>expenses.md &gt; Claim deadline</b>
+        5      -         4  travel-policy.pdf &gt; Before you book
+</span></div>
+</div>
+
+<!-- 6. Did it help? -->
+<div class="scene" id="results">
+  <table><tr><th></th><th>Lesson 8</th><th>Lesson 9</th></tr>
+    <tr class="on"><td>Pieces the model reads</td><td>5</td><td>3</td></tr>
+    <tr class="on"><td>Right piece among them</td><td>43 of 45</td><td>45 of 45</td></tr>
+    <tr class="" data-in="1:0"><td>Right piece first</td><td>38 of 45</td><td>37 of 45</td></tr>
+    <tr class="" data-in="1:0"><td>Time for one search</td><td>0.2 seconds</td><td>0.6 seconds</td></tr>
+  </table>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">First find, then choose</div><div class="sub">a fast search, then a careful second look</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Lesson 10: answers you can trust</div><div class="sub">are the sources right, and what if there is no answer?</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 9", title: "Reranking", line: "Read the best results again" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "A question about a forgotten bill.", say: "Somebody forgot to hand in a bill, and asks who can still approve it.", seconds: 5.5 },
+    { show: "The right piece is only in place seven.", say: "Search finds the right piece, but only in place seven. The model reads the best five, so it never sees the answer.", seconds: 9 }] },
+  { id: "idea", step: 2, captions: [
+    { show: "Search is fast, but it reads separately.", say: "Search looks at the question and the pieces separately. That is fast, but not very exact. A reranker reads the question and one piece together, like a person would.", seconds: 11.75 },
+    { show: "Search finds, the reranker chooses.", say: "So search finds the ten best candidates, and the reranker chooses between them. It is like hiring: first you sort many applications, then you talk to the best ten.", seconds: 11.75 }] },
+  { id: "local", step: 2, captions: [
+    { show: "It runs on your own computer.", say: "Our reranker is a small and free model. It runs inside the application, on a normal computer, and needs no key.", seconds: 8.75 }] },
+  { id: "combine", step: 3, captions: [
+    { show: "A small model is sometimes wrong.", say: "We wanted to trust only the reranker. But we measured, and saw that a small model is sometimes wrong. It put fewer right pieces in first place than search alone.", seconds: 11.5 },
+    { show: "Together, all 45 are among the best 3.", say: "So we combine both orders. Now the right piece is among the best three, for all forty-five questions.", seconds: 8.25 }] },
+  { id: "run", step: 3, captions: [
+    { show: "From place seven to place two.", say: "Let us ask about the bill again. The right piece moved from place seven to place two, because the reranker put it first.", seconds: 8.75 }] },
+  { id: "results", step: 4, captions: [
+    { show: "The model reads less, and finds more.", say: "Did it help? The model now reads three pieces instead of five, and the right one is always among them.", seconds: 7.75 },
+    { show: "The price: a little more time.", say: "But we are honest: the first place did not improve, and each search takes a little longer.", seconds: 7 }] },
+  { id: "takeaway", captions: [
+    { show: "First find, then choose.", say: "Remember: first find, then choose. A fast search, and then a careful second look.", seconds: 7.75 },
+    { show: "Next, lesson 10: answers you can trust.", say: "Next, in lesson ten, we make sure that you can trust the answers.", seconds: 5.75 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

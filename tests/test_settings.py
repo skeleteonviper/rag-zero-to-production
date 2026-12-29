@@ -20,6 +20,8 @@ def test_free_local_model_is_the_default() -> None:
     assert settings.model_url == "http://127.0.0.1:11434/v1"
     assert settings.embedding_model_name == "embeddinggemma-2:270m"
     assert settings.embedding_model_url == "http://127.0.0.1:11434/v1"
+    assert settings.reranker_name == "Xenova/ms-marco-MiniLM-L-6-v2"
+    assert settings.search_limit == 3
 
 
 def test_the_two_models_can_use_different_services(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -50,6 +52,16 @@ def test_hosted_provider_uses_its_normal_address(
     assert load_settings().model_url == url
 
 
+def test_slash_at_the_end_of_an_address_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
+    set_environment(
+        monkeypatch,
+        RERANKER_PROVIDER="hosted",
+        RERANKER_NAME="x",
+        RERANKER_URL="https://rerank.example/v2/",
+    )
+    assert load_settings().reranker_url == "https://rerank.example/v2"
+
+
 def test_env_file_is_read_but_environment_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     Path(".env").write_text("MODEL_NAME=from-file\nSEARCH_LIMIT=5\nOTHER_PROGRAM=1\n")
     set_environment(monkeypatch, MODEL_NAME="from-environment")
@@ -78,6 +90,15 @@ def test_example_file_works_as_it_is() -> None:
             "EMBEDDING_MODEL_API_KEY is needed",
         ),
         ({"EMBEDDING_MODEL_URL": "http://models.example/v1"}, "EMBEDDING_MODEL_URL must start"),
+        ({"RERANKER_PROVIDER": "hosted", "RERANKER_NAME": "x"}, "RERANKER_URL is needed"),
+        (
+            {
+                "RERANKER_PROVIDER": "hosted",
+                "RERANKER_NAME": "x",
+                "RERANKER_URL": "http://rerank.example",
+            },
+            "RERANKER_URL must start",
+        ),
         ({"SEARCH_LIMIT": "0"}, "SEARCH_LIMIT"),
         ({"MODEL_TIMEOUT_SECONDS": "soon"}, "MODEL_TIMEOUT_SECONDS"),
     ],

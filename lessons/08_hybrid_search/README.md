@@ -149,4 +149,4 @@ Every code in these questions is now in first place. But it is not better everyw
 2. Search for `"error"`. Why does search by words not help much here?
 3. In `chunk_store.py`, change `>= 0.5 *` to `>= 0 *` and run `uv run handbook evaluate`. This switches off the rule of half the weight. What becomes worse? Undo it afterwards.
 
-**Next:** Lesson 9 puts the best piece first.
+**Next:** [Lesson 9](../09_reranking/README.md) reads the best results again and improves their order.

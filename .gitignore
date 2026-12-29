@@ -9,3 +9,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+
+# The reranker model, downloaded by the application
+.models/

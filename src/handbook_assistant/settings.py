@@ -28,6 +28,9 @@ DEFAULT_OLLAMA_EMBEDDING_MODEL = "embeddinggemma-2:270m"
 DEFAULT_QUESTION_PREFIX = "task: search result | query: "
 DEFAULT_DOCUMENT_PREFIX = "title: none | text: "
 
+# Small and fast, for English. Lesson 9 measures how much it helps.
+DEFAULT_LOCAL_RERANKER = "Xenova/ms-marco-MiniLM-L-6-v2"
+
 THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 
 
@@ -47,7 +50,7 @@ class Settings(BaseSettings):
     model_name: str = ""
     model_api_key: SecretStr = SecretStr("")  # SecretStr prints as ****, never as the key
     model_url: str = ""
-    model_timeout_seconds: float = Field(default=300, gt=0)  # for both models
+    model_timeout_seconds: float = Field(default=300, gt=0)  # for all models
 
     # The model that search uses to understand meaning. It may run somewhere else.
     embedding_model_provider: Literal["ollama", "openai"] = "ollama"
@@ -56,6 +59,13 @@ class Settings(BaseSettings):
     embedding_model_url: str = ""
     embedding_question_prefix: str = ""
     embedding_document_prefix: str = ""
+
+    # The model that puts the best pieces first. "local" runs inside this application.
+    reranker_provider: Literal["local", "hosted", "none"] = "local"
+    reranker_name: str = ""
+    reranker_api_key: SecretStr = SecretStr("")
+    reranker_url: str = ""
+    models_folder: Path = Path(".models")  # where the local reranker is kept
 
     # The database that keeps the pieces and their embeddings.
     database_host: str = "127.0.0.1"
@@ -67,6 +77,7 @@ class Settings(BaseSettings):
     database_sslmode: Literal["", "disable", "prefer", "require", "verify-ca", "verify-full"] = ""
 
     # Longest piece of a document, in letters. Above 4000, embedding models may ignore the end.
+    # The small local reranker already does so above about 2000.
     chunk_characters: int = Field(default=1200, ge=200, le=4000)
 
     # The language of the documents, for search by words. PostgreSQL knows about 30 languages, and
@@ -75,7 +86,7 @@ class Settings(BaseSettings):
 
     handbook_folder: Path = Path("data/handbook")
     evaluation_folder: Path = Path("data/evaluation")
-    search_limit: int = Field(default=5, ge=1, le=20)
+    search_limit: int = Field(default=3, ge=1, le=20)
 
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:
@@ -107,6 +118,23 @@ class Settings(BaseSettings):
             self.embedding_model_api_key,
             self.embedding_model_url,
         )
+        return self
+
+    @model_validator(mode="after")
+    def complete_and_check_reranker(self) -> Self:
+        """Do the same for the reranker."""
+        if self.reranker_provider == "local":
+            self.reranker_name = self.reranker_name or DEFAULT_LOCAL_RERANKER
+        if self.reranker_provider == "hosted":
+            if not self.reranker_url:
+                raise ValueError("RERANKER_URL is needed when RERANKER_PROVIDER is hosted")
+            self.reranker_url = _checked_url(
+                "RERANKER",
+                self.reranker_provider,
+                self.reranker_name,
+                self.reranker_api_key,
+                self.reranker_url,
+            )
         return self
 
     @model_validator(mode="after")

@@ -42,6 +42,7 @@ def run_evaluation(
     score = SavedScore(
         search_limit=settings.search_limit,
         embedding_model=settings.embedding_model_name,
+        reranker="none" if settings.reranker_provider == "none" else settings.reranker_name,
         positions=positions,
     )
     score_file = folder / "search_score.json"

@@ -1,7 +1,7 @@
 """Send one request to a model service, and turn every failure into a message that helps.
 
-The answer model and the embedding model can run at different services with different keys.
-So each message names the settings of the model that failed.
+The answer model, the embedding model and the reranker can run at different services with
+different keys. So each message names the settings of the model that failed.
 """
 
 from typing import Any, Literal
@@ -10,8 +10,8 @@ import httpx
 
 from handbook_assistant.errors import ModelError
 
-# How the names of the settings start: MODEL_NAME or EMBEDDING_MODEL_NAME.
-SettingsPrefix = Literal["MODEL", "EMBEDDING_MODEL"]
+# How the names of the settings start: MODEL_NAME, EMBEDDING_MODEL_NAME or RERANKER_NAME.
+SettingsPrefix = Literal["MODEL", "EMBEDDING_MODEL", "RERANKER"]
 
 
 def post_json(
@@ -46,10 +46,10 @@ def post_json(
         )
     if response.status_code == 404:
         name = body["model"]
-        raise ModelError(
-            f'The model "{name}" was not found. Check {settings}_NAME and {settings}_URL. '
-            f"With Ollama, download it first: ollama pull {name}"
-        )
+        problem = f'The model "{name}" was not found. Check {settings}_NAME and {settings}_URL.'
+        if settings != "RERANKER":  # Ollama has no rerankers
+            problem += f" With Ollama, download it first: ollama pull {name}"
+        raise ModelError(problem)
     if response.status_code == 429:
         raise ModelError("The model service is busy or your limit is used up. Try again later.")
     if response.status_code == 501:  # for example, a chat model that cannot make embeddings

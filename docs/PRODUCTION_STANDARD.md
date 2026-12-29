@@ -36,6 +36,7 @@ A box is ticked only when the feature exists and is tested.
 - [x] Question set with known answers, including questions with no answer (3)
 - [x] Search quality measured, and a drop blocks the change (3)
 - [x] Search finds codes made of letters followed by numbers, such as VPN-821, also in a long question (8)
+- [x] The best results are read again and put in a better order, by a local or hosted model (9)
 - [ ] Answers and citations measured (10)
 - [ ] The app says "I could not find that" instead of guessing (10)
 
@@ -62,17 +63,23 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Users can delete their data, old data expires, and logs hide personal data (18)
 - [ ] Record of who accessed or changed what (18)
 
+**Actions**
+- [ ] Nothing is created or changed before the person has seen it and said yes (19)
+- [ ] An action uses the rights of the person who asks, and never happens twice by accident (19)
+- [ ] Requests that need approval wait for the right manager, and every decision is recorded (20)
+- [ ] Right choice of action measured, with tests where documents try to trigger one (19, 20)
+
 **Operations**
-- [ ] Logs, measurements and tracing for each request, with alerts (19)
-- [ ] User feedback feeds the question set (19)
-- [ ] Time limits, safe retries and a clear message when the model is down (20)
-- [ ] The app's database account can do only what it needs (21)
-- [ ] Containers run without administrator rights (21)
-- [ ] Packages and containers scanned for known problems (22)
-- [ ] Releases can be rolled back, and we have practised it (22)
-- [ ] Backups restored successfully in a test (23)
-- [ ] Written steps for common failures (23)
-- [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (24)
+- [ ] Logs, measurements and tracing for each request, with alerts (21)
+- [ ] User feedback feeds the question set (21)
+- [ ] Time limits, safe retries and a clear message when the model is down (22)
+- [ ] The app's database account can do only what it needs (23)
+- [ ] Containers run without administrator rights (23)
+- [ ] Packages and containers scanned for known problems (24)
+- [ ] Releases can be rolled back, and we have practised it (24)
+- [ ] Backups restored successfully in a test (25)
+- [ ] Written steps for common failures (25)
+- [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (26)
 
 ## What we cannot promise
 

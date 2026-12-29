@@ -14,6 +14,7 @@ from support import (
     FakeChatModel,
     FakeChunkStore,
     FakeEmbeddingModel,
+    FakeReranker,
 )
 
 
@@ -23,6 +24,7 @@ def test_handbook(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
     store = FakeChunkStore()
     monkeypatch.setattr(cli, "open_chunk_store", lambda settings: nullcontext(store))
     monkeypatch.setenv("HANDBOOK_FOLDER", str(TEST_HANDBOOK))
+    monkeypatch.setenv("RERANKER_PROVIDER", "none")
     monkeypatch.setattr(
         cli, "create_embedding_model", lambda settings, client: FakeEmbeddingModel()
     )
@@ -78,6 +80,19 @@ def test_search_does_not_write_an_answer(
     assert "kitchen.md > Coffee machine" in capsys.readouterr().out
 
 
+def test_search_uses_the_reranker_and_shows_its_places(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reranker = FakeReranker("Fridays")  # it does not agree with the search
+    monkeypatch.setattr(cli, "create_reranker", lambda settings, client: reranker)
+    assert cli.main(["search", "coffee"]) == 0
+    assert reranker.question == "coffee"
+    rows = [line.split(maxsplit=3) for line in capsys.readouterr().out.splitlines()[1:]]
+    places = {source: (meaning, words, judged) for meaning, words, judged, source in rows}
+    assert places["kitchen.md > Coffee machine"] == ("1", "1", "2")
+    assert places["holidays.md > Pets"][1:] == ("-", "1")
+
+
 def test_problems_are_explained_in_one_line(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -128,6 +143,7 @@ def test_check_fails_when_search_gets_worse(
 ) -> None:
     monkeypatch.setenv("SEARCH_LIMIT", "1")  # the test handbook is small, so look at one piece
     assert cli.main(["evaluate", "--save"]) == 0
+    assert '"reranker": "none"' in (evaluation_folder / "search_score.json").read_text()
     assert cli.main(["evaluate", "--check"]) == 0
 
     # Break the search on purpose: this model no longer knows the word "puppy".
