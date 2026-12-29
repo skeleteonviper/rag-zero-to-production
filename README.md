@@ -55,9 +55,9 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 4 (search by meaning) | 20 of 20 | 26 of 26 |
 | 5 (a real database) | 20 of 20 | 26 of 26 |
 | 6 (PDF and Word files, 15 harder questions) | 33 of 33 | 41 of 41 |
-| 8 (exact codes and names, 13 new questions) | 43 of 45 | not measured yet |
+| 8 (exact codes and names, 13 new questions) | 43 of 45 | 51 of 54 |
 
-Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions no longer find their piece among the best 5. Lesson 9 works on that.
+Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions no longer find their piece among the best 5, so their answers are missing too. Lesson 9 works on that.
 
 ## Start learning here
 

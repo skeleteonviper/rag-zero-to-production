@@ -119,7 +119,10 @@ We added 13 questions: 12 with an exact code or name, three of them inside a lon
 
 Every code in these questions is now in first place. But it is not better everywhere: two everyday questions lost their first place, although their piece is still among the best 5. With both versions, two other everyday questions do not find their piece among the best 5. Lesson 9 works on exactly this: the order of the results.
 
-The correct answers are not measured yet.
+**The answers:** the free `qwen3.5:4b` model answered 51 of the 54 questions correctly, including all 12 with a code or a name. The three wrong ones:
+
+- **Two everyday questions** whose piece is not among the best 5. The model did not guess. It said that it could not find the answer.
+- **"Is there parking at the office?"** The handbook does not say. The model saw that, but it explained this in its own words instead of using our sentence "I could not find that in the handbook", so we count it as wrong. Lesson 10 works on such answers.
 
 **It stays fast.** We tried the search by words with 50,000 pieces. A normal question took well under half a second. The new index in the database makes that possible.
 
