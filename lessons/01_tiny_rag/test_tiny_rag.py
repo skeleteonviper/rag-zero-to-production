@@ -4,9 +4,11 @@ Run with: py -3.12 -m unittest discover -s lessons/01_tiny_rag
 """
 
 import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from unittest.mock import patch
 
 from tiny_rag import (
@@ -14,6 +16,7 @@ from tiny_rag import (
     DEFAULT_MODEL_URL,
     HANDBOOK,
     NOT_FOUND,
+    Chunk,
     answer,
     ask_model,
     build_prompt,
@@ -30,8 +33,21 @@ class RagStepsTest(unittest.TestCase):
         self.chunks = load_chunks(HANDBOOK)
 
     def test_each_section_becomes_one_chunk(self):
-        self.assertEqual(len(self.chunks), 9)
-        self.assertIn("leave.md > Annual leave", [chunk.source for chunk in self.chunks])
+        # Our own small documents, so that the test still works when the handbook grows.
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "a.md").write_text(
+                "# Title\n\n## Café\nFree.\n\n## Dogs\nOn Fridays.\n", encoding="utf-8"
+            )
+            Path(folder, "b.md").write_text("# Title\n\n## Bikes\nIn the yard.\n")
+            chunks = load_chunks(Path(folder))
+        self.assertEqual(
+            [(chunk.source, chunk.text) for chunk in chunks],
+            [
+                ("a.md > Café", "Café\nFree."),
+                ("a.md > Dogs", "Dogs\nOn Fridays."),
+                ("b.md > Bikes", "Bikes\nIn the yard."),
+            ],
+        )
 
     def test_search_puts_the_right_section_first(self):
         expected = {
@@ -44,9 +60,12 @@ class RagStepsTest(unittest.TestCase):
                 self.assertEqual(search(question, self.chunks)[0][1].source, source)
 
     def test_prompt_contains_question_and_numbered_sources(self):
-        prompt = build_prompt("How long?", self.chunks[:2])
-        self.assertIn("[1] expenses.md", prompt)
-        self.assertIn("[2] expenses.md", prompt)
+        prompt = build_prompt(
+            "How long?", [Chunk("a.md > Tea", "Tea\nFree."), Chunk("b.md > Dogs", "Dogs")]
+        )
+        self.assertIn("[1] a.md > Tea", prompt)
+        self.assertIn("Free.", prompt)
+        self.assertIn("[2] b.md > Dogs", prompt)
         self.assertIn("How long?", prompt)
 
     def test_model_is_not_called_when_nothing_is_found(self):

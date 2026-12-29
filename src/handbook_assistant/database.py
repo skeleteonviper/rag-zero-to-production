@@ -42,6 +42,10 @@ def explain_problems() -> Iterator[None]:
             "The tables in the database are missing or too old. Update them with: "
             "uv run alembic upgrade head"
         ) from None
+    except psycopg.errors.UndefinedObject:
+        raise DatabaseError(
+            "The database does not know this language. Check HANDBOOK_LANGUAGE, or use: simple"
+        ) from None
     except psycopg.Error as error:
         # The code is safe to show. The full message could repeat a text from the handbook.
         code = error.sqlstate or type(error).__name__

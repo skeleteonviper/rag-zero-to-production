@@ -9,13 +9,13 @@ import httpx
 
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
-from handbook_assistant.chunk_store import Match, open_chunk_store
+from handbook_assistant.chunk_store import open_chunk_store
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
 from handbook_assistant.ingestion import IngestReport, ingest
 from handbook_assistant.prompt import build_prompt
-from handbook_assistant.search import HandbookSearch
+from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.settings import load_settings
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -61,7 +61,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     ask.add_argument("question", type=_question)
     ask.add_argument("--explain", action="store_true", help="show what happens at every step")
 
-    find = commands.add_parser("search", help="show the closest pieces, without writing an answer")
+    find = commands.add_parser("search", help="show the best pieces, without writing an answer")
     find.add_argument("question", type=_question)
 
     evaluate = commands.add_parser("evaluate", help="measure quality with known questions")
@@ -87,7 +87,6 @@ def _run(options: argparse.Namespace) -> None:
     # "with" closes both connections when we are done, also after an error.
     with httpx.Client(timeout=timeout) as client, open_chunk_store(settings) as store:
         embedding_model = create_embedding_model(settings, client)
-        model_name = settings.embedding_model_name
         if options.command == "ingest":
             report = ingest(
                 settings,
@@ -100,7 +99,7 @@ def _run(options: argparse.Namespace) -> None:
             _print_report(report, store.count_chunks())
             return
 
-        search = HandbookSearch(store, embedding_model, model_name)
+        search = HandbookSearch(store, embedding_model, settings)
         chat_model = create_chat_model(settings, client)
         assistant = HandbookAssistant(search, chat_model, settings.search_limit)
         if options.command == "evaluate":
@@ -112,7 +111,7 @@ def _run(options: argparse.Namespace) -> None:
             _print_matches(matches)
             return
         if options.explain:
-            _print_steps(len(store.chunks()), options.question, matches)
+            _print_steps(store.count_chunks(), options.question, matches)
         answer = assistant.answer(options.question, matches)
 
     print(answer.text)
@@ -138,16 +137,18 @@ def _print_report(report: IngestReport, pieces: int) -> None:
 
 
 def _print_matches(matches: list[Match]) -> None:
-    """Show the closest pieces. A higher score means a closer meaning."""
+    """Show the best pieces, and their place in each search. "-" means that it was not found."""
+    print("  meaning  words")
     for match in matches:
-        print(f"  score {match.score:.2f}  {match.chunk.source}")
+        places = f"{match.meaning_place or '-':>7}  {match.words_place or '-':>5}"
+        print(f"  {places}  {match.chunk.source}")
 
 
 def _print_steps(stored: int, question: str, matches: list[Match]) -> None:
     """Show steps 1 to 3, before the model starts to write."""
     print(f"--- STEP 1: SPLIT --- already done by ingestion: {stored} pieces in the database")
 
-    print("\n--- STEP 2: RETRIEVE --- find the pieces closest in meaning to the question")
+    print("\n--- STEP 2: RETRIEVE --- find the pieces by meaning and by words")
     _print_matches(matches)
 
     print("\n--- STEP 3: AUGMENT --- this is exactly what the model receives\n")

@@ -41,10 +41,10 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
-| `chunk_store.py` | Keep the documents and their pieces, and find the closest pieces. All SQL is here |
+| `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words. All SQL is here |
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
 | `database.py` | Connect to the database, and explain failures |
-| `search.py` | Step 2: find the pieces closest in meaning |
+| `search.py` | Step 2: search by meaning and by words, and combine the results |
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer |
 | `model_service.py` | Send a request to a model provider, and explain failures |

@@ -23,6 +23,7 @@ from handbook_assistant.settings import Settings
 KINDS = {
     "same_words": "Handbook's own words",
     "other_words": "Everyday words",
+    "exact": "Exact codes and names",
     "no_answer": "Not in the handbook",
 }
 

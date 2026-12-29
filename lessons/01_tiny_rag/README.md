@@ -10,6 +10,8 @@ The whole program is [tiny_rag.py](tiny_rag.py). It uses only Python itself and 
 
 The video has a voice and captions. You can also [read it as text](video/captions.md).
 
+It shows the handbook of lesson 1, with 3 files and 9 pieces. The handbook has grown since then, so with the newest code you see more pieces and other scores.
+
 ## Build it yourself
 
 | | |

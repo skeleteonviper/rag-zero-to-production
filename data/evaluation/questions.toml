@@ -3,6 +3,7 @@
 #   id      a short name that never changes
 #   kind    same_words   uses the handbook's own words
 #           other_words  asks for the same thing in everyday words
+#           exact        contains a code or a name that must match exactly
 #           no_answer    the handbook does not say, so the assistant must admit it
 #   source  the piece of the handbook that holds the answer
 #   passage words that stand next to the answer. A long section has several pieces, and only
@@ -261,6 +262,105 @@ question = "There is an alarm and I have a customer with me. Where do we go?"
 source = "visitor-rules.txt"
 passage = "small square opposite"
 facts = ["square"]
+
+# --- Exact codes and names ---
+
+[[questions]]
+id = "vpn-821"
+kind = "exact"
+question = "VPN-821"
+source = "it-help.md > Error VPN-821"
+facts = ["cable|office network", "restart|restarts|restarting|restarted"]
+
+[[questions]]
+id = "vpn-812"
+kind = "exact"
+question = "My laptop shows VPN-812. What should I do?"
+source = "it-help.md > Error VPN-812"
+facts = ["online|browser"]
+
+[[questions]]
+id = "mail-350"
+kind = "exact"
+question = "What does MAIL-350 mean?"
+source = "it-help.md > Error MAIL-350"
+facts = ["too large|too big|25"]
+
+[[questions]]
+id = "prt-71"
+kind = "exact"
+question = "PRT-71 what now"
+source = "it-help.md > Error PRT-71"
+facts = ["badge"]
+
+[[questions]]
+id = "sso-440"
+kind = "exact"
+question = "Why do I get SSO-440?"
+source = "it-help.md > Error SSO-440"
+facts = ["8 hours|eight hours"]
+
+[[questions]]
+id = "form-p41"
+kind = "exact"
+question = "What is P-41 for?"
+source = "forms.txt"
+passage = "Form P-41"
+facts = ["certificate"]
+
+[[questions]]
+id = "form-f22"
+kind = "exact"
+question = "How often can I use F-22?"
+source = "forms.txt"
+passage = "Form F-22"
+facts = ["3 times|three times"]
+
+[[questions]]
+id = "okafor"
+kind = "exact"
+question = "Who is Okafor?"
+source = "forms.txt"
+passage = "Tomasz Okafor"
+facts = ["IT desk"]
+
+[[questions]]
+id = "santhanam"
+kind = "exact"
+question = "What does Ravi Santhanam do?"
+source = "forms.txt"
+passage = "Ravi Santhanam"
+facts = ["fire safety"]
+
+# In real life, a code or a name stands in the middle of a longer message.
+
+[[questions]]
+id = "vpn-821-message"
+kind = "exact"
+question = "My laptop shows error VPN-821 since this morning, can somebody please help me quickly?"
+source = "it-help.md > Error VPN-821"
+facts = ["cable|office network", "restart|restarts|restarting|restarted"]
+
+[[questions]]
+id = "form-s05-message"
+kind = "exact"
+question = "I want to take a monitor home for half a year. Someone said s 05, what is that?"
+source = "forms.txt"
+passage = "Form S-05"
+facts = ["permission"]
+
+[[questions]]
+id = "okafor-message"
+kind = "exact"
+question = "Is Okafor the right person to contact about my broken headset?"
+source = "forms.txt"
+passage = "Tomasz Okafor"
+facts = ["IT desk"]
+
+[[questions]]
+id = "vpn-999"
+kind = "no_answer"
+question = "What does error VPN-999 mean?"
 
 # --- Not in the handbook ---
 

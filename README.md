@@ -55,8 +55,9 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 4 (search by meaning) | 20 of 20 | 26 of 26 |
 | 5 (a real database) | 20 of 20 | 26 of 26 |
 | 6 (PDF and Word files, 15 harder questions) | 33 of 33 | 41 of 41 |
+| 8 (exact codes and names, 13 new questions) | 43 of 45 | 51 of 54 |
 
-Eight of the 41 questions have no answer in the handbook, so search is measured on the other 33. Full marks on a small exam do not mean that the assistant is finished: the handbook has only 6 documents, and the questions must grow with it.
+Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions no longer find their piece among the best 5, so their answers are missing too. Lesson 9 works on that.
 
 ## Start learning here
 
@@ -106,7 +107,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 5 | [A real database (Postgres + pgvector)](lessons/05_real_database/README.md) | Everything is re-read on every question | Done |
 | 6 | [Real documents](lessons/06_real_documents/README.md) | PDFs, Word files, tables and long pages | Done |
 | 7 | [Keeping the index correct](lessons/07_keep_index_correct/README.md) | Files change or are deleted, but old answers stay | Done |
-| 8 | Hybrid search | Meaning search misses exact codes and names | |
+| 8 | [Hybrid search](lessons/08_hybrid_search/README.md) | Meaning search misses exact codes and names | Done |
 | 9 | Reranking | The right piece is found but not at the top | |
 | 10 | Answers you can trust | Wrong citations and made-up answers | |
 | | **Part 3: Make it an app** | | |

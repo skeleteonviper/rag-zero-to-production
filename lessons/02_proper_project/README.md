@@ -44,7 +44,7 @@ Application files go in `src/handbook_assistant/` and test files in `tests/`.
 | Tests run only if you remember | GitHub runs them on every change |
 | "It works on my computer" | Everyone gets exactly the same packages |
 
-You can see the third problem yourself. Add a section to `data/handbook/leave.md` and run the tests of both lessons: lesson 1 fails although nothing is wrong, and lesson 2 passes.
+You can see the third problem yourself. Open the snapshot of this lesson (`git switch --detach lesson-02`), add a section to `data/handbook/leave.md` and run the tests of both lessons: lesson 1 fails although nothing is wrong, and lesson 2 passes. In lesson 8 we repaired the test of lesson 1 too, so with the newest code both pass.
 
 ## The structure
 

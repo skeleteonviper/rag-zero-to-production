@@ -138,4 +138,4 @@ The database does part of the work: `ON DELETE CASCADE` means that when a docume
 2. Set `HANDBOOK_FOLDER` to a folder with a single text file, and run `ingest`. What protects the stored handbook?
 3. Save a text file with the ending `.pdf` in the handbook. Is the rest still updated?
 
-**Next:** Lesson 8 finds exact codes and names, which search by meaning often misses.
+**Next:** [Lesson 8](../08_hybrid_search/README.md) finds exact codes and names, which search by meaning often misses.

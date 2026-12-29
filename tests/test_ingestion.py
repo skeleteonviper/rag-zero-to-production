@@ -81,7 +81,12 @@ def test_moved_document_is_stored_once(folder: Path, store: FakeChunkStore) -> N
 
 
 @pytest.mark.parametrize(
-    "change", [{"embedding_model_name": "other-model"}, {"chunk_characters": 300}]
+    "change",
+    [
+        {"embedding_model_name": "other-model"},
+        {"chunk_characters": 300},
+        {"handbook_language": "german"},
+    ],
 )
 def test_new_settings_prepare_everything_again(
     folder: Path, store: FakeChunkStore, change: dict[str, Any]
