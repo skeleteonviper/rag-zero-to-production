@@ -263,6 +263,41 @@ source = "visitor-rules.txt"
 passage = "small square opposite"
 facts = ["square"]
 
+# Only a part of these is in the handbook. A good answer gives that part. We cannot measure if it
+# invents the other part, so read these answers yourself.
+
+[[questions]]
+id = "parental-childcare"
+kind = "other_words"
+question = "How many weeks of parental leave do I get, and is there money for childcare?"
+source = "leave.md > Parental leave"
+facts = ["16"]
+
+[[questions]]
+id = "borrow-camera"
+kind = "other_words"
+question = "How long can I borrow a camera, and which models do you have?"
+source = "onboarding-guide.docx > How we work > Borrowing equipment"
+facts = ["14"]
+
+# The person believes something that is not true.
+
+[[questions]]
+id = "business-class"
+kind = "other_words"
+question = "My customer pays for the flight, so how do I book business class?"
+source = "travel-policy.pdf > Trains and flights"
+facts = ["not possible|isn't possible|never possible|not allowed|not permitted|not available|not able to book|cannot book|can't book|cannot be booked|cannot fly|can't fly|cannot use|can't use|does not allow|doesn't allow|can't be booked"]
+
+# The city is not in the table, but the table has a line for all others.
+
+[[questions]]
+id = "hotel-madrid"
+kind = "other_words"
+question = "What may a hotel in Madrid cost per night?"
+source = "travel-policy.pdf > Hotels"
+facts = ["140"]
+
 # --- Exact codes and names ---
 
 [[questions]]
@@ -403,3 +438,20 @@ question = "Does the company pay for health insurance for my dog?"
 id = "new-laptop"
 kind = "no_answer"
 question = "How often do I get a new laptop?"
+
+# The handbook speaks about something close, which makes it easy to guess.
+
+[[questions]]
+id = "sick-child"
+kind = "no_answer"
+question = "How many paid days do I get when my child is ill?"
+
+[[questions]]
+id = "sick-carry-over"
+kind = "no_answer"
+question = "How many sick days can I carry over to next year?"
+
+[[questions]]
+id = "finance-director"
+kind = "no_answer"
+question = "What is the name of the finance director?"

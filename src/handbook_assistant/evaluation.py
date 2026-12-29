@@ -13,9 +13,9 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from handbook_assistant.answer_check import Answer, Outcome, remove_citations
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
-from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.search import Match
 
 Kind = Literal["same_words", "other_words", "exact", "no_answer"]
@@ -104,18 +104,28 @@ def find_position(question: Question, matches: list[Match]) -> int | None:
     return None
 
 
-def is_correct(question: Question, answer: str) -> bool:
+def is_correct(question: Question, answer: Answer) -> bool:
     """Decide if an answer is right.
 
     This is a simple check that always gives the same result, but it only looks for the
     expected facts. It cannot notice a wrong sentence next to a right one.
     """
-    gave_up = NOT_FOUND.lower() in answer.lower()
     if question.kind == "no_answer":
-        return gave_up
-    # Remove source numbers first: the "3" in "[3]" is not a fact.
-    text = re.sub(r"\[\d+\]", "", answer)
-    return not gave_up and all(_contains(text, fact) for fact in question.facts)
+        return answer.outcome is Outcome.NOT_FOUND
+    text = remove_citations(answer.text).replace("\u2019", "'")  # the curly apostrophe
+    return answer.outcome is Outcome.ANSWERED and all(
+        _contains(text, fact) for fact in question.facts
+    )
+
+
+def names_right_source(question: Question, answer: Answer) -> bool:
+    """Decide if an answer sends the person to the piece where they can read it.
+
+    It may name other pieces too. An answer that names everything always counts as right here.
+    """
+    return answer.outcome is Outcome.ANSWERED and any(
+        holds_answer(question, source.chunk) for source in answer.sources
+    )
 
 
 def _contains(answer: str, fact: str) -> bool:

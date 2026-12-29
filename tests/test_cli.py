@@ -8,6 +8,7 @@ import pytest
 
 from handbook_assistant import cli
 from handbook_assistant.errors import ModelError
+from handbook_assistant.prompt import NOT_FOUND
 from support import (
     TEST_HANDBOOK,
     TEST_QUESTIONS,
@@ -60,6 +61,49 @@ def test_ask_prints_answer_and_sources(
     assert output.startswith("On Fridays [1]")
     assert "[1] holidays.md > Pets" in output
     assert "STEP" not in output
+
+
+def test_ask_warns_about_a_number_from_nowhere(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_model(monkeypatch, "On 99 days [1]")
+    assert cli.main(["ask", "When may dogs come?"]) == 0
+    assert "not in the sources: 99" in capsys.readouterr().out
+
+
+def test_ask_shows_the_closest_pages_when_there_is_no_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_model(monkeypatch, NOT_FOUND)
+    assert cli.main(["ask", "When may dogs come?"]) == 0
+    output = capsys.readouterr().out
+    assert output.startswith(NOT_FOUND)
+    assert "closest pages in the handbook:\n  [1] holidays.md > Pets" in output
+
+
+def test_ask_does_not_show_a_doubtful_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_model(monkeypatch, "Dogs may come every day.")  # names no source
+    assert cli.main(["ask", "When may dogs come?"]) == 0
+    output = capsys.readouterr().out
+    assert output.startswith("I am not sure about the answer")
+    assert "closest pages in the handbook:" in output
+    assert "every day" not in output
+
+    assert cli.main(["ask", "When may dogs come?", "--explain"]) == 0
+    assert "The model wrote: Dogs may come every day." in capsys.readouterr().out
+
+
+def test_ask_shows_the_numbers_that_the_answer_uses(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_model(monkeypatch, "On Fridays [2]. Or on Mondays [9].")
+    assert cli.main(["ask", "When may dogs come?"]) == 0
+    output = capsys.readouterr().out
+    assert "a source that does not exist" in output
+    assert "\nSources:\n  [2] " in output
+    assert "[1]" not in output
 
 
 def test_explain_shows_all_steps(
@@ -135,7 +179,44 @@ def test_evaluate_answers(
     assert "ok    When may dogs come to the office?" in output
     assert "ok    Can I bring my puppy?" in output
     assert "WRONG Where is the zebra?" in output  # the answer should be "not found"
-    assert "2/3" in output
+    assert "2/3     2/2" in output  # correct answers, and right sources
+    assert "Not the right source: holidays.md > Pets" not in output
+
+
+def test_evaluate_answers_names_wrong_sources_and_numbers(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    use_model(monkeypatch, "On 99 Fridays [2, 9]")
+    assert cli.main(["evaluate", "--answers"]) == 0
+    output = capsys.readouterr().out
+    assert "! Not the right source: " in output
+    assert "! Not in its sources: 99" in output
+    assert "! Named a source that does not exist" in output
+    assert "could not confirm them: 0" in output
+    assert "2/3     0/2" in output
+
+
+def test_evaluate_answers_shows_what_was_hidden(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    use_model(monkeypatch, "On Fridays.")
+    assert cli.main(["evaluate", "--answers"]) == 0
+    output = capsys.readouterr().out
+    assert output.count("! The model wrote: On Fridays.") == 3
+    assert "could not confirm them: 3" in output
+    assert "Not the right source" not in output
+
+
+def test_evaluate_answers_accepts_an_honest_no(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    use_model(monkeypatch, NOT_FOUND)
+    assert cli.main(["evaluate", "--answers"]) == 0
+    output = capsys.readouterr().out
+    assert "The model wrote" not in output  # there is nothing hidden
+    assert "could not confirm them: 0" in output
+    (row,) = (line for line in output.splitlines() if line.startswith("  Not in the handbook"))
+    assert row.split()[-2:] == ["1/1", "-"]
 
 
 def test_check_fails_when_search_gets_worse(

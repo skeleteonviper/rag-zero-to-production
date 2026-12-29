@@ -17,7 +17,8 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
                                            reranker.py
                            prompt.py
                            chat_model.py
-        ->  the answer, with its sources
+                           answer_check.py
+        ->  the answer, with the sources it names
 ```
 
 ## Folders
@@ -50,6 +51,7 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer |
 | `model_service.py` | Send a request to a model provider, and explain failures |
+| `answer_check.py` | Check what the model wrote. Hide answers without a real source, and point out unknown numbers |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |

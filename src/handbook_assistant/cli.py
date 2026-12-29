@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import open_chunk_store
@@ -115,10 +116,24 @@ def _run(options: argparse.Namespace) -> None:
             _print_steps(store.count_chunks(), options.question, matches)
         answer = assistant.answer(options.question, matches)
 
+    if options.explain and answer.outcome is not Outcome.ANSWERED:
+        print(f"The model wrote: {answer.model_text}\n")
+    _print_answer(answer)
+
+
+def _print_answer(answer: Answer) -> None:
+    """Show the answer, what a person should check, and where to read more."""
     print(answer.text)
-    print("\nSources given to the model:")
-    for number, chunk in enumerate(answer.sources, 1):
-        print(f"  [{number}] {chunk.source}")
+    if answer.unknown_numbers:
+        numbers = ", ".join(answer.unknown_numbers)
+        print(f"\nPlease check: these numbers are not in the sources: {numbers}")
+    if answer.names_missing_source:
+        print("\nPlease check: a part of this answer named a source that does not exist.")
+    if answer.sources:
+        found = answer.outcome is Outcome.ANSWERED
+        print("\nSources:" if found else "\nThe closest pages in the handbook:")
+        for source in answer.sources:
+            print(f"  [{source.number}] {source.chunk.source}")
 
 
 def _show_progress(what: str, name: str) -> None:

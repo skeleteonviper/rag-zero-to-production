@@ -3,6 +3,7 @@
 import argparse
 import time
 
+from handbook_assistant.answer_check import Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
@@ -16,6 +17,7 @@ from handbook_assistant.evaluation import (
     find_position,
     is_correct,
     load_questions,
+    names_right_source,
     save_score,
 )
 from handbook_assistant.settings import Settings
@@ -94,21 +96,41 @@ def _print_search_row(label: str, places: list[int | None]) -> None:
 
 def _measure_answers(assistant: HandbookAssistant, questions: list[Question]) -> None:
     """Ask the model every question. A model error stops the run: half a score misleads."""
-    print("\nANSWERS: does the assistant say the right thing?\n")
+    print("\nANSWERS: does the assistant say the right thing, and name the right source?\n")
     correct = dict.fromkeys(KINDS, 0)
+    sourced = dict.fromkeys(KINDS, 0)
+    unconfirmed = 0
     started = time.monotonic()
     for question in questions:
-        answer = assistant.ask(question.question).text
+        answer = assistant.ask(question.question)
         right = is_correct(question, answer)
+        right_source = names_right_source(question, answer)
         correct[question.kind] += right
+        sourced[question.kind] += right_source
+        unconfirmed += answer.outcome is Outcome.UNCONFIRMED
         # Show every answer, also the right ones, because a person should read them too.
         print(f"  {'ok   ' if right else 'WRONG'} {question.question}")
-        print(f"        {' '.join(answer.split())}", flush=True)
+        print(f"        {' '.join(answer.text.split())}", flush=True)
+        if answer.outcome is not Outcome.ANSWERED and answer.model_text != answer.text:
+            print(f"        ! The model wrote: {' '.join(answer.model_text.split())}")
+        if answer.outcome is Outcome.ANSWERED and question.source and not right_source:
+            named = ", ".join(source.chunk.source for source in answer.sources)
+            print(f"        ! Not the right source: {named}")
+        if answer.unknown_numbers:
+            print(f"        ! Not in its sources: {', '.join(answer.unknown_numbers)}")
+        if answer.names_missing_source:
+            print("        ! Named a source that does not exist")
 
-    print(f"\n  {'':<22}{'correct':>8}")
+    print(f"\n  {'':<22}{'correct':>8}{'source':>8}")
     for kind, label in KINDS.items():
         total = sum(question.kind == kind for question in questions)
         if total:
-            print(f"  {label:<22}{f'{correct[kind]}/{total}':>8}")
-    print(f"  {'All':<22}{f'{sum(correct.values())}/{len(questions)}':>8}")
-    print(f"\n  Time: {(time.monotonic() - started) / len(questions):.0f} seconds per question")
+            source = "-" if kind == "no_answer" else f"{sourced[kind]}/{total}"
+            print(f"  {label:<22}{f'{correct[kind]}/{total}':>8}{source:>8}")
+    with_answer = sum(question.source is not None for question in questions)
+    print(
+        f"  {'All':<22}{f'{sum(correct.values())}/{len(questions)}':>8}"
+        f"{f'{sum(sourced.values())}/{with_answer}':>8}"
+    )
+    print(f"\n  Not shown, because we could not confirm them: {unconfirmed}")
+    print(f"  Time: {(time.monotonic() - started) / len(questions):.0f} seconds per question")

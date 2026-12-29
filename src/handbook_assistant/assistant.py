@@ -1,19 +1,9 @@
 """The assistant: all four steps of RAG, in order."""
 
-from dataclasses import dataclass
-
+from handbook_assistant.answer_check import Answer, Outcome, check_answer
 from handbook_assistant.chat_model import ChatModel
-from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
 from handbook_assistant.search import HandbookSearch, Match
-
-
-@dataclass(frozen=True)
-class Answer:
-    """What we tell the person, and the pieces it is based on."""
-
-    text: str
-    sources: list[Chunk]
 
 
 class HandbookAssistant:
@@ -29,12 +19,13 @@ class HandbookAssistant:
         return self._search.search(question, self._search_limit)
 
     def answer(self, question: str, matches: list[Match]) -> Answer:
-        """Steps 3 and 4: let the model answer from the pieces we found."""
-        sources = [match.chunk for match in matches]
-        if not sources:
+        """Steps 3 and 4: let the model answer from the pieces we found, then check it."""
+        chunks = [match.chunk for match in matches]
+        if not chunks:
             # Nothing to work with, so do not let the model guess.
-            return Answer(NOT_FOUND, [])
-        return Answer(self._model.reply(build_prompt(question, sources)), sources)
+            return Answer(NOT_FOUND, Outcome.NOT_FOUND)
+        reply = self._model.reply(build_prompt(question, chunks))
+        return check_answer(question, reply, chunks)
 
     def ask(self, question: str) -> Answer:
         """Run steps 2 to 4 and return the answer with its sources."""
