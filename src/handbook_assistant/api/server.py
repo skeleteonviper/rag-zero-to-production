@@ -7,6 +7,7 @@ import uvicorn
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import open_service
 from handbook_assistant.errors import DatabaseError
+from handbook_assistant.logs import log_with_time
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -20,12 +21,7 @@ FINISH_SECONDS = 30
 
 def serve(settings: Settings, port: int) -> None:
     """Open what the requests share, then answer them."""
-    # A server needs the time of every event. "force" replaces the format of the command.
-    logging.basicConfig(
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO, force=True
-    )
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # it reports every request to a model
-
+    log_with_time()
     with open_service(settings) as service:
         try:
             service.check_ready()
@@ -37,7 +33,7 @@ def serve(settings: Settings, port: int) -> None:
             create_app(service),
             host=HOST,
             port=port,
-            log_config=None,  # use our format above
+            log_config=None,  # use our own format
             server_header=False,
             timeout_graceful_shutdown=FINISH_SECONDS,
         )

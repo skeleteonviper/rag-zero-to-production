@@ -134,4 +134,4 @@ The browser remembers only the id, a long random text that nobody can guess. All
 2. Ask two questions, then start a completely different topic. Is the question still the same after "Understood as", or is that line missing?
 3. Write two follow-up questions of your own in `follow_ups.toml`, and measure again.
 
-**Next:** Lesson 14 prepares large documents in the background, so that nobody has to wait for them.
+**Next:** [Lesson 14](../14_background_processing/README.md) prepares large documents in the background, so that nobody has to wait for them.

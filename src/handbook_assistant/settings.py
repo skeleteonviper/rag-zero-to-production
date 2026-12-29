@@ -89,8 +89,11 @@ class Settings(BaseSettings):
     search_limit: int = Field(default=3, ge=1, le=20)
 
     # How many questions the web API answers at the same moment. It refuses the others at once.
-    # The server has 40 workers, and some must stay free to say that we are ready.
+    # The server has 40 threads, and some must stay free to say that we are ready.
     questions_at_once: int = Field(default=4, ge=1, le=32)
+
+    # The largest document that people can upload.
+    upload_megabytes: int = Field(default=50, ge=1, le=2000)
 
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:

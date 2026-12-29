@@ -1,7 +1,7 @@
 """The addresses of the web API, and what happens at each one.
 
 The functions that wait for a model or the database are ordinary ones, without "async". FastAPI
-runs each in its own worker, so a slow model never stops the others.
+runs each in its own thread, so a slow model never stops the others.
 """
 
 from collections.abc import Iterator
@@ -9,17 +9,20 @@ from importlib.metadata import version
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Response
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.concurrency import contextmanager_in_threadpool, run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from handbook_assistant.answer_check import Source
-from handbook_assistant.api.chat_page import add_chat_page
+from handbook_assistant.api.pages import add_pages
 from handbook_assistant.api.problems import PROBLEM_TYPE, add_problem_handlers, describe
 from handbook_assistant.api.schemas import (
     AnswerOut,
     ConversationOut,
+    DocumentOut,
+    DocumentsOut,
     PageOut,
     ProblemOut,
     QuestionIn,
@@ -28,6 +31,8 @@ from handbook_assistant.api.schemas import (
 )
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.conversation_store import StoredExchange
+from handbook_assistant.documents import READERS
+from handbook_assistant.job_store import Job
 
 # Without a login (lesson 15), only this computer may use the API. This also stops a trick where
 # a web page in your browser pretends that its own name belongs to this computer.
@@ -45,6 +50,15 @@ WRONG_INPUT: dict[int | str, dict[str, Any]] = {
 }
 UNKNOWN: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such conversation"}
+}
+
+UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
+    404: {"model": ProblemOut, "description": "There is no such document"}
+}
+REFUSED_DOCUMENT: dict[int | str, dict[str, Any]] = {
+    409: {"model": ProblemOut, "description": "Another document has almost the same name"},
+    413: {"model": ProblemOut, "description": "The document is too large"},
+    422: {"model": ProblemOut, "description": "The document is empty, or we cannot use its name"},
 }
 
 
@@ -89,7 +103,7 @@ def create_app(service: QuestionService) -> FastAPI:
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     add_problem_handlers(app)
-    add_chat_page(app)
+    add_pages(app)
 
     def take_place() -> Iterator[None]:
         # FastAPI continues after "yield" when the whole reply is sent, also if the person left.
@@ -180,10 +194,61 @@ def create_app(service: QuestionService) -> FastAPI:
         with service.conversations() as store:
             store.delete(conversation_id)
 
+    @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
+    def list_documents(response: Response) -> DocumentsOut:
+        """Return all documents of the handbook, and what the worker is doing with each."""
+        response.headers["Cache-Control"] = "no-store"  # it changes all the time
+        return DocumentsOut(
+            documents=[
+                DocumentOut.from_library(name, job, in_search)
+                for name, (job, in_search) in service.library.documents().items()
+            ],
+            kinds=list(READERS),
+            most_bytes=service.library.most_bytes,
+            worker_running=service.library.is_worker_running(),
+        )
+
+    @app.put(
+        "/api/v1/documents/{name:path}",
+        tags=["documents"],
+        status_code=202,
+        responses=UNAVAILABLE | REFUSED_DOCUMENT,
+        openapi_extra={
+            "requestBody": {"required": True, "content": {"application/octet-stream": {}}}
+        },
+    )
+    async def upload_document(name: str, request: Request) -> DocumentOut:
+        """Add a document, or replace the one with the same name. Send the file as the body.
+
+        The reply comes when we have the file. A worker prepares it later: follow it in the list
+        of documents. When the reply is lost, simply send the file again.
+        """
+        # "async", because the file arrives in small parts over a long time. A thread for each
+        # upload would soon leave none for the questions. Only the slow steps get one.
+        async with contextmanager_in_threadpool(service.library.receive(name)) as upload:
+            # Most programs say the size first. Then we can refuse before the file arrives.
+            upload.check_size(int(request.headers.get("content-length", 0)))
+            async for part in request.stream():
+                await run_in_threadpool(upload.write, part)
+        return DocumentOut.from_library(upload.name, Job(upload.name, "waiting"), upload.in_search)
+
+    @app.delete(
+        "/api/v1/documents/{name:path}",
+        tags=["documents"],
+        status_code=202,
+        responses=UNAVAILABLE | UNKNOWN_DOCUMENT,
+    )
+    def delete_document(name: str) -> None:
+        """Delete a document. From now on, no answer uses it.
+
+        It stays in the list for a moment, until the worker has checked that nothing is left.
+        """
+        service.library.delete(name)
+
     @app.get("/health/live", tags=["health"])
     async def live() -> StatusOut:
         """Say that the server runs. If this fails, it needs a restart."""
-        # "async" needs no worker. So this still answers when all workers wait for a database.
+        # "async" needs no thread. So this still answers when all threads wait for a database.
         return StatusOut(status="alive")
 
     @app.get("/health/ready", tags=["health"], responses=UNAVAILABLE)

@@ -13,11 +13,14 @@ from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
 from handbook_assistant.ingestion import IngestReport, ingest
+from handbook_assistant.job_store import open_job_store
+from handbook_assistant.logs import log_with_time
 from handbook_assistant.model_service import open_client
 from handbook_assistant.prompt import build_prompt
 from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.settings import load_settings
+from handbook_assistant.worker import work
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -55,6 +58,8 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     update.add_argument(
         "--remove-many", action="store_true", help="allow removing most of the handbook"
     )
+
+    commands.add_parser("work", help="prepare uploaded documents in the background")
 
     ask = commands.add_parser("ask", help="answer a question")
     ask.add_argument("question", type=_question)
@@ -101,10 +106,18 @@ def _run(options: argparse.Namespace) -> None:
         serve(settings, options.port)
         return
 
+    if options.command == "work":
+        with open_client(settings) as client:
+            log_with_time()
+            work(settings, create_embedding_model(settings, client))
+        return
+
     # "with" closes both connections when we are done, also after an error.
     with open_client(settings) as client, open_chunk_store(settings) as store:
         embedding_model = create_embedding_model(settings, client)
         if options.command == "ingest":
+            with open_job_store(settings) as jobs:
+                failed = [name for name, job in jobs.jobs().items() if job.status == "failed"]
             report = ingest(
                 settings,
                 embedding_model,
@@ -113,6 +126,10 @@ def _run(options: argparse.Namespace) -> None:
                 remove_many=options.remove_many,
                 progress=_show_progress,
             )
+            # If a document is fine now, an upload that failed earlier needs no attention.
+            fine = {*report.added, *report.changed, *report.unchanged, *report.removed}
+            with open_job_store(settings) as jobs:
+                jobs.settle([name for name in failed if name in fine - report.failed.keys()])
             _print_report(report, store.count_chunks())
             return
 

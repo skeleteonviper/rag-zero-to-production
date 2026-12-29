@@ -1,4 +1,4 @@
-"""Helpers for the tests of the web API and the chat page."""
+"""Helpers for the tests of the web API and the pages."""
 
 import socket
 import threading
@@ -17,7 +17,7 @@ from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import UnknownConversationError
 from handbook_assistant.settings import Settings
-from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, filled_store
+from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
 
 
 class FakeConversationStore:
@@ -54,6 +54,7 @@ def make_service(
     chunks: list[Chunk],
     answer: str | Exception | ChatModel = "On Fridays [1]",
     store: FakeChunkStore | None = None,
+    jobs: FakeJobStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -61,10 +62,12 @@ def make_service(
     ready = filled_store(chunks) if store is None else store
     model = FakeChatModel(answer) if isinstance(answer, str | Exception) else answer
     conversations = FakeConversationStore()
+    open_jobs = jobs or FakeJobStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
         lambda: nullcontext(conversations),
+        lambda: nullcontext(open_jobs),
         FakeEmbeddingModel(),
         None,
         model,

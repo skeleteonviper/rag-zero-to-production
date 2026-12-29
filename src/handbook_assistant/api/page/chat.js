@@ -3,13 +3,14 @@
 // Texts from the model and the handbook are always added as text, never as HTML. So nothing that
 // somebody hides in a document can run in the browser of the person who asks.
 
-import { ask, Problem } from "/page/api.js";
+import { ask, explain } from "/page/api.js";
 import {
   deleteConversation,
   isGone,
   openConversation,
   readConversation,
 } from "/page/conversation.js";
+import { element } from "/page/elements.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -91,13 +92,6 @@ function exchange(question, parts) {
   const reply = element("div", "reply");
   reply.append(...parts);
   return [element("p", "question", question), reply];
-}
-
-/** Return a text that helps the person. */
-function explain(error) {
-  if (error instanceof Problem) return error.message;
-  console.error(error); // a mistake in our code
-  return "Something went wrong.";
 }
 
 /** Show a question, and everything that we receive for it. */
@@ -236,12 +230,4 @@ function pageList(heading, pages) {
       return page;
     }),
   ];
-}
-
-/** Create one element. "textContent" makes sure that its text is never read as HTML. */
-function element(name, className = "", text = "") {
-  const created = document.createElement(name);
-  created.className = className;
-  created.textContent = text;
-  return created;
 }

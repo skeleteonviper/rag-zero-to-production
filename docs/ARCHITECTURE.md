@@ -2,7 +2,7 @@
 
 How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the finished application we are building towards.
 
-## Three flows
+## Four flows
 
 `handbook ingest` makes the database match the documents. Run it as often as you like, because it prepares only what is new or changed:
 
@@ -30,13 +30,22 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
                                            connections             conversation_store.py
 ```
 
+`handbook work` prepares uploaded documents in the background. It is a program of its own, next to the server. The two only share the folder with the documents and the list of jobs in the database:
+
+```
+document page  ->  api/application.py  ->  document_library.py  ->  the folder, and a job in the database
+                                                                                 |
+cli.py  ->  worker.py  <-  job_store.py  <---------------------------------------+
+                       ->  ingestion.py  ->  embedding_model.py -> chunk_store.py -> PostgreSQL
+```
+
 ## Folders
 
 | Folder | Contents |
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
 | `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
-| `src/handbook_assistant/api/page/` | The chat page. The browser reads these files as they are |
+| `src/handbook_assistant/api/page/` | The chat page and the page with the documents. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents |
@@ -56,6 +65,9 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
 | `embedding_model.py` | Turn the meaning of a text into numbers |
 | `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words. All SQL about them is here |
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
+| `document_library.py` | Add, replace and delete files in the handbook folder, and ask for the work on them |
+| `job_store.py` | Remember in the database which documents still need work. All SQL about jobs is here |
+| `worker.py` | Do the jobs one after the other, and try again when something fails |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
@@ -73,21 +85,25 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
 | `api/service.py` | What all requests share, and how many questions run at once |
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
-| `api/chat_page.py` | Deliver the chat page, with rules for what the browser may load |
+| `api/pages.py` | Deliver the two pages, with rules for what the browser may load |
 | `api/page/api.js` | In the browser: send requests, and read the events of an answer |
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
+| `api/page/documents.js` | In the browser: upload and delete documents, and follow the work on them |
+| `api/page/elements.js` | In the browser: create parts of a page |
+| `logs.py` | The form of the log, for the programs that run for a long time |
 | `errors.py` | Problems we expect and can explain |
 
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore` and `ConversationStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore` and `JobStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
 6. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.
 7. **The web API never tells a stranger how we are built.** The person who asks gets a sentence that helps them. Names of settings and addresses go to the log.
 8. **Published names in the API stay.** Other programs depend on them. A change that would break one gets a new version of the address, such as `/api/v2`.
-9. **The chat page shows texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.
+9. **The pages show texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.
 10. **An answer comes only from the handbook, never from an earlier answer.** The conversation is used to understand a question, and for nothing else.
+11. **Slow work never happens in a request.** The request writes down a job, and the worker does it. Every job may run twice without harm, because a program can stop at any moment.

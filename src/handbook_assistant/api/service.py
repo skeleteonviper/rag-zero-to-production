@@ -19,9 +19,11 @@ from handbook_assistant.conversation_store import (
     borrow_conversation_store,
 )
 from handbook_assistant.database import open_pool
+from handbook_assistant.document_library import DocumentLibrary
 from handbook_assistant.embedding_model import EmbeddingModel, create_embedding_model
 from handbook_assistant.errors import BusyError, DatabaseError, UnknownConversationError
 from handbook_assistant.follow_up import EXCHANGES_TO_READ, Exchange, complete_question
+from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.model_service import open_client
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match
@@ -38,6 +40,7 @@ class QuestionService:
         settings: Settings,
         borrow_store: Callable[[], AbstractContextManager[ChunkStore]],
         borrow_conversations: Callable[[], AbstractContextManager[ConversationStore]],
+        borrow_jobs: Callable[[], AbstractContextManager[JobStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -45,6 +48,7 @@ class QuestionService:
         self._settings = settings
         self._borrow_store = borrow_store
         self._borrow_conversations = borrow_conversations
+        self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
         self._embedding_model = embedding_model
         self._reranker = reranker
         self._chat_model = chat_model
@@ -106,11 +110,12 @@ class QuestionService:
         return write_answer(self._chat_model, question, matches, typed)
 
     def check_ready(self) -> None:
-        """Raise an error when we could not search or keep conversations right now."""
+        """Raise an error when we could not search, keep conversations or accept documents."""
         with self._open_search():
             pass  # opening it already checks the database and the stored handbook
         with self._borrow_conversations() as store:
             store.check_ready()
+        self.library.check_ready()
 
     @contextmanager
     def _open_search(self) -> Iterator[HandbookSearch]:
@@ -125,18 +130,21 @@ class QuestionService:
 @contextmanager
 def open_service(settings: Settings) -> Iterator[QuestionService]:
     """Open everything that the requests share, and close it when the server stops."""
-    # One connection for each question, and one more for the health check and for people who read
-    # or delete a conversation. They only need it for a moment.
-    connections = settings.questions_at_once + 1
+    # One connection for each question, and two more for everything else, such as the health check
+    # and the list of documents. Those only need it for a moment.
+    connections = settings.questions_at_once + 2
     with (
         open_client(settings) as client,
         open_pool(settings, connections) as pool,
     ):
-        yield QuestionService(
+        service = QuestionService(
             settings,
             lambda: borrow_chunk_store(pool, settings),
             lambda: borrow_conversation_store(pool, settings),
+            lambda: borrow_job_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),
         )
+        service.library.remove_leftovers()
+        yield service

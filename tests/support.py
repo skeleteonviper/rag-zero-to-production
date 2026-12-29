@@ -3,8 +3,9 @@
 import json
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,8 @@ import httpx
 
 from handbook_assistant.chunk_store import StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
-from handbook_assistant.embedding_model import Embedding
+from handbook_assistant.embedding_model import Embedding, Progress
+from handbook_assistant.job_store import Job
 
 TEST_HANDBOOK = Path(__file__).parent / "handbook"
 TEST_QUESTIONS = Path(__file__).parent / "evaluation" / "questions.toml"
@@ -61,8 +63,11 @@ class FakeEmbeddingModel:
     def __init__(self) -> None:
         self.document_calls = 0
 
-    def embed_documents(self, texts: list[str]) -> list[Embedding]:
+    def embed_documents(
+        self, texts: list[str], progress: Progress = lambda ready: None
+    ) -> list[Embedding]:
         self.document_calls += 1
+        progress(len(texts))
         return [self._embed(text) for text in texts]
 
     def embed_question(self, question: str) -> Embedding:
@@ -127,8 +132,8 @@ class FakeChunkStore:
         self._rows[name] = list(zip(chunks, embeddings, strict=True))
 
     def remove(self, name: str) -> None:
-        assert self.locked
-        del self._documents[name], self._rows[name]
+        self._documents.pop(name, None)  # like the database, which does not mind either
+        self._rows.pop(name, None)
 
     def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
         rows = [row for name in sorted(self._rows) for row in self._rows[name]]
@@ -146,6 +151,73 @@ class FakeChunkStore:
 
     def count_chunks(self) -> int:
         return len(self.chunks())
+
+
+class FakeJobStore:
+    """Keeps the jobs in memory. A pause ends when the test removes it."""
+
+    def __init__(self) -> None:
+        self._jobs: dict[str, Job] = {}
+        self.pauses: dict[str, int] = {}
+        self.shown: list[tuple[str, int, int]] = []
+        self.worker_running = True
+
+    def add(self, document: str, *, is_removal: bool) -> None:
+        self._jobs[document] = Job(document, "waiting", is_removal)
+        self.pauses.pop(document, None)
+
+    def jobs(self) -> dict[str, Job]:
+        return dict(self._jobs)
+
+    def settle(self, documents: Sequence[str]) -> None:
+        for name in documents:
+            if name in self._jobs and self._jobs[name].status == "failed":
+                del self._jobs[name]
+
+    def announce_worker(self) -> None:
+        self.worker_running = True
+
+    def is_worker_running(self) -> bool:
+        return self.worker_running
+
+    def is_due(self) -> bool:
+        return bool(self._due())
+
+    def take(self) -> Job | None:
+        for job in sorted(self._due(), key=lambda job: (not job.is_removal, job.attempts)):
+            started = replace(job, status="running", attempts=job.attempts + 1, done=0, total=0)
+            self._jobs[job.document] = started
+            return started
+        return None
+
+    def show_progress(self, document: str, done: int, total: int) -> bool:
+        self.shown.append((document, done, total))
+        return self._change(document, done=done, total=total)
+
+    def finish(self, document: str) -> None:
+        if self._is_running(document):
+            del self._jobs[document]
+
+    def try_again(self, document: str, seconds: int, problem: str) -> None:
+        if self._change(document, status="waiting", problem=problem):
+            self.pauses[document] = seconds
+
+    def fail(self, document: str, problem: str) -> None:
+        self._change(document, status="failed", problem=problem)
+
+    def _due(self) -> list[Job]:
+        waiting = [job for job in self._jobs.values() if job.document not in self.pauses]
+        return [job for job in waiting if job.status != "failed"]
+
+    def _is_running(self, document: str) -> bool:
+        return document in self._jobs and self._jobs[document].status == "running"
+
+    def _change(self, document: str, **change: Any) -> bool:
+        """Like the database, this only changes a job that is running."""
+        if not self._is_running(document):
+            return False
+        self._jobs[document] = replace(self._jobs[document], **change)
+        return True
 
 
 def filled_store(chunks: list[Chunk], model: str = "test-model") -> FakeChunkStore:

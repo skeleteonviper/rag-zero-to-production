@@ -1,4 +1,4 @@
-"""Deliver the chat page. Its files are in the folder "page"."""
+"""Deliver the web pages. Their files are in the folder "page"."""
 
 import mimetypes
 from pathlib import Path
@@ -39,11 +39,15 @@ class _PageFiles(StaticFiles):
         return response
 
 
-def add_chat_page(app: FastAPI) -> None:
-    """Show the chat page at the first address of the server."""
+def add_pages(app: FastAPI) -> None:
+    """Show the chat page at the first address of the server, and the documents next to it."""
 
     @app.get("/", include_in_schema=False)
     async def chat_page() -> FileResponse:
         return FileResponse(FOLDER / "index.html", headers=HEADERS)
+
+    @app.get("/documents", include_in_schema=False)
+    async def documents_page() -> FileResponse:
+        return FileResponse(FOLDER / "documents.html", headers=HEADERS)
 
     app.mount("/page", _PageFiles(directory=FOLDER))

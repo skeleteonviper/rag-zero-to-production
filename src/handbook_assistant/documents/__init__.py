@@ -6,7 +6,7 @@ the same for every kind:
     markdown.py, plain_text.py, pdf.py, word.py  ->  splitting.py  ->  pieces
 """
 
-from handbook_assistant.documents.loading import find_documents, read_document
+from handbook_assistant.documents.loading import READERS, find_documents, read_document
 from handbook_assistant.documents.sections import Chunk
 
-__all__ = ["Chunk", "find_documents", "read_document"]
+__all__ = ["READERS", "Chunk", "find_documents", "read_document"]

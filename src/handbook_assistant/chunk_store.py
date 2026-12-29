@@ -21,7 +21,7 @@ from handbook_assistant.database import (
 )
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding
-from handbook_assistant.errors import DatabaseError
+from handbook_assistant.errors import DatabaseError, OtherWriterError
 from handbook_assistant.settings import Settings
 
 # Any number will do, as long as every program that changes the handbook uses the same one.
@@ -117,7 +117,7 @@ class ChunkStore(Protocol):
         ...
 
     def remove(self, name: str) -> None:
-        """Remove a document and all its pieces."""
+        """Remove a document and all its pieces. This may happen at any time."""
         ...
 
     def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
@@ -151,7 +151,9 @@ class PostgresChunkStore:
                 "SELECT pg_try_advisory_lock(%s)", [WRITER_LOCK]
             ).fetchone()
         if row != (True,):
-            raise DatabaseError("Someone else is updating the handbook right now. Try again later.")
+            raise OtherWriterError(
+                "Someone else is updating the handbook right now. Try again later."
+            )
         try:
             yield
         finally:

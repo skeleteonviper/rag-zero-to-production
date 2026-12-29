@@ -13,8 +13,36 @@ class DocumentError(HandbookAssistantError):
     """The company documents cannot be read."""
 
 
+class UnreadableFileError(DocumentError):
+    """The file cannot be opened at this moment. Perhaps it can be later."""
+
+
+class DocumentNameError(DocumentError):
+    """We cannot accept a document with this name or without content."""
+
+
+class DocumentTooLargeError(DocumentError):
+    """The document is larger than we allow."""
+
+
+class SameNameError(DocumentError):
+    """Another document has almost the same name."""
+
+
+class UnknownDocumentError(HandbookAssistantError):
+    """There is no document with this name."""
+
+
+class StorageError(HandbookAssistantError):
+    """The handbook folder cannot be read or changed."""
+
+
 class DatabaseError(HandbookAssistantError):
     """The database cannot be used, or does not hold what we need."""
+
+
+class OtherWriterError(DatabaseError):
+    """Another program is changing the stored handbook at this moment."""
 
 
 class EvaluationError(HandbookAssistantError):
