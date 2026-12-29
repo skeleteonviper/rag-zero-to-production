@@ -23,6 +23,7 @@ uv run ruff format .
 uv run ruff check .
 uv run mypy
 uv run pytest
+uv run python -m unittest discover -s lessons/01_tiny_rag
 uv run handbook ingest
 uv run handbook evaluate --check
 ```
