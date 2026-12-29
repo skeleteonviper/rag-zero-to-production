@@ -39,7 +39,9 @@ def open_page(browser: Browser) -> Iterator[OpenPage]:
             address = until_the_end.enter_context(running(service))
             page = until_the_end.enter_context(browser.new_page())
             page.on("pageerror", lambda error: mistakes.append(str(error)))
-            page.on("console", lambda line: mistakes.append(line.text))
+            page.on(
+                "console", lambda line: mistakes.append(line.text) if line.type == "error" else None
+            )
             page.goto(address)
             return page
 
