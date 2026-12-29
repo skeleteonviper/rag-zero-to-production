@@ -35,7 +35,7 @@ uv run alembic upgrade head
 uv run handbook ingest
 ```
 
-The last command reads all documents in `data/handbook` (PDF, Word, Markdown and text files) and stores them in the database. Run it again when a document changes.
+The last command reads all documents in `data/handbook` (PDF, Word, Markdown and text files) and stores them in the database. Run it again when documents change: it prepares only what is new or changed, and removes what is gone.
 
 **Then ask as often as you like:**
 
@@ -105,7 +105,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 4 | [Search by meaning (embeddings)](lessons/04_search_by_meaning/README.md) | "Vacation" does not find "annual leave" | Done |
 | 5 | [A real database (Postgres + pgvector)](lessons/05_real_database/README.md) | Everything is re-read on every question | Done |
 | 6 | [Real documents](lessons/06_real_documents/README.md) | PDFs, Word files, tables and long pages | Done |
-| 7 | Keeping the index correct | Files change or are deleted, but old answers stay | |
+| 7 | [Keeping the index correct](lessons/07_keep_index_correct/README.md) | Files change or are deleted, but old answers stay | Done |
 | 8 | Hybrid search | Meaning search misses exact codes and names | |
 | 9 | Reranking | The right piece is found but not at the top | |
 | 10 | Answers you can trust | Wrong citations and made-up answers | |

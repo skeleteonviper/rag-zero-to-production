@@ -11,9 +11,9 @@ from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import Match, open_chunk_store
 from handbook_assistant.embedding_model import create_embedding_model
-from handbook_assistant.errors import HandbookAssistantError
+from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
-from handbook_assistant.ingestion import ingest
+from handbook_assistant.ingestion import IngestReport, ingest
 from handbook_assistant.prompt import build_prompt
 from handbook_assistant.search import HandbookSearch
 from handbook_assistant.settings import load_settings
@@ -51,7 +51,11 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    commands.add_parser("ingest", help="store the handbook, so that it can be searched")
+    update = commands.add_parser("ingest", help="store new and changed documents")
+    update.add_argument("--all", action="store_true", help="prepare unchanged documents again too")
+    update.add_argument(
+        "--remove-many", action="store_true", help="allow removing most of the handbook"
+    )
 
     ask = commands.add_parser("ask", help="answer a question")
     ask.add_argument("question", type=_question)
@@ -85,8 +89,15 @@ def _run(options: argparse.Namespace) -> None:
         embedding_model = create_embedding_model(settings, client)
         model_name = settings.embedding_model_name
         if options.command == "ingest":
-            count = ingest(settings, embedding_model, store)
-            print(f"Stored {count} pieces of the handbook in the database.")
+            report = ingest(
+                settings,
+                embedding_model,
+                store,
+                everything=options.all,
+                remove_many=options.remove_many,
+                progress=_show_progress,
+            )
+            _print_report(report, store.count_chunks())
             return
 
         search = HandbookSearch(store, embedding_model, model_name)
@@ -108,6 +119,22 @@ def _run(options: argparse.Namespace) -> None:
     print("\nSources given to the model:")
     for number, chunk in enumerate(answer.sources, 1):
         print(f"  [{number}] {chunk.source}")
+
+
+def _show_progress(what: str, name: str) -> None:
+    """Show each change as soon as it is stored."""
+    if what != "unchanged":
+        print(f"  {what:<8} {name}", flush=True)
+
+
+def _print_report(report: IngestReport, pieces: int) -> None:
+    """Show the result, and fail when a document could not be read."""
+    print(f"{len(report.unchanged)} unchanged. The database now holds {pieces} pieces.")
+    if report.failed:
+        problems = "\n".join(f"  - {name}: {reason}" for name, reason in report.failed.items())
+        raise DocumentError(
+            f"These documents could not be read, so they were not updated:\n{problems}"
+        )
 
 
 def _print_matches(matches: list[Match]) -> None:

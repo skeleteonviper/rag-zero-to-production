@@ -4,7 +4,7 @@ How the code is organised today, and the rules that keep it that way. The [READM
 
 ## Two flows
 
-`handbook ingest` prepares the documents. It runs once, and again when a document changes:
+`handbook ingest` makes the database match the documents. Run it as often as you like, because it prepares only what is new or changed:
 
 ```
 cli.py  ->  ingestion.py   documents/ -> embedding_model.py -> chunk_store.py -> PostgreSQL
@@ -41,8 +41,8 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
-| `chunk_store.py` | Keep the pieces and find the closest ones. All SQL is here |
-| `ingestion.py` | Prepare the documents and store them |
+| `chunk_store.py` | Keep the documents and their pieces, and find the closest pieces. All SQL is here |
+| `ingestion.py` | Compare the documents with the database, and prepare only what changed |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: find the pieces closest in meaning |
 | `prompt.py` | Step 3: write the instructions for the model |

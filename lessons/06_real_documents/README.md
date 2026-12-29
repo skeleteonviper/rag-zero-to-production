@@ -201,4 +201,4 @@ We use [pdfplumber](https://github.com/jsvine/pdfplumber) and [python-docx](http
 2. Save a text file with the ending `.xyz` in the folder. What does `ingest` say?
 3. In PowerShell, run `$env:CHUNK_CHARACTERS="300"; uv run handbook ingest; uv run handbook evaluate`. What becomes worse? Afterwards, run `Remove-Item Env:CHUNK_CHARACTERS` and `uv run handbook ingest`.
 
-**Next:** Lesson 7 keeps the database correct when files change or disappear.
+**Next:** [Lesson 7](../07_keep_index_correct/README.md) keeps the database correct when files change or disappear.
