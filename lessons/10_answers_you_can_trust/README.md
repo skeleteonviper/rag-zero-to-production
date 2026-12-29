@@ -78,7 +78,7 @@ That is why we also compared every answer with the handbook, one by one. A much 
 | One that allows an extra sentence | 56 of 61 | 52 | 9 | 0 |
 | **The rules we use** | 54 of 61 | **58** | 2 | 1 |
 
-We judged what the model wrote. Our check then hid one answer of the first row and one of the last.
+We judged what the model wrote. Our check then hid one of the 56 and one of the 58.
 
 Of the new wordings, the second one had the best score. But it told people that their notice period changes after three months. The handbook says six. So we chose the rules that invent less, and that also answer questions the old rules could not. The old rules are close behind: a difference of two answers can be chance.
 
