@@ -104,7 +104,11 @@ The right piece moved from place 7 to place 2, because the reranker put it first
 
 The model reads 3 pieces instead of 5, and the right one is always among them. Five pieces moved up. Two moved down from first place, but stayed among the best 3. So the first place did not improve, and a difference of one question can be chance. For us, the best 3 matter, because the model reads all of them.
 
-@@ANSWERS_TEXT@@
+**The answers:** the free `qwen3.5:4b` model now answers 53 of the 54 questions correctly, instead of 51.
+
+The one wrong answer is our example, the forgotten bill. The model now receives the right piece, and even names the finance director. But then it adds that the handbook does not say who can approve the bill, and ends with "I could not find that in the handbook". So the search is repaired, but this small model still doubts what it reads. Lesson 10 works on the answers themselves.
+
+Only one of the two new right answers comes from the better search: "I broke something important in our system. Will I be punished?". The other one, about parking, is luck: the model still explains in its own words, but now also ends with our sentence "I could not find that in the handbook". When a model reads other pieces, it also writes other words. So a difference of one or two answers can be chance.
 
 ## Use another reranker
 
