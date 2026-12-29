@@ -1,0 +1,223 @@
+# Follow-up questions, used to measure how well the assistant understands them (lesson 13).
+#
+# They work like the questions in questions.toml. In addition, "earlier" holds the conversation
+# before the question, oldest first.
+#
+#   kind    follow_up   makes no sense without the conversation
+#           new_topic   is complete, and has nothing to do with the conversation
+#           no_answer   the handbook does not say, so the assistant must admit it
+#
+# Write questions the way people really ask them, before looking at the score.
+# Never change or remove one only because the assistant gets it wrong.
+
+# --- They make no sense alone ---
+
+[[questions]]
+id = "carry-over"
+kind = "follow_up"
+question = "And can I take some of them next year?"
+source = "leave.md > Annual leave"
+facts = ["5|five"]
+earlier = [
+    { question = "How many days of annual leave do I get?", answer = "Full-time employees get 24 days of annual leave each calendar year." },
+]
+
+[[questions]]
+id = "certificate-after"
+kind = "follow_up"
+question = "Do I need a note from a doctor for that?"
+source = "leave.md > Sick leave"
+facts = ["3|three"]
+earlier = [
+    { question = "I have the flu. How long can I stay home and still be paid?", answer = "You get 10 days of paid sick leave a year." },
+]
+
+[[questions]]
+id = "tell-manager-when"
+kind = "follow_up"
+question = "When do I have to tell my boss?"
+source = "leave.md > Parental leave"
+facts = ["8|eight"]
+earlier = [
+    { question = "We are expecting a baby. How much time off can I take?", answer = "Parents get 16 weeks of paid parental leave after a birth or adoption." },
+]
+
+[[questions]]
+id = "vienna-too"
+kind = "follow_up"
+question = "What about Vienna?"
+source = "travel-policy.pdf > Hotels"
+passage = "City: Vienna"
+facts = ["150"]
+earlier = [
+    { question = "What is the hotel limit per night in Oslo?", answer = "The limit for a hotel in Oslo is 190 euros per night." },
+]
+
+[[questions]]
+id = "other-code"
+kind = "follow_up"
+question = "Now it says 846 instead"
+source = "it-help.md > Error VPN-846"
+facts = ["devices"]
+earlier = [
+    { question = "My laptop shows VPN-821. What should I do?", answer = "The certificate on your laptop is too old. Connect your laptop to the office network with a cable and restart it." },
+]
+
+[[questions]]
+id = "who-signs"
+kind = "follow_up"
+question = "Who has to sign it?"
+source = "forms.txt"
+passage = "Form P-14"
+facts = ["manager"]
+earlier = [
+    { question = "Which form do I need for unpaid leave?", answer = "Use form P-14 to request unpaid leave." },
+]
+
+[[questions]]
+id = "colleague-in-car"
+kind = "follow_up"
+question = "Is it more if I take someone with me?"
+source = "travel-policy.pdf > During the trip"
+passage = "0.05 euros more"
+facts = ["0.05|0,05|5 cents|five cents"]
+earlier = [
+    { question = "How much does the company pay per kilometre when I use my own car?", answer = "The company pays 0.38 euros for each kilometre." },
+]
+
+[[questions]]
+id = "notice-later"
+kind = "follow_up"
+question = "and after that?"
+source = "onboarding-guide.docx > Your first six months > Trial period"
+facts = ["3 months|three months"]
+earlier = [
+    { question = "How much notice must I give during the trial period?", answer = "During the first 6 months, the notice is 2 weeks." },
+]
+
+[[questions]]
+id = "dogs-exception"
+kind = "follow_up"
+question = "Really none? Are there no exceptions?"
+source = "visitor-rules.txt"
+passage = "assistance dogs"
+facts = ["assistance"]
+earlier = [
+    { question = "Can I bring my dog to the office?", answer = "Dogs and other pets must stay at home." },
+]
+
+[[questions]]
+id = "without-receipt"
+kind = "follow_up"
+question = "I lost the receipt for one of them. Which form is that?"
+source = "forms.txt"
+passage = "Form F-22"
+facts = ["F-22"]
+earlier = [
+    { question = "What is the deadline for expense claims?", answer = "Submit expense claims within 30 days of the purchase." },
+]
+
+[[questions]]
+id = "his-job"
+kind = "follow_up"
+question = "What is his job?"
+source = "forms.txt"
+passage = "Ravi Santhanam"
+facts = ["fire"]
+earlier = [
+    { question = "Is Ravi Santhanam in the handbook?", answer = "Yes, the handbook names Ravi Santhanam as a contact." },
+]
+
+[[questions]]
+id = "two-steps-back"
+kind = "follow_up"
+question = "Back to the hotel: is breakfast included?"
+source = "travel-policy.pdf > Hotels"
+passage = "with breakfast"
+facts = ["breakfast"]
+earlier = [
+    { question = "What may a hotel in Lisbon cost?", answer = "The limit for a hotel in Lisbon is 130 euros per night." },
+    { question = "And what do I get for food there?", answer = "The company pays for meals up to 45 euros a day on business trips." },
+]
+
+[[questions]]
+id = "first-class-longer"
+kind = "follow_up"
+question = "Mine takes four. Can I go first class?"
+source = "travel-policy.pdf > Trains and flights"
+facts = ["20 euros"]
+earlier = [
+    { question = "How long may a train journey take before I can choose a flight?", answer = "Take the train when the journey takes less than 5 hours from station to station." },
+]
+
+[[questions]]
+id = "how-long-keep"
+kind = "follow_up"
+question = "How long can I keep it?"
+source = "onboarding-guide.docx > How we work > Borrowing equipment"
+facts = ["14"]
+earlier = [
+    { question = "Can I borrow a headset?", answer = "Yes, the IT desk lends out screens, headsets, cameras and adapters." },
+]
+
+# --- They are complete, so the conversation must not change them ---
+
+[[questions]]
+id = "password-after-leave"
+kind = "new_topic"
+question = "How many characters must a password have?"
+source = "security.md > Passwords"
+facts = ["14"]
+earlier = [
+    { question = "How many days of annual leave do I get?", answer = "Full-time employees get 24 days of annual leave each calendar year." },
+]
+
+[[questions]]
+id = "laptop-after-hotel"
+kind = "new_topic"
+question = "Someone stole my laptop. How quickly must I report it?"
+source = "security.md > Lost devices"
+facts = ["1 hour|one hour|an hour"]
+earlier = [
+    { question = "What is the hotel limit per night in Oslo?", answer = "The limit for a hotel in Oslo is 190 euros per night." },
+    { question = "And in Zurich?", answer = "The limit for a hotel in Zurich is 210 euros per night." },
+]
+
+[[questions]]
+id = "printer-after-vpn"
+kind = "new_topic"
+question = "PRT-71 what now"
+source = "it-help.md > Error PRT-71"
+facts = ["badge"]
+earlier = [
+    { question = "My laptop shows VPN-821. What should I do?", answer = "The certificate on your laptop is too old. Connect your laptop to the office network with a cable and restart it." },
+]
+
+[[questions]]
+id = "lessons-after-parental"
+kind = "new_topic"
+question = "When are the free English lessons?"
+source = "onboarding-guide.docx > How we work > Working hours and places"
+passage = "free English lessons"
+facts = ["Tuesday", "Thursday"]
+earlier = [
+    { question = "How many weeks of paid parental leave do parents get?", answer = "Parents get 16 weeks of paid parental leave after a birth or adoption." },
+]
+
+# --- The handbook does not say ---
+
+[[questions]]
+id = "part-time-leave"
+kind = "no_answer"
+question = "And for part-time staff?"
+earlier = [
+    { question = "How many days of annual leave do I get?", answer = "Full-time employees get 24 days of annual leave each calendar year." },
+]
+
+[[questions]]
+id = "her-phone-number"
+kind = "no_answer"
+question = "What is her phone number?"
+earlier = [
+    { question = "Who leads the People team?", answer = "Marta Lindqvist leads the People team." },
+]

@@ -26,6 +26,8 @@ KINDS = {
     "same_words": "Handbook's own words",
     "other_words": "Everyday words",
     "exact": "Exact codes and names",
+    "follow_up": "Follow-up questions",
+    "new_topic": "A new topic",
     "no_answer": "Not in the handbook",
 }
 
@@ -38,6 +40,10 @@ def run_evaluation(
 ) -> None:
     """Measure search, then do what was asked with the score."""
     folder = settings.evaluation_folder
+    if options.follow_ups:
+        questions = load_questions(folder / "follow_ups.toml", chunks)
+        _measure_follow_ups(assistant, questions, settings.search_limit)
+        return
     questions = load_questions(folder / "questions.toml", chunks)
 
     positions = _measure_search(assistant, questions, settings.search_limit)
@@ -60,6 +66,25 @@ def run_evaluation(
         print("\nSearch is at least as good as the saved score.")
     elif options.answers:
         _measure_answers(assistant, questions)
+
+
+def _measure_follow_ups(
+    assistant: HandbookAssistant, questions: list[Question], limit: int
+) -> None:
+    """Complete each question with its conversation, and measure how much that helps."""
+    print("AS TYPED, without the conversation\n")
+    _measure_search(assistant, questions, limit)
+
+    print("\nCOMPLETED with the conversation\n")
+    completed = []
+    for question in questions:
+        text = assistant.complete(question.earlier, question.question)
+        # Show every one, because a person should read them.
+        print(f"  {question.question}\n     -> {text}", flush=True)
+        completed.append(question.model_copy(update={"question": text}))
+    print()
+    _measure_search(assistant, completed, limit)
+    _measure_answers(assistant, completed)
 
 
 def _measure_search(

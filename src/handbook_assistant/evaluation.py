@@ -16,9 +16,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from handbook_assistant.answer_check import Answer, Outcome, remove_citations
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
+from handbook_assistant.follow_up import Exchange
 from handbook_assistant.search import Match
 
-Kind = Literal["same_words", "other_words", "exact", "no_answer"]
+Kind = Literal["same_words", "other_words", "exact", "follow_up", "new_topic", "no_answer"]
 
 # For each question id: the place of the right piece in the results (1 is best), or None.
 Positions = dict[str, int | None]
@@ -35,6 +36,7 @@ class Question(BaseModel):
     source: str | None = None
     passage: str = ""
     facts: tuple[str, ...] = ()
+    earlier: tuple[Exchange, ...] = ()  # the conversation before a follow-up question
 
     @model_validator(mode="after")
     def answer_fits_kind(self) -> Self:
@@ -48,7 +50,7 @@ class Question(BaseModel):
 
 
 class QuestionSet(BaseModel):
-    """The content of questions.toml."""
+    """The content of a file with questions."""
 
     model_config = ConfigDict(extra="forbid")
     questions: list[Question] = Field(min_length=1)

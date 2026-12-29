@@ -1,7 +1,10 @@
 """The assistant: all four steps of RAG, in order."""
 
+from collections.abc import Sequence
+
 from handbook_assistant.answer_check import Answer, Outcome, check_answer
 from handbook_assistant.chat_model import ChatModel
+from handbook_assistant.follow_up import Exchange, complete_question
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
 from handbook_assistant.search import HandbookSearch, Match
 
@@ -13,6 +16,10 @@ class HandbookAssistant:
         self._search = search
         self._model = model
         self._search_limit = search_limit
+
+    def complete(self, earlier: Sequence[Exchange], question: str) -> str:
+        """Before step 2: complete a follow-up question with the help of the conversation."""
+        return complete_question(self._model, earlier, question)
 
     def search(self, question: str) -> list[Match]:
         """Step 2: find the pieces that fit the question best."""
