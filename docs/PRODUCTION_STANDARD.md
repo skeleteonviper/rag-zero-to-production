@@ -37,8 +37,9 @@ A box is ticked only when the feature exists and is tested.
 - [x] Search quality measured, and a drop blocks the change (3)
 - [x] Search finds codes made of letters followed by numbers, such as VPN-821, also in a long question (8)
 - [x] The best results are read again and put in a better order, by a local or hosted model (9)
-- [ ] Answers and citations measured (10)
-- [ ] The app says "I could not find that" instead of guessing (10)
+- [x] Answers and the sources they name are measured (10)
+- [x] Every answer is checked before a person sees it. Without a real source, it is not shown (10)
+- [x] The app says "I could not find that" when the handbook has no answer, and we measure how often it does not (10)
 
 **Documents**
 - [x] PDF, Word and text files, with a clear error for unreadable ones (6)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from handbook_assistant.answer_check import Answer, Outcome, Source
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import (
@@ -14,6 +15,7 @@ from handbook_assistant.evaluation import (
     holds_answer,
     is_correct,
     load_questions,
+    names_right_source,
     save_score,
 )
 from handbook_assistant.prompt import NOT_FOUND
@@ -25,6 +27,11 @@ VALID = 'id = "a"\nkind = "same_words"\nquestion = "Q?"\nsource = "a.md > A"\nfa
 
 def ask_about(*facts: str) -> Question:
     return Question(id="a", kind="same_words", question="Q?", source="a.md > A", facts=facts)
+
+
+def answered(text: str, *sources: str) -> Answer:
+    pieces = [Source(number, Chunk(source, "")) for number, source in enumerate(sources, 1)]
+    return Answer(text, Outcome.ANSWERED, pieces)
 
 
 def score(positions: Positions, limit: int = 3) -> SavedScore:
@@ -40,21 +47,36 @@ def score(positions: Positions, limit: int = 3) -> SavedScore:
         (["5"], "You get 45 days.", False),  # part of another number does not count
         (["31 March|March 31"], "They expire on march 31.", True),
         (["24", "31 March"], "You get 24 days.", False),  # every fact is needed
-        (["24"], f"24? {NOT_FOUND}", False),
         (["3"], "After a few days [3].", False),  # a source number is not a fact
         (["no|not covered"], "The sources do not say if beer is paid.", False),
         (["no|not covered"], "No, beer is not paid [1].", True),
+        (["can't book"], "You can\u2019t book it [1].", True),  # another kind of apostrophe
         (["1.5"], "It is 125.", False),  # the dot is a dot, not "any character"
     ],
 )
 def test_answers_with_facts(facts: list[str], answer: str, correct: bool) -> None:
-    assert is_correct(ask_about(*facts), answer) is correct
+    assert is_correct(ask_about(*facts), answered(answer)) is correct
 
 
 def test_admitting_not_knowing_is_right_only_when_there_is_no_answer() -> None:
     question = Question(id="a", kind="no_answer", question="Q?")
-    assert is_correct(question, NOT_FOUND)
-    assert not is_correct(question, "You get 24 days.")
+    not_found = Answer(NOT_FOUND, Outcome.NOT_FOUND)
+    assert is_correct(question, not_found)
+    assert not is_correct(question, answered("You get 24 days."))
+    assert not is_correct(ask_about("could"), not_found)
+    # "I am not sure" is neither an answer nor an honest "it is not there".
+    not_sure = Answer("24", Outcome.UNCONFIRMED)
+    assert not is_correct(question, not_sure)
+    assert not is_correct(ask_about("24"), not_sure)
+
+
+def test_an_answer_must_name_the_piece_that_holds_it() -> None:
+    question = ask_about("24")
+    assert names_right_source(question, answered("24", "b.md > B", "a.md > A"))
+    assert not names_right_source(question, answered("24", "b.md > B"))
+    # The closest pieces under "I could not find that" do not count.
+    closest = [Source(1, Chunk("a.md > A", ""))]
+    assert not names_right_source(question, Answer(NOT_FOUND, Outcome.NOT_FOUND, closest))
 
 
 @pytest.mark.parametrize(
@@ -69,6 +91,22 @@ def test_admitting_not_knowing_is_right_only_when_there_is_no_answer() -> None:
 def test_right_piece_of_a_long_section(source: str, text: str, right: bool) -> None:
     question = ask_about("5").model_copy(update={"source": "a.pdf > A", "passage": "costs 5 euros"})
     assert holds_answer(question, Chunk(source, text)) is right
+
+
+@pytest.mark.parametrize(
+    ("answer", "correct"),
+    [
+        ("You cannot book business class [1].", True),
+        ("Business class is not possible [1].", True),
+        ("You cannot change the ticket [1]. Book business class in the portal [2].", False),
+        ("The sources cannot tell how to book business class [1].", False),
+    ],
+)
+def test_question_with_a_wrong_belief(answer: str, correct: bool) -> None:
+    chunks = read_folder(PROJECT / "data" / "handbook")
+    questions = load_questions(PROJECT / "data" / "evaluation" / "questions.toml", chunks)
+    (question,) = (question for question in questions if question.id == "business-class")
+    assert is_correct(question, answered(answer)) is correct
 
 
 def test_real_questions_fit_the_real_handbook() -> None:
