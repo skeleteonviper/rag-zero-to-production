@@ -6,14 +6,19 @@ in this file.
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, closing, contextmanager, suppress
 from dataclasses import dataclass
 from typing import Protocol
 
 import psycopg
 
-from handbook_assistant.database import connect, explain_problems
+from handbook_assistant.database import (
+    borrow_connection,
+    connect,
+    explain_problems,
+    open_pool,
+)
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding
 from handbook_assistant.errors import DatabaseError
@@ -301,3 +306,18 @@ def open_chunk_store(settings: Settings) -> Iterator[ChunkStore]:
     """Connect to the database, and close the connection when we are done, also after an error."""
     with closing(connect(settings)) as connection:
         yield PostgresChunkStore(connection)
+
+
+@contextmanager
+def open_chunk_store_pool(
+    settings: Settings, connections: int
+) -> Iterator[Callable[[], AbstractContextManager[ChunkStore]]]:
+    """Share a few connections between many requests. Returns a function that borrows one."""
+    with open_pool(settings, connections) as pool:
+
+        @contextmanager
+        def borrow_store() -> Iterator[ChunkStore]:
+            with borrow_connection(pool, settings) as connection:
+                yield PostgresChunkStore(connection)
+
+        yield borrow_store

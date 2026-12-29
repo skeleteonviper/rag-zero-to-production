@@ -20,13 +20,18 @@ class HandbookAssistant:
 
     def answer(self, question: str, matches: list[Match]) -> Answer:
         """Steps 3 and 4: let the model answer from the pieces we found, then check it."""
-        chunks = [match.chunk for match in matches]
-        if not chunks:
-            # Nothing to work with, so do not let the model guess.
-            return Answer(NOT_FOUND, Outcome.NOT_FOUND)
-        reply = self._model.reply(build_prompt(question, chunks))
-        return check_answer(question, reply, chunks)
+        return write_answer(self._model, question, matches)
 
     def ask(self, question: str) -> Answer:
         """Run steps 2 to 4 and return the answer with its sources."""
         return self.answer(question, self.search(question))
+
+
+def write_answer(model: ChatModel, question: str, matches: list[Match]) -> Answer:
+    """Steps 3 and 4 alone. They need no database, so the web API can free its connection first."""
+    chunks = [match.chunk for match in matches]
+    if not chunks:
+        # Nothing to work with, so do not let the model guess.
+        return Answer(NOT_FOUND, Outcome.NOT_FOUND)
+    reply = model.reply(build_prompt(question, chunks))
+    return check_answer(question, reply, chunks)

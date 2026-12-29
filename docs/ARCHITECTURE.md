@@ -2,7 +2,7 @@
 
 How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the finished application we are building towards.
 
-## Two flows
+## Three flows
 
 `handbook ingest` makes the database match the documents. Run it as often as you like, because it prepares only what is new or changed:
 
@@ -21,11 +21,19 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
         ->  the answer, with the sources it names
 ```
 
+`handbook serve` does the same for many people at once, over the web:
+
+```
+api/server.py  ->  api/application.py  ->  api/service.py  ->  search.py, then assistant.py
+                   checks the request      limits the work, and shares the connections
+```
+
 ## Folders
 
 | Folder | Contents |
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
+| `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents |
@@ -55,13 +63,20 @@ cli.py  ->  assistant.py   search.py       embedding_model.py -> chunk_store.py 
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
+| `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
+| `api/application.py` | The addresses of the web API, and what happens at each one |
+| `api/service.py` | What all requests share, and how many questions run at once |
+| `api/schemas.py` | The shape of everything that goes in and out |
+| `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
 | `errors.py` | Problems we expect and can explain |
 
 ## Rules
 
-1. **Only the command prints.** Other modules return values, raise an error or log a warning, so the web API in lesson 11 can use them unchanged.
+1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
 2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore` hides the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
 6. **We add a structure when we need it.** The modules sit side by side while there are few. When a part grows into several files, such as the API, it becomes its own folder.
+7. **The web API never tells a stranger how we are built.** The person who asks gets a sentence that helps them. Names of settings and addresses go to the log.
+8. **Published names in the API stay.** Other programs depend on them. A change that would break one gets a new version of the address, such as `/api/v2`.

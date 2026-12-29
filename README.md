@@ -45,6 +45,12 @@ The last command reads all documents in `data/handbook` (PDF, Word, Markdown and
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
+**Or start the web API,** so that other programs can ask too. Then open http://127.0.0.1:8000/docs in your browser:
+
+```
+uv run handbook serve
+```
+
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
 
 ## How good is it today?
@@ -117,7 +123,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 9 | [Reranking](lessons/09_reranking/README.md) | The right piece is found but not at the top | Done |
 | 10 | [Answers you can trust](lessons/10_answers_you_can_trust/README.md) | Wrong citations and made-up answers | Done |
 | | **Part 3: Make it an app** | | |
-| 11 | API with streaming | Only one person can use it, and they wait in silence | |
+| 11 | [API with streaming](lessons/11_api_with_streaming/README.md) | Only one person can use it, and they wait in silence | Done |
 | 12 | Chat page | Employees do not use a terminal | |
 | 13 | Conversation memory | "And for part-time staff?" makes no sense on its own | |
 | 14 | Background processing | Big uploads block everyone else | |

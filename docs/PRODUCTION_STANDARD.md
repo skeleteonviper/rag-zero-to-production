@@ -50,7 +50,8 @@ A box is ticked only when the feature exists and is tested.
 - [x] The app refuses to search if the handbook was stored with a different embedding model (5)
 
 **Application**
-- [ ] API with input checks, clear errors, health checks and streaming (11)
+- [x] API with input checks, clear errors, health checks and streaming (11)
+- [x] A limit on how many questions run at once. Others are asked to come back, instead of waiting for ever (11)
 - [ ] Chat page usable by keyboard and on a phone (12)
 - [ ] Conversations saved per user (13, 15)
 - [ ] Large uploads run in the background, retry safely and show progress (14)

@@ -21,5 +21,9 @@ class EvaluationError(HandbookAssistantError):
     """The questions or the saved score cannot be used."""
 
 
+class BusyError(HandbookAssistantError):
+    """Too many people are asking at the same moment."""
+
+
 class ModelError(HandbookAssistantError):
     """A model could not be used: the answer model or the embedding model."""
