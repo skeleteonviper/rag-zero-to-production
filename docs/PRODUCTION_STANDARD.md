@@ -52,7 +52,8 @@ A box is ticked only when the feature exists and is tested.
 **Application**
 - [x] API with input checks, clear errors, health checks and streaming (11)
 - [x] A limit on how many questions run at once. Others are asked to come back, instead of waiting for ever (11)
-- [ ] Chat page usable by keyboard and on a phone (12)
+- [x] Chat page usable by keyboard and on a phone, tested in a real browser (12)
+- [ ] Chat page tried with a real screen reader, and in Firefox and Safari. So far: prepared for them, and tested in Chrome (before launch)
 - [ ] Conversations saved per user (13, 15)
 - [ ] Large uploads run in the background, retry safely and show progress (14)
 

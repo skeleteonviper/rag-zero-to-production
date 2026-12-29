@@ -1,4 +1,4 @@
-"""The "handbook" command: ask questions in a terminal, or start the web API."""
+"""The "handbook" command: ask questions in a terminal, or start the chat page and the web API."""
 
 import argparse
 import logging
@@ -69,7 +69,9 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
 
-    server = commands.add_parser("serve", help="start the web API on this computer")
+    server = commands.add_parser(
+        "serve", help="start the chat page and the web API on this computer"
+    )
     server.add_argument("--port", type=_port, default=8000, help="its number (default: 8000)")
     return parser.parse_args(arguments)
 

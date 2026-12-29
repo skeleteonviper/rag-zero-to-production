@@ -18,4 +18,4 @@ Only the newest code on the `main` branch gets security repairs.
 
 ## What is not ready yet
 
-This application is still being built. It has no login, document permissions or protection against harmful text in documents yet. Do not use it with confidential documents or open it to other people until those are done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished.
+This application is still being built. It has no login, document permissions or protection against hidden instructions in documents yet. Do not use it with confidential documents or open it to other people until those are done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished.

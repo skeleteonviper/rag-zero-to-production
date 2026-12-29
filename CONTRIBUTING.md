@@ -16,7 +16,7 @@ uv run alembic upgrade head
 
 ## Before you open a pull request
 
-Run the same checks as GitHub. The last two need the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`), and the last one downloads the reranker (80 MB) the first time:
+Run the same checks as GitHub. The tests of the chat page need Chrome or Edge. The last two need the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`), and the last one downloads the reranker (80 MB) the first time:
 
 ```
 uv run ruff format .
