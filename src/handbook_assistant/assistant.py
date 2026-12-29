@@ -1,7 +1,10 @@
 """The assistant: all four steps of RAG, in order."""
 
+from collections.abc import Sequence
+
 from handbook_assistant.answer_check import Answer, Outcome, check_answer
 from handbook_assistant.chat_model import ChatModel
+from handbook_assistant.follow_up import Exchange, complete_question
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
 from handbook_assistant.search import HandbookSearch, Match
 
@@ -14,24 +17,34 @@ class HandbookAssistant:
         self._model = model
         self._search_limit = search_limit
 
+    def complete(self, earlier: Sequence[Exchange], question: str) -> str:
+        """Before step 2: complete a follow-up question with the help of the conversation."""
+        return complete_question(self._model, earlier, question)
+
     def search(self, question: str) -> list[Match]:
         """Step 2: find the pieces that fit the question best."""
         return self._search.search(question, self._search_limit)
 
-    def answer(self, question: str, matches: list[Match]) -> Answer:
+    def answer(self, question: str, matches: list[Match], typed: str | None = None) -> Answer:
         """Steps 3 and 4: let the model answer from the pieces we found, then check it."""
-        return write_answer(self._model, question, matches)
+        return write_answer(self._model, question, matches, typed)
 
-    def ask(self, question: str) -> Answer:
+    def ask(self, question: str, typed: str | None = None) -> Answer:
         """Run steps 2 to 4 and return the answer with its sources."""
-        return self.answer(question, self.search(question))
+        return self.answer(question, self.search(question), typed)
 
 
-def write_answer(model: ChatModel, question: str, matches: list[Match]) -> Answer:
-    """Steps 3 and 4 alone. They need no database, so the web API can free its connection first."""
+def write_answer(
+    model: ChatModel, question: str, matches: list[Match], typed: str | None = None
+) -> Answer:
+    """Steps 3 and 4 alone. They need no database, so the web API can free its connection first.
+
+    For a completed question, "typed" is what the person really wrote. The check trusts the
+    numbers in it, but not the numbers that a model has added.
+    """
     chunks = [match.chunk for match in matches]
     if not chunks:
         # Nothing to work with, so do not let the model guess.
         return Answer(NOT_FOUND, Outcome.NOT_FOUND)
     reply = model.reply(build_prompt(question, chunks))
-    return check_answer(question, reply, chunks)
+    return check_answer(typed or question, reply, chunks)

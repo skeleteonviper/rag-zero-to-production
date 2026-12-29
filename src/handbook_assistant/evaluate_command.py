@@ -2,6 +2,7 @@
 
 import argparse
 import time
+from collections.abc import Mapping
 
 from handbook_assistant.answer_check import Outcome
 from handbook_assistant.assistant import HandbookAssistant
@@ -26,8 +27,14 @@ KINDS = {
     "same_words": "Handbook's own words",
     "other_words": "Everyday words",
     "exact": "Exact codes and names",
+    "follow_up": "Follow-up questions",
+    "new_topic": "A new topic",
     "no_answer": "Not in the handbook",
 }
+
+
+# The completed texts of follow-up questions, by the id of the question. Others have none.
+NOTHING_COMPLETED: Mapping[str, str] = {}
 
 
 def run_evaluation(
@@ -38,6 +45,10 @@ def run_evaluation(
 ) -> None:
     """Measure search, then do what was asked with the score."""
     folder = settings.evaluation_folder
+    if options.follow_ups:
+        questions = load_questions(folder / "follow_ups.toml", chunks)
+        _measure_follow_ups(assistant, questions, settings.search_limit)
+        return
     questions = load_questions(folder / "questions.toml", chunks)
 
     positions = _measure_search(assistant, questions, settings.search_limit)
@@ -62,13 +73,38 @@ def run_evaluation(
         _measure_answers(assistant, questions)
 
 
-def _measure_search(
+def _measure_follow_ups(
     assistant: HandbookAssistant, questions: list[Question], limit: int
+) -> None:
+    """Complete each question with its conversation, and measure how much that helps."""
+    print("AS TYPED, without the conversation\n")
+    _measure_search(assistant, questions, limit)
+
+    print("\nCOMPLETED with the conversation\n")
+    completed = {}
+    started = time.monotonic()
+    for question in questions:
+        text = assistant.complete(question.earlier, question.question)
+        # Show every one, because a person should read them.
+        print(f"  {question.question}\n     -> {text}", flush=True)
+        completed[question.id] = text
+    print(f"\n  Time: {(time.monotonic() - started) / len(questions):.0f} seconds per question\n")
+    _measure_search(assistant, questions, limit, completed)
+    _measure_answers(assistant, questions, completed)
+
+
+def _measure_search(
+    assistant: HandbookAssistant,
+    questions: list[Question],
+    limit: int,
+    completed: Mapping[str, str] = NOTHING_COMPLETED,
 ) -> Positions:
     """Search for every question that has an answer. This is fast: no answers are written."""
     with_answer = [question for question in questions if question.source]
     positions = {
-        question.id: find_position(question, assistant.search(question.question))
+        question.id: find_position(
+            question, assistant.search(completed.get(question.id, question.question))
+        )
         for question in with_answer
     }
 
@@ -84,7 +120,7 @@ def _measure_search(
     if missed:
         print("\n  Not found:")
         for question in missed:
-            print(f"    {question.question}")
+            print(f"    {completed.get(question.id, question.question)}")
     return positions
 
 
@@ -94,7 +130,11 @@ def _print_search_row(label: str, places: list[int | None]) -> None:
     print(f"  {label:<22}{found:>8}{first:>8}")
 
 
-def _measure_answers(assistant: HandbookAssistant, questions: list[Question]) -> None:
+def _measure_answers(
+    assistant: HandbookAssistant,
+    questions: list[Question],
+    completed: Mapping[str, str] = NOTHING_COMPLETED,
+) -> None:
     """Ask the model every question. A model error stops the run: half a score misleads."""
     print("\nANSWERS: does the assistant say the right thing, and name the right source?\n")
     correct = dict.fromkeys(KINDS, 0)
@@ -102,14 +142,15 @@ def _measure_answers(assistant: HandbookAssistant, questions: list[Question]) ->
     unconfirmed = 0
     started = time.monotonic()
     for question in questions:
-        answer = assistant.ask(question.question)
+        text = completed.get(question.id, question.question)
+        answer = assistant.ask(text, typed=question.question)
         right = is_correct(question, answer)
         right_source = names_right_source(question, answer)
         correct[question.kind] += right
         sourced[question.kind] += right_source
         unconfirmed += answer.outcome is Outcome.UNCONFIRMED
         # Show every answer, also the right ones, because a person should read them too.
-        print(f"  {'ok   ' if right else 'WRONG'} {question.question}")
+        print(f"  {'ok   ' if right else 'WRONG'} {text}")
         print(f"        {' '.join(answer.text.split())}", flush=True)
         if answer.outcome is not Outcome.ANSWERED and answer.model_text != answer.text:
             print(f"        ! The model wrote: {' '.join(answer.model_text.split())}")

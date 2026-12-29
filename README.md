@@ -75,6 +75,8 @@ Twelve of the 61 questions have no answer in the handbook, so search is measured
 
 Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: 48 of 49. Of the 7 answers that count as wrong, 4 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains them.
 
+Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): search finds the right piece for 18 of 20, and 18 of 20 answers are right.
+
 ## Start learning here
 
 You need Python 3.12 and one of these:
@@ -129,7 +131,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | | **Part 3: Make it an app** | | |
 | 11 | [API with streaming](lessons/11_api_with_streaming/README.md) | Only one person can use it, and they wait in silence | Done |
 | 12 | [Chat page](lessons/12_chat_page/README.md) | Employees do not use a terminal | Done |
-| 13 | Conversation memory | "And for part-time staff?" makes no sense on its own | |
+| 13 | [Conversation memory](lessons/13_conversation_memory/README.md) | "And for part-time staff?" makes no sense on its own | Done |
 | 14 | Background processing | Big uploads block everyone else | |
 | | **Part 4: Make it safe** | | |
 | 15 | Login | Anyone can use it | |

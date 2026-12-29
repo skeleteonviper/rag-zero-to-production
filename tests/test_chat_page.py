@@ -8,7 +8,7 @@ from axe_playwright_python.sync_playwright import Axe
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
 
-from api_support import SlowModel, make_service, running
+from api_support import FakeConversationStore, SlowModel, make_service, running, wait_until
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
@@ -37,7 +37,9 @@ def open_page(browser: Browser) -> Iterator[OpenPage]:
 
         def open_it(service: QuestionService) -> Page:
             address = until_the_end.enter_context(running(service))
-            page = until_the_end.enter_context(browser.new_page())
+            # Pages of one context share what the browser stores, like tabs of one window.
+            context = until_the_end.enter_context(browser.new_context())
+            page = context.new_page()
             page.on("pageerror", lambda error: mistakes.append(str(error)))
             page.on(
                 "console", lambda line: mistakes.append(line.text) if line.type == "error" else None
@@ -137,9 +139,99 @@ def test_the_form_never_covers_what_is_selected(
 
 
 @pytest.mark.browser
+def test_a_conversation_is_kept_until_it_is_deleted(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks, "On Fridays [1]"))
+    ask(page)
+    expect(page.locator(".answer")).to_have_count(1)
+    expect(page.get_by_text("Understood as")).to_have_count(0)  # the first question is complete
+    ask(page, "And in August?")
+    expect(page.locator(".answer")).to_have_count(2)
+    # The fake model gives the same text for everything, also for the completed question.
+    expect(page.get_by_text("Understood as: On Fridays [1]")).to_be_visible()
+
+    before = page.locator("#conversation").inner_text()
+    page.reload()
+    expect(page.locator(".answer")).to_have_count(2)
+    assert page.locator("#conversation").inner_text() == before
+    expect(page.get_by_text("Ask anything about our rules")).to_be_hidden()
+
+    page.once("dialog", lambda question: question.dismiss())
+    page.get_by_role("button", name="Delete conversation").click()
+    expect(page.locator(".answer")).to_have_count(2)  # the person said no
+    page.once("dialog", lambda question: question.accept())
+    page.get_by_role("button", name="Delete conversation").click()
+    expect(page.locator(".answer")).to_have_count(0)
+    page.reload()
+    expect(page.get_by_text("Ask anything about our rules")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_a_conversation_that_was_deleted_elsewhere(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    service = make_service(chunks)
+    page = open_page(service)
+    ask(page)
+    expect(page.locator(".answer")).to_have_count(1)
+    with service.conversations() as store:
+        assert isinstance(store, FakeConversationStore)
+        store.conversations.clear()
+    ask(page, "And in August?")
+    expect(page.locator(".reply .warning", has_text="does not exist any more")).to_be_visible()
+    page.get_by_role("button", name="Ask again").click()  # in a new conversation
+    expect(page.locator(".answer")).to_have_count(2)
+
+
+@pytest.mark.browser
+def test_two_tabs_do_not_lose_a_conversation(chunks: list[Chunk], open_page: OpenPage) -> None:
+    service = make_service(chunks)
+    first = open_page(service)
+    second = first.context.new_page()
+    second.goto(first.url)
+
+    ask(first)
+    expect(first.locator(".answer")).to_have_count(1)
+    ask(second)  # joins the conversation of the first tab
+    expect(second.locator(".answer")).to_have_count(1)
+    first.reload()
+    expect(first.locator(".answer")).to_have_count(2)
+
+    # The first tab deletes it and starts a new one. The second tab still knows the old one.
+    first.once("dialog", lambda question: question.accept())
+    first.get_by_role("button", name="Delete conversation").click()
+    expect(first.locator(".answer")).to_have_count(0)
+    ask(first)
+    expect(first.locator(".answer")).to_have_count(1)
+    ask(second)
+    expect(second.locator(".reply .warning")).to_be_visible()
+    first.reload()
+    expect(first.locator(".answer")).to_have_count(1)
+    with service.conversations() as store:
+        assert isinstance(store, FakeConversationStore)
+        assert len(store.conversations) == 1
+
+
+@pytest.mark.browser
+def test_a_refused_question_does_not_lose_the_conversation(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    ask(page)
+    expect(page.locator(".answer")).to_have_count(1)
+    page.locator("#question").evaluate("field => field.removeAttribute('maxlength')")
+    ask(page, "a" * 1001)
+    expect(page.locator(".reply .warning")).to_be_visible()
+    page.reload()
+    expect(page.locator(".answer")).to_have_count(1)
+
+
+@pytest.mark.browser
 def test_stop_ends_the_waiting(chunks: list[Chunk], open_page: OpenPage) -> None:
     model = SlowModel()
-    page = open_page(make_service(chunks, model))
+    service = make_service(chunks, model)
+    page = open_page(service)
     ask(page)
     expect(page.get_by_role("heading", name="Closest pages")).to_be_visible()
     page.get_by_role("button", name="Stop").click()
@@ -147,29 +239,39 @@ def test_stop_ends_the_waiting(chunks: list[Chunk], open_page: OpenPage) -> None
     expect(page.locator("details")).to_have_count(3)  # the pages stay
     model.may_finish.set()
 
+    # The server cannot know if a person stopped or lost the connection, so it keeps the answer.
+    def is_kept() -> bool:
+        with service.conversations() as store:
+            assert isinstance(store, FakeConversationStore)
+            (exchanges,) = store.conversations.values()
+            return len(exchanges) == 1
+
+    wait_until(is_kept)
     page.get_by_role("button", name="Ask again").click()
     expect(page.locator(".answer")).to_contain_text("On Fridays")
+    page.reload()
+    expect(page.locator(".answer")).to_have_count(2)
 
 
 @pytest.mark.browser
 def test_problems_and_warnings_are_shown(chunks: list[Chunk], open_page: OpenPage) -> None:
     page = open_page(make_service(chunks, ModelError("private")))
     ask(page)
-    expect(page.locator(".warning")).to_contain_text("cannot write an answer")
+    expect(page.locator(".reply .warning")).to_contain_text("cannot write an answer")
     expect(page.get_by_text("private")).to_have_count(0)
 
     busy = make_service(chunks, questions_at_once=1)
     page = open_page(busy)
     with busy.place():
         ask(page)
-        expect(page.locator(".warning")).to_contain_text("try again")
+        expect(page.locator(".reply .warning")).to_contain_text("try again")
 
     page = open_page(make_service(chunks, "On 99 days [1][9]"))
     ask(page, "dogs\0")
-    expect(page.locator(".warning")).to_contain_text("contains a character that is not text")
+    expect(page.locator(".reply .warning")).to_contain_text("contains a character that is not text")
     page.reload()
     ask(page)
-    expect(page.locator(".warning")).to_contain_text(["99", "a page that we do not have"])
+    expect(page.locator(".reply .warning")).to_contain_text(["99", "a page that we do not have"])
 
 
 @pytest.mark.browser
@@ -177,11 +279,13 @@ def test_a_lost_connection_is_explained(chunks: list[Chunk], open_page: OpenPage
     page = open_page(make_service(chunks))
     page.route("**/stream", lambda route: route.fulfill(body="event: pages\ndata: []\n\n"))
     ask(page)
-    expect(page.locator(".warning")).to_have_text("The connection was lost. Please ask again.")
+    expect(page.locator(".reply .warning")).to_have_text(
+        "The connection was lost. Please ask again."
+    )
     page.unroute("**/stream")
     page.route("**/stream", lambda route: route.abort())
     ask(page)
-    expect(page.locator(".warning").last).to_contain_text("cannot be reached")
+    expect(page.locator(".reply .warning").last).to_contain_text("cannot be reached")
 
 
 @pytest.mark.browser

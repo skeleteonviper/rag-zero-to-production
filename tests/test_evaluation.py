@@ -109,9 +109,10 @@ def test_question_with_a_wrong_belief(answer: str, correct: bool) -> None:
     assert is_correct(question, answered(answer)) is correct
 
 
-def test_real_questions_fit_the_real_handbook() -> None:
+@pytest.mark.parametrize("name", ["questions.toml", "follow_ups.toml"])
+def test_real_questions_fit_the_real_handbook(name: str) -> None:
     chunks = read_folder(PROJECT / "data" / "handbook")
-    assert load_questions(PROJECT / "data" / "evaluation" / "questions.toml", chunks)
+    assert load_questions(PROJECT / "data" / "evaluation" / name, chunks)
 
 
 @pytest.mark.parametrize(

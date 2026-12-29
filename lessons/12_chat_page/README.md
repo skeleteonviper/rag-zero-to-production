@@ -49,7 +49,7 @@ Five small files, and no framework:
 |---|---|
 | [index.html](../../src/handbook_assistant/api/page/index.html) | What is on the page. Start here |
 | [chat.css](../../src/handbook_assistant/api/page/chat.css) | How it looks, on light and dark screens |
-| [stream.js](../../src/handbook_assistant/api/page/stream.js) | Sends the question, and reads the events from [lesson 11](../11_api_with_streaming/README.md) one by one |
+| [stream.js](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/stream.js) | Sends the question, and reads the events from [lesson 11](../11_api_with_streaming/README.md) one by one |
 | [chat.js](../../src/handbook_assistant/api/page/chat.js) | Shows each event on the page |
 | [icon.svg](../../src/handbook_assistant/api/page/icon.svg) | The small picture in the browser's tab |
 
@@ -99,4 +99,4 @@ A page can look right in the code and still not work. So the tests start the rea
 2. Stop the database with `docker compose stop` and ask. What does a person see, and what does the terminal say? Start it again with `docker compose start`.
 3. Change the colours at the top of `chat.css`. Then run `uv run pytest --no-cov tests/test_chat_page.py`. Can everybody still read the page?
 
-**Next:** Lesson 13 lets the assistant remember the conversation.
+**Next:** [Lesson 13](../13_conversation_memory/README.md) lets the assistant remember the conversation.

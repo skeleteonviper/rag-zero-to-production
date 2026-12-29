@@ -1,0 +1,8 @@
+# Follow-up questions for the tests, about the test handbook.
+[[questions]]
+id = "only-friday"
+kind = "follow_up"
+question = "Only then?"
+source = "holidays.md > Pets"
+facts = ["Fridays|Friday"]
+earlier = [{ question = "When may dogs come to the office?", answer = "On Fridays." }]

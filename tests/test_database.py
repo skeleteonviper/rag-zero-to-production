@@ -7,24 +7,35 @@ and remove it afterwards, so they never touch the stored handbook.
 import time
 from collections.abc import Iterator
 from contextlib import ExitStack, closing
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from handbook_assistant import cli
+from handbook_assistant.answer_check import check_answer
+from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import open_service
 from handbook_assistant.chunk_store import (
     PostgresChunkStore,
     StoredDocument,
-    open_chunk_store_pool,
+    borrow_chunk_store,
 )
-from handbook_assistant.database import connect
+from handbook_assistant.conversation_store import PostgresConversationStore, StoredExchange
+from handbook_assistant.database import connect, open_pool
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import DatabaseError, DocumentError, ModelError
+from handbook_assistant.errors import (
+    DatabaseError,
+    DocumentError,
+    ModelError,
+    UnknownConversationError,
+)
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
 
@@ -343,9 +354,9 @@ def test_many_requests_share_a_few_connections(
     connection: psycopg.Connection, settings: Settings
 ) -> None:
     store_pieces(connection)
-    with open_chunk_store_pool(settings, 5) as borrow_store:
+    with open_pool(settings, 5) as pool:
         with ExitStack() as together:
-            stores = [together.enter_context(borrow_store()) for _ in range(5)]
+            stores = [together.enter_context(borrow_chunk_store(pool, settings)) for _ in range(5)]
             assert [store.count_chunks() for store in stores] == [3] * 5
         # The database restarts, or cuts a connection that was not used for a long time.
         connection.execute(
@@ -354,9 +365,65 @@ def test_many_requests_share_a_few_connections(
         )
         connection.commit()
         started = time.monotonic()
-        with borrow_store() as store:
+        with borrow_chunk_store(pool, settings) as store:
             assert store.count_chunks() == 3
         assert time.monotonic() - started < 5  # not one failed attempt after the other
+
+
+def test_conversations_are_kept_and_deleted(connection: psycopg.Connection) -> None:
+    store = PostgresConversationStore(connection)
+    first, second = store.create(), store.create()
+    # "\u0000" is the character that PostgreSQL refuses in texts. A model could write it.
+    answer = check_answer("dogs?", "On 9 Fridays [1][7]\0", PIECES)
+    exchanges = [StoredExchange(f"dogs {number}?", "dogs?", answer) for number in range(4)]
+    for exchange in exchanges:
+        store.add(first, exchange)
+    store.add(second, exchanges[0])
+
+    kept = store.exchanges(first)
+    assert [one.question for one in kept] == ["dogs 0?", "dogs 1?", "dogs 2?", "dogs 3?"]
+    assert [one.question for one in store.exchanges(first, last=2)] == ["dogs 2?", "dogs 3?"]
+    # Everything comes back, only without the text that did not pass our check.
+    assert kept[0].answer == replace(answer, model_text="")
+    assert kept[0].answer.unknown_numbers == ["9"]
+
+    store.delete(first)
+    assert len(store.exchanges(second)) == 1
+    assert connection.execute("SELECT count(*) FROM exchanges").fetchone() == (1,)
+    for use in (store.exchanges, store.delete, lambda gone: store.add(gone, exchanges[0])):
+        with pytest.raises(UnknownConversationError):
+            use(first)
+
+
+def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
+    store = PostgresConversationStore(connection)
+    store.check_ready()
+    command.downgrade(alembic_config(), "0003")
+    with pytest.raises(DatabaseError, match="alembic upgrade head"):
+        store.check_ready()
+    command.upgrade(alembic_config(), "head")
+
+
+def test_a_conversation_over_the_real_web_api(
+    connection: psycopg.Connection, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store_pieces(connection)
+    model = FakeChatModel("Dogs may come [1]")
+    embeddings = SimpleNamespace(embed_question=lambda question: [1.0, 0.0])
+    monkeypatch.setattr("handbook_assistant.api.service.create_chat_model", lambda *_: model)
+    monkeypatch.setattr(
+        "handbook_assistant.api.service.create_embedding_model", lambda *_: embeddings
+    )
+    options = {"embedding_model_name": "test-model", "reranker_provider": "none"}
+    with open_service(settings.model_copy(update=options)) as service:
+        client = TestClient(create_app(service), base_url="http://127.0.0.1")
+        conversation_id = client.post("/api/v1/conversations").json()["id"]
+        for question in ("Dogs?", "And now?"):
+            body = {"question": question, "conversation_id": conversation_id}
+            assert client.post("/api/v1/answers", json=body).status_code == 200
+        kept = client.get(f"/api/v1/conversations/{conversation_id}").json()["exchanges"]
+    assert [one["question"] for one in kept] == ["Dogs?", "And now?"]
+    assert kept[1]["answer"]["understood_as"] == "Dogs may come [1]"  # what the fake model says
 
 
 def test_the_web_api_waits_for_a_database_that_is_not_running(

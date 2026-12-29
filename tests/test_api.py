@@ -12,7 +12,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from api_support import SlowModel, make_service, running, wait_until
+from api_support import FakeConversationStore, SlowModel, make_service, running, wait_until
 from handbook_assistant import cli
 from handbook_assistant.api import server
 from handbook_assistant.api.application import create_app
@@ -50,6 +50,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
     answer = reply.json()
     (page,) = answer.pop("pages")
     assert answer == {
+        "understood_as": "When may dogs come?",
         "outcome": "answered",
         "text": "On Fridays [1]",
         "unknown_numbers": [],
@@ -78,8 +79,9 @@ def test_the_stream_shows_pages_first_and_then_the_answer(chunks: list[Chunk]) -
     client = visit(make_service(chunks))
     reply = client.post(STREAM, json=QUESTION)
     assert reply.headers["content-type"].startswith("text/event-stream")
-    (first, pages), (second, answer) = read_events(reply.text)
-    assert (first, second) == ("pages", "answer")
+    names, (question, pages, answer) = zip(*read_events(reply.text), strict=True)
+    assert names == ("question", "pages", "answer")
+    assert question == {"understood_as": "When may dogs come?"}
     assert [page["number"] for page in pages] == [1, 2, 3]
     assert answer == client.post(ANSWERS, json=QUESTION).json()
 
@@ -137,7 +139,7 @@ def test_failures_are_explained_without_details(
     # The stream has already started with status 200, so the same problem comes as an event.
     caplog.clear()
     reply = client.post(STREAM, json=QUESTION)
-    assert [name for name, _ in read_events(reply.text)] == ["pages", "problem"]
+    assert [name for name, _ in read_events(reply.text)] == ["question", "pages", "problem"]
     assert read_events(reply.text)[-1][1] == problem
     assert str(error) in caplog.text  # the people who run the server need the details
 
@@ -151,6 +153,7 @@ def test_the_description_says_what_is_really_sent(chunks: list[Chunk]) -> None:
             assert list(replies[status]["content"]) == ["application/problem+json"]
     events = replies["200"]["content"]["text/event-stream"]["itemSchema"]["oneOf"]
     assert [event["properties"]["event"]["const"] for event in events] == [
+        "question",
         "pages",
         "answer",
         "problem",
@@ -220,8 +223,137 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
             return "On Fridays [1]"
 
     settings = Settings(embedding_model_name="test-model")
-    service = QuestionService(settings, borrow_store, FakeEmbeddingModel(), None, WatchingModel())
+    conversations = FakeConversationStore()
+    service = QuestionService(
+        settings,
+        borrow_store,
+        lambda: nullcontext(conversations),
+        FakeEmbeddingModel(),
+        None,
+        WatchingModel(),
+    )
     assert visit(service).post(ANSWERS, json=QUESTION).status_code == 200
+
+
+# --- Conversations ---
+
+
+class TalkingModel:
+    """Completes a question when it is asked to, and answers all others."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def reply(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return "May dogs come in August?" if "CONVERSATION" in prompt else "On Fridays [1]"
+
+
+CONVERSATIONS = "/api/v1/conversations"
+
+
+@pytest.mark.parametrize("address", [ANSWERS, STREAM])
+def test_a_follow_up_question_is_completed(chunks: list[Chunk], address: str) -> None:
+    model = TalkingModel()
+    client = visit(make_service(chunks, model))
+    started = client.post(CONVERSATIONS)
+    assert started.status_code == 201
+    conversation = {"conversation_id": started.json()["id"]}
+
+    client.post(address, json=QUESTION | conversation)
+    assert len(model.prompts) == 1  # the first question has nothing before it
+    reply = client.post(address, json={"question": "And in August?"} | conversation)
+    answer = reply.json() if address == ANSWERS else read_events(reply.text)[-1][1]
+    assert answer["understood_as"] == "May dogs come in August?"
+    assert "Employee: When may dogs come?\nAssistant: On Fridays\n" in model.prompts[1]
+    assert "QUESTION\nMay dogs come in August?" in model.prompts[2]
+
+    # Everything is kept, and the next question builds on the completed one.
+    kept = client.get(f"{CONVERSATIONS}/{started.json()['id']}")
+    assert kept.headers["cache-control"] == "no-store"
+    assert [one["question"] for one in kept.json()["exchanges"]] == [
+        "When may dogs come?",
+        "And in August?",
+    ]
+    assert kept.json()["exchanges"][-1]["answer"] == answer
+    client.post(address, json={"question": "Why?"} | conversation)
+    assert "Employee: May dogs come in August?" in model.prompts[3]
+
+
+def test_a_number_that_the_model_added_to_the_question_is_not_trusted(
+    chunks: list[Chunk],
+) -> None:
+    class InventingModel:
+        def reply(self, prompt: str) -> str:
+            if "CONVERSATION" in prompt:
+                return "May 77 dogs come?"
+            return "77 dogs may come [1]"
+
+    client = visit(make_service(chunks, InventingModel()))
+    conversation = {"conversation_id": client.post(CONVERSATIONS).json()["id"]}
+    client.post(ANSWERS, json=QUESTION | conversation)
+    for typed, unknown in (("And more?", ["77"]), ("And 77?", [])):
+        answer = client.post(ANSWERS, json={"question": typed} | conversation).json()
+        assert (answer["understood_as"], answer["unknown_numbers"]) == (
+            "May 77 dogs come?",
+            unknown,
+        )
+
+
+def test_an_answer_is_shown_even_if_it_cannot_be_kept(
+    chunks: list[Chunk], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(*_: object) -> None:
+        raise DatabaseError("private address")
+
+    client = visit(make_service(chunks))
+    conversation = {"conversation_id": client.post(CONVERSATIONS).json()["id"]}
+    monkeypatch.setattr(FakeConversationStore, "add", fail)
+    reply = client.post(ANSWERS, json=QUESTION | conversation)
+    assert reply.json()["text"] == "On Fridays [1]"
+    assert "could not be kept in its conversation: private address" in caplog.text
+
+
+def test_a_question_without_a_conversation_is_not_kept(chunks: list[Chunk]) -> None:
+    service = make_service(chunks)
+    visit(service).post(ANSWERS, json=QUESTION)
+    with service.conversations() as store:
+        assert isinstance(store, FakeConversationStore)
+        assert store.conversations == {}
+
+
+def test_a_failed_question_is_not_kept(chunks: list[Chunk]) -> None:
+    client = visit(make_service(chunks, ModelError("down")))
+    address = f"{CONVERSATIONS}/{client.post(CONVERSATIONS).json()['id']}"
+    client.post(ANSWERS, json=QUESTION | {"conversation_id": address.split("/")[-1]})
+    assert client.get(address).json()["exchanges"] == []
+
+
+def test_a_deleted_conversation_is_gone(chunks: list[Chunk]) -> None:
+    client = visit(make_service(chunks))
+    conversation_id = client.post(CONVERSATIONS).json()["id"]
+    address = f"{CONVERSATIONS}/{conversation_id}"
+    assert client.delete(address).status_code == 204
+    asked = QUESTION | {"conversation_id": conversation_id}
+    for reply in (client.get(address), client.delete(address), client.post(ANSWERS, json=asked)):
+        assert reply.status_code == 404
+        assert reply.json()["detail"] == "This conversation does not exist any more."
+        assert "retry-after" not in reply.headers  # trying again would not help
+    ((name, problem),) = read_events(client.post(STREAM, json=asked).text)
+    assert (name, problem["status"]) == ("problem", 404)
+    assert client.get(f"{CONVERSATIONS}/1").status_code == 422  # not an id at all
+
+
+def test_deleting_while_the_model_writes_is_no_problem(chunks: list[Chunk]) -> None:
+    class DeletingModel:
+        def reply(self, prompt: str) -> str:
+            assert client.delete(f"{CONVERSATIONS}/{conversation_id}").status_code == 204
+            return "On Fridays [1]"
+
+    client = visit(make_service(chunks, DeletingModel()))
+    conversation_id = client.post(CONVERSATIONS).json()["id"]
+    asked = QUESTION | {"conversation_id": conversation_id}
+    assert client.post(ANSWERS, json=asked).json()["text"] == "On Fridays [1]"
 
 
 # --- With a real web server ---
@@ -232,7 +364,8 @@ def test_pages_arrive_early_and_a_person_who_leaves_frees_the_place(chunks: list
     service = make_service(chunks, model, questions_at_once=1)
     with running(service) as address, httpx.Client(base_url=address, timeout=20) as client:
         with client.stream("POST", STREAM, json=QUESTION) as reply:
-            assert next(reply.iter_lines()) == "event: pages"  # the model has not finished
+            lines = reply.iter_lines()
+            assert "event: pages" in lines  # the model has not finished
             assert model.started.wait(20)
             assert client.post(ANSWERS, json=QUESTION).status_code == 503
             assert client.get("/health/live").status_code == 200  # others are not blocked

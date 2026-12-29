@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 13 walkthrough: Conversation memory</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 13: Conversation memory</b><div id="steps"><span>1 Problem</span><span>2 Complete</span><span>3 Measure</span><span>4 Keep</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>What is the hotel limit per night in Oslo?
+<b>190 euros per night [1].</b>
+</span><span data-in="1:0">
+What about Vienna?
+<b>Which hotel? Which limit?</b>
+</span></div>
+</div>
+
+<!-- 2. Complete the question first -->
+<div class="scene" id="complete">
+  <div>
+    <div class="label" style="left:20px;top:0px">Before the search</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">What about Vienna?</div><div class="sub">and the conversation</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">writes it again</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:44px;width:344px;height:180px"><div class="big good" style="font-size:36px">complete question</div><div class="sub">hotel limit in Vienna</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Then as always</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">answer</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">check</div></div>
+  </div>
+</div>
+
+<!-- 3. Why not send the whole conversation? -->
+<div class="scene" id="why">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">Search must find the page first</div><div class="sub">before any model can read it</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">An old answer is not a source</div><div class="sub">a mistake would be repeated</div></div>
+</div>
+
+<!-- 4. Show how it was understood -->
+<div class="scene" id="show">
+  <img src="../conversation.png" alt="The chat page: two questions, and above the second answer the line Understood as, with the completed question" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -400px">
+</div>
+
+<!-- 5. Does it help? -->
+<div class="scene" id="measure">
+  <table><tr><th>Right page found</th><th>As typed</th><th>Completed</th></tr>
+    <tr class="on"><td>20 follow-up questions</td><td>13</td><td>18</td></tr>
+    <tr class=""><td>6 new topics</td><td>6</td><td>6</td></tr>
+    <tr class="" data-in="1:0"><td>a version that we refused</td><td>PRT-71</td><td>became VPN-821</td></tr>
+  </table>
+</div>
+
+<!-- 6. The conversation is kept -->
+<div class="scene" id="keep">
+  <table><tr><th>Where</th><th>What</th></tr>
+    <tr class=""><td>the database</td><td>questions, answers and their pages</td></tr>
+    <tr class=""><td>the browser</td><td>only a long random id</td></tr>
+    <tr class="on" data-in="1:0"><td>the delete button</td><td>removes everything for good</td></tr>
+  </table>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Complete the question, then search</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Show how you understood it</div><div class="sub">a person notices a mistake</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 14: work in the background</div><div class="sub">for large documents</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 13", title: "Conversation memory", line: "Understand a follow-up question" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "The first question is complete.", say: "Somebody asks about the hotel limit in Oslo, and gets the answer.", seconds: 5.5 },
+    { show: "The second one needs the first.", say: "Then they ask: what about Vienna? A person understands that. Our search does not, because the words hotel and limit are missing.", seconds: 10 }] },
+  { id: "complete", step: 2, captions: [
+    { show: "The model writes the question again.", say: "So the model first writes the question again, with the help of the conversation. Now it is complete.", seconds: 7.75 },
+    { show: "Everything after that stays the same.", say: "After that, everything works as before: search, answer, and check.", seconds: 6.25 }] },
+  { id: "why", step: 2, captions: [
+    { show: "Search comes first.", say: "Why not give the whole conversation to the model that answers? Because the search must find the right page first.", seconds: 8 },
+    { show: "Only the handbook is a source.", say: "And an old answer is not a source. If it was wrong, the mistake would be repeated.", seconds: 6.75 }] },
+  { id: "show", step: 2, captions: [
+    { show: "Understood as: the complete question.", say: "The model can misunderstand. So the page shows how the question was understood, and you notice it at once.", seconds: 8.25 }] },
+  { id: "measure", step: 3, captions: [
+    { show: "From 13 to 18 of 20.", say: "Does it help? For twenty follow-up questions, we found the right page thirteen times before, and eighteen times now.", seconds: 9 },
+    { show: "Never change a code.", say: "One version completed more questions, but it changed the error code of a person. We refused it, and our code now checks that no number gets lost.", seconds: 10.5 }] },
+  { id: "keep", step: 4, captions: [
+    { show: "Close the page and come back.", say: "The conversation is in the database, and the browser only remembers its id. So you can close the page, and come back later.", seconds: 9.5 },
+    { show: "Delete means delete.", say: "And if you delete it, it is gone for good.", seconds: 4 }] },
+  { id: "takeaway", captions: [
+    { show: "Complete the question, then search.", say: "Remember: complete the question first, and then search.", seconds: 5.25 },
+    { show: "Show how you understood it.", say: "And show how you understood it.", seconds: 3.25 },
+    { show: "Next, lesson 14: background work.", say: "Next, in lesson fourteen, large documents are prepared in the background.", seconds: 6.25 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

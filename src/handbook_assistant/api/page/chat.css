@@ -44,6 +44,14 @@ header {
   border-bottom: 1px solid var(--line);
 }
 
+#delete {
+  margin-top: 0.75rem;
+}
+
+#notice {
+  margin: 0; /* without a text, it takes no space */
+}
+
 h1 {
   margin: 0;
   font-size: 1.25rem;

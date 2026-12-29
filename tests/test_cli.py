@@ -220,6 +220,20 @@ def test_evaluate_answers_accepts_an_honest_no(
     assert row.split()[-2:] == ["1/1", "-"]
 
 
+def test_evaluate_follow_up_questions(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    shutil.copy(TEST_QUESTIONS.with_name("follow_ups.toml"), evaluation_folder)
+    monkeypatch.setenv("SEARCH_LIMIT", "1")
+    use_model(monkeypatch, "Dogs only on Fridays? [1]")
+    assert cli.main(["evaluate", "--follow-ups"]) == 0
+    before, after = capsys.readouterr().out.split("COMPLETED")
+    assert "Not found:\n    Only then?" in before
+    assert "Only then?\n     -> Dogs only on Fridays? [1]" in after
+    assert "Not found:" not in after
+    assert "ok    Dogs only on Fridays? [1]" in after
+
+
 def test_check_fails_when_search_gets_worse(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
 ) -> None:

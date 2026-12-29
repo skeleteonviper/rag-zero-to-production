@@ -1,23 +1,23 @@
 """Keep the pieces of the handbook and their embeddings, and find the closest ones.
 
-The rest of the application only knows `ChunkStore`. All SQL, the language of the database, is
+The rest of the application only knows `ChunkStore`. All its SQL, the language of the database, is
 in this file.
 """
 
 import re
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import AbstractContextManager, closing, contextmanager, suppress
 from dataclasses import dataclass
 from typing import Protocol
 
 import psycopg
+from psycopg_pool import ConnectionPool
 
 from handbook_assistant.database import (
     borrow_connection,
     connect,
     explain_problems,
-    open_pool,
 )
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding
@@ -309,15 +309,7 @@ def open_chunk_store(settings: Settings) -> Iterator[ChunkStore]:
 
 
 @contextmanager
-def open_chunk_store_pool(
-    settings: Settings, connections: int
-) -> Iterator[Callable[[], AbstractContextManager[ChunkStore]]]:
-    """Share a few connections between many requests. Returns a function that borrows one."""
-    with open_pool(settings, connections) as pool:
-
-        @contextmanager
-        def borrow_store() -> Iterator[ChunkStore]:
-            with borrow_connection(pool, settings) as connection:
-                yield PostgresChunkStore(connection)
-
-        yield borrow_store
+def borrow_chunk_store(pool: ConnectionPool, settings: Settings) -> Iterator[ChunkStore]:
+    """Take a shared connection for a moment. The web API uses this."""
+    with borrow_connection(pool, settings) as connection:
+        yield PostgresChunkStore(connection)
