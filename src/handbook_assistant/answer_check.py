@@ -23,7 +23,7 @@ UNCONFIRMED = (
 CITATION = re.compile(
     r"""(?<!\s)(?P<space>\s*)\\?[\[【]\s*
     (?P<numbers>(?:sources?:?\s*)?\d{1,3}(?:\s*(?:,\s*and|[,;&\u2013-]|and)\s*(?:sources?\s*)?\d{1,3})*)
-    (?:†[^\[\]【】\n]*)?\s*\\?[\]】]""",
+    (?:†[^\[\]【】\n]*|\s*)\\?[\]】]""",
     re.IGNORECASE | re.VERBOSE,
 )
 

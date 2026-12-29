@@ -202,7 +202,7 @@ Lesson 6 will divide long texts by itself.
 ## Limits
 
 - **Full marks do not mean perfect search.** Our handbook has only 9 pieces. With thousands of pages it gets much harder, so the question set must grow with it.
-- **"Correct" means that the expected facts are there.** We also read every answer. Two of the 26 had a small flaw that the check cannot see: one added a rule about passwords that nobody asked for, and one said "full-time employees" where the handbook says "employees". Lesson 10 measures this.
+- **"Correct" means that the expected facts are there.** We also read every answer. Two of the 26 had a small flaw that the check cannot see: one added a rule about passwords that nobody asked for, and one said "full-time employees" where the handbook says "employees". The exam still cannot see this after lesson 10, so we keep reading the answers.
 - **Exact codes and names** can be harder to find by meaning. Lesson 8 combines both kinds of search.
 - **Two models need more memory.** On our 8 GB laptop, an answer took 12 to 14 seconds with the answer model alone, and 15 to 18 seconds with both loaded. The first question takes longer, because the models have to start. We only timed a few questions.
 - **Every command reads the whole handbook again.** With 9 pieces that takes seconds. With a large handbook it would take far too long.

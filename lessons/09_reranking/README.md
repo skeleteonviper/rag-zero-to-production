@@ -148,4 +148,4 @@ You do not need to run `ingest` again, because the reranker stores nothing. Do m
 2. In `search.py`, change `RERANK_CANDIDATES` to 5 and run `uv run handbook evaluate`. Which questions are lost, and why? Undo it afterwards.
 3. Find a question where the reranker is wrong. What could have confused it?
 
-**Next:** Lesson 10 makes sure that you can trust the answers.
+**Next:** [Lesson 10](../10_answers_you_can_trust/README.md) checks every answer before a person sees it.

@@ -175,7 +175,7 @@ GitHub does not test the answers, because that needs a model and takes minutes. 
 
 - **26 questions is a small exam.** One question more or less is not proof of anything. The set must grow with real questions.
 - **We wrote the questions and know the handbook,** so real employees will surprise us.
-- **The answer check only looks for the expected facts.** It can miss a wrong sentence next to a right one, or a wrong source number. Lesson 10 measures those.
+- **The answer check only looks for the expected facts.** It can miss a wrong sentence next to a right one, or a wrong source number. Lesson 10 also measures the source. Wrong extra sentences are still only found by reading the answers.
 - **Your answer score may differ,** because models and computers differ. The search score should be the same.
 
 ## Try it yourself

@@ -59,8 +59,11 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 6 (PDF and Word files, 15 harder questions) | 33 of 33 | 41 of 41 |
 | 8 (exact codes and names, 13 new questions) | 43 of 45 | 51 of 54 |
 | 9 (the best results are read again) | 45 of 45 | 53 of 54 |
+| 10 (every answer is checked, 7 new questions) | 49 of 49 | 54 of 61 |
 
-Nine of the 54 questions have no answer in the handbook, so search is measured on the other 45. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search finds the right piece for all 45, although the model now reads 3 pieces instead of 5. One of those two answers is still wrong, because the model contradicts itself.
+Twelve of the 61 questions have no answer in the handbook, so search is measured on the other 49. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search found the right piece for all 45 questions of that time, although the model now reads 3 pieces instead of 5. One of those two answers was still wrong, because the model contradicted itself.
+
+Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: 48 of 49. Of the 7 answers that count as wrong, 4 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains them.
 
 ## Start learning here
 
@@ -112,7 +115,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 7 | [Keeping the index correct](lessons/07_keep_index_correct/README.md) | Files change or are deleted, but old answers stay | Done |
 | 8 | [Hybrid search](lessons/08_hybrid_search/README.md) | Meaning search misses exact codes and names | Done |
 | 9 | [Reranking](lessons/09_reranking/README.md) | The right piece is found but not at the top | Done |
-| 10 | Answers you can trust | Wrong citations and made-up answers | |
+| 10 | [Answers you can trust](lessons/10_answers_you_can_trust/README.md) | Wrong citations and made-up answers | Done |
 | | **Part 3: Make it an app** | | |
 | 11 | API with streaming | Only one person can use it, and they wait in silence | |
 | 12 | Chat page | Employees do not use a terminal | |

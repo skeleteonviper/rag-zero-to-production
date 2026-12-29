@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 10 walkthrough: Answers you can trust</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 10: Answers you can trust</b><div id="steps"><span>1 Problem</span><span>2 Check</span><span>3 Rules</span><span>4 Results</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; uv run handbook ask "I forgot to hand in a bill from two
+  months ago. Who can still approve it?"
+
+  Late claims require approval from the
+  <b>finance director</b> [2] (...)
+</span><span data-in="1:0">  <b>I could not find that in the handbook.</b>
+</span></div>
+</div>
+
+<!-- 2. Check every answer -->
+<div class="scene" id="check">
+  <div>
+    <div class="label" style="left:20px;top:70px">Before a person reads it</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">model</div><div class="sub">writes an answer</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">check</div><div class="sub">ordinary code</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">person</div><div class="sub">reads the result</div></div>
+  </div>
+</div>
+
+<!-- 3. What the person sees -->
+<div class="scene" id="sees">
+  <table><tr><th>The model wrote</th><th>The person sees</th></tr>
+    <tr class="on"><td>an answer with real sources</td><td>the answer, and its pages</td></tr>
+    <tr class=""><td>"I could not find that"</td><td>the same, and the closest pages</td></tr>
+    <tr class="" data-in="1:0"><td>both at once, or no real source</td><td>"I am not sure", and the closest pages</td></tr>
+    <tr class="" data-in="2:0"><td>a number that is not in its sources</td><td>the answer, and a note to check it</td></tr>
+  </table>
+</div>
+
+<!-- 4. Clearer rules for the model -->
+<div class="scene" id="rules">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">Start with the answer</div><div class="sub">in one to three short sentences</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">A "no" is an answer too</div><div class="sub">business class is never possible, so say that</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Half an answer is better than none</div><div class="sub">give the part that is there, and say what is missing</div></div>
+</div>
+
+<!-- 5. Harder questions -->
+<div class="scene" id="exam">
+  <table><tr><th>Question</th><th>The mistake to avoid</th></tr>
+    <tr class=""><td>Paid days when my child is ill?</td><td>taking your own sick days</td></tr>
+    <tr class=""><td>How long for a camera, and which models?</td><td>not saying what is missing</td></tr>
+    <tr class=""><td>A hotel in Madrid?</td><td>missing "any other city"</td></tr>
+    <tr class="on" data-in="1:0"><td>Can I send my login to a colleague?</td><td>naming the wrong page</td></tr>
+  </table>
+</div>
+
+<!-- 6. A good score can hide a bad answer -->
+<div class="scene" id="hidden">
+  <table><tr><th>Wording</th><th>Score</th><th>With a wrong part</th></tr>
+    <tr class=""><td>Allows an extra sentence</td><td>56 of 61</td><td>9 answers</td></tr>
+    <tr class="on" data-in="1:0"><td>The rules we use</td><td>54 of 61</td><td>2 answers</td></tr>
+  </table>
+</div>
+
+<!-- 7. Did it help? -->
+<div class="scene" id="results">
+  <table><tr><th>Counted by the exam</th><th>Old rules</th><th>New rules</th></tr>
+    <tr class="on"><td>Handbook has the answer</td><td>46 of 49</td><td>48 of 49</td></tr>
+    <tr class="on"><td>Right source named</td><td>45 of 49</td><td>48 of 49</td></tr>
+    <tr class="" data-in="1:0"><td>Handbook has no answer</td><td>11 of 12</td><td>6 of 12</td></tr>
+  </table>
+</div>
+
+<!-- 8. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Check every answer with code</div><div class="sub">and say it openly when you are not sure</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">A check is not a proof</div><div class="sub">a wrong answer with a real source can still pass</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 11: a web address</div><div class="sub">many people can use the assistant</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 10", title: "Answers you can trust", line: "Check before a person reads it" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "The model gives the right answer.", say: "We ask about the forgotten bill again. The model gives the right answer: the finance director.", seconds: 7.5 },
+    { show: "Then it takes the answer back.", say: "But then it takes the answer back. What should a person believe?", seconds: 5.5 }] },
+  { id: "check", step: 2, captions: [
+    { show: "Ordinary code checks every answer.", say: "So ordinary code checks every answer first. It is free, and always gives the same result.", seconds: 7.5 }] },
+  { id: "sees", step: 2, captions: [
+    { show: "A clear answer, or a clear no.", say: "An answer with real sources is shown, with its pages. If nothing was found, we say so, and show the closest ones.", seconds: 9.5 },
+    { show: "Not sure? Then we do not show it.", say: "If an answer contradicts itself, or has no real source, we hide it, and say so.", seconds: 7 },
+    { show: "A strange number gets a note.", say: "If a number is not in the sources, a note says: check it.", seconds: 5.5 }] },
+  { id: "rules", step: 3, captions: [
+    { show: "Start with the answer.", say: "The model gets clearer rules too. First, start with the answer.", seconds: 6.25 },
+    { show: "A \"no\" is an answer too.", say: "Second, a no is an answer too. Business class is forbidden, but the model said it found nothing.", seconds: 8 },
+    { show: "Give the part that is there.", say: "Third, if only half of the answer is there, give it, and say what is missing.", seconds: 6.25 }] },
+  { id: "exam", step: 3, captions: [
+    { show: "Seven new questions, and they are harder.", say: "An easy exam proves nothing. So we add seven harder questions.", seconds: 6 },
+    { show: "The exam now checks the source too.", say: "One right answer named the wrong page. So the exam now checks the source too.", seconds: 6.5 }] },
+  { id: "hidden", step: 4, captions: [
+    { show: "The better score had more invented parts.", say: "We tried seven wordings, and compared every answer with the handbook. One had a better score, but nine answers with a wrong part.", seconds: 9.5 },
+    { show: "So we chose the rules that invent less.", say: "Our exam did not see that. So we chose the rules that invent less.", seconds: 6 }] },
+  { id: "results", step: 4, captions: [
+    { show: "More right answers, with the right source.", say: "Did it help? If the handbook has the answer, forty-eight of forty-nine are now right. And forty-eight name the right source.", seconds: 9.25 },
+    { show: "Honest answers in other words count as wrong.", say: "The last number is lower. The model often says no in its own words, and our strict exam counts that as wrong.", seconds: 8.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Check, and be open about doubt.", say: "Remember: check every answer, and say it when you are not sure.", seconds: 5.5 },
+    { show: "A check is not a proof.", say: "But a check is not a proof. A wrong answer with a real source can still pass.", seconds: 6.5 },
+    { show: "Next, lesson 11: a web address.", say: "Next, in lesson eleven, the assistant gets a web address.", seconds: 5.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

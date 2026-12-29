@@ -114,6 +114,7 @@ def test_explain_shows_all_steps(
     output = capsys.readouterr().out
     for step in ("SPLIT", "RETRIEVE", "AUGMENT", "GENERATE", "On Fridays [1]"):
         assert step in output
+    assert "The model wrote" not in output  # the answer already shows it
 
 
 def test_search_does_not_write_an_answer(
@@ -180,7 +181,7 @@ def test_evaluate_answers(
     assert "ok    Can I bring my puppy?" in output
     assert "WRONG Where is the zebra?" in output  # the answer should be "not found"
     assert "2/3     2/2" in output  # correct answers, and right sources
-    assert "Not the right source: holidays.md > Pets" not in output
+    assert "Not the right source" not in output  # the zebra has no right source to name
 
 
 def test_evaluate_answers_names_wrong_sources_and_numbers(

@@ -11,8 +11,9 @@ from handbook_assistant.prompt import NOT_FOUND, build_prompt
 PIECES = [
     Chunk(
         "travel.pdf > Hotels, page 7",
-        "Hotels\nA room may cost 2,500 euros a month. Arrive at 10:00. We pay 0.38 euros for "
-        "each kilometre, and 0.05 euros more with a colleague. Cancel three days before.",
+        "Hotels\nA room may cost 2,500 euros a month. Arrive at 10:00. Leave by 09:30. We "
+        "pay 0.38 euros for each kilometre, and 0.05 euros more with a colleague. Cancel three "
+        "days before.",
     ),
     Chunk("leave.md > Annual leave", "Annual leave\nYou get 24 days. They expire on 31 March."),
     Chunk("pets.md > Dogs", "Dogs\nDogs may come on Fridays."),
@@ -85,6 +86,8 @@ def test_a_doubtful_answer_is_not_shown(text: str) -> None:
         ("Yes [1, and 2].", "Yes [1][2].", [1, 2]),
         ("Yes [Source: 2].", "Yes [2].", [2]),
         ("Yes [0-2].", "Yes [1][2].", [1, 2]),
+        ("Yes [2], as in [2024].", "Yes [2], as in [2024].", [2]),  # a year is not a source
+        ("[9] Yes [2].", "Yes [2].", [2]),  # no blank is left at the start
         ("- Yes [1]\n- No [2]", "- Yes [1]\n- No [2]", [1, 2]),  # lines stay as they are
     ],
 )
@@ -110,6 +113,8 @@ def test_a_source_that_does_not_exist_is_removed_and_reported() -> None:
         ("It costs 500 euros [1].", ["500"]),  # only a part of the number
         ("Arrive at 10 o'clock, or 10:00 [1].", []),
         ("You get 5 cents more [1].", []),
+        ("Leave by 9:30 [1].", []),  # the source says 09:30
+        ("After day 3 2500 euros are due [1].", []),  # two numbers, not one
         ("Arrive at 10:30 [1].", ["10:30"]),
         ("It costs 1000 euros [1].", ["1000"]),  # not the time 10:00
         ("You get 0,38 euros, or 38 cents [1].", []),
@@ -125,7 +130,9 @@ def test_numbers_from_nowhere_are_reported(text: str, unknown: list[str]) -> Non
     assert check(text, "I worked 45 hours. Is that fine?").unknown_numbers == unknown
 
 
-@pytest.mark.parametrize("endless", ["\n" * 50_000, "[1†" * 20_000, "[1, " * 20_000])
+@pytest.mark.parametrize(
+    "endless", ["\n" * 50_000, "[1†" * 20_000, "[1†" + " " * 50_000, "[1, " * 20_000]
+)
 def test_endless_text_does_not_block_the_application(endless: str) -> None:
     started = time.monotonic()
     check(f"Yes [2].{endless}x")
