@@ -5,6 +5,7 @@ complete it with the help of the conversation. After that, everything works as f
 question, and the answer still comes only from the handbook, never from an earlier answer.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -17,6 +18,9 @@ EXCHANGES_TO_READ = 3
 
 # A completed question is short. If the model writes more, it did something else.
 LONGEST_QUESTION = 1000
+
+# Numbers and codes: "30", "VPN-821" or "4pm".
+WITH_DIGITS = re.compile(r"[\w-]*\d[\w-]*")
 
 QUOTATION_MARKS = ('"', "'", "\u201c", "\u201d")
 
@@ -39,9 +43,12 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     # Some models put quotation marks around it.
     if completed[:1] in QUOTATION_MARKS and completed[-1:] in QUOTATION_MARKS:
         completed = completed[1:-1].strip()
-    if completed.split() == question.split() or not 0 < len(completed) <= LONGEST_QUESTION:
+    # A lost number or code changes the question: "PRT-71" once became "VPN-821". Then it is better
+    # to search for what the person typed.
+    lost = [part for part in WITH_DIGITS.findall(question) if part not in completed]
+    if lost or completed.split() == question.split() or len(completed) > LONGEST_QUESTION:
         return question
-    return completed
+    return completed or question
 
 
 def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:
@@ -52,11 +59,13 @@ def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:
     )
     # After a change, measure: uv run handbook evaluate --follow-ups
     return (
-        "An employee talks with an assistant about the company rules. Write the employee's last "
-        "question again, so that a person who did not read the conversation understands it.\n"
-        "- Replace words such as it, that, there or he by what they mean in the conversation.\n"
-        "- If a part of the question is missing, take it from the conversation.\n"
-        "- If the question already makes sense alone, repeat it word for word.\n"
-        "- Do not answer the question. Reply only with the question.\n\n"
+        "Below is a conversation between an employee and an assistant, and the employee's last "
+        "question. Turn the last question into one complete question that makes sense alone.\n"
+        "- Keep what the employee asks now. Take from the conversation only what is missing, "
+        "such as the topic, a name or a place.\n"
+        "- If the last question starts another topic, or needs nothing from the conversation, "
+        "copy it without any change.\n"
+        "- Do not answer it, and add nothing that the employee did not mean. Reply only with "
+        "the question.\n\n"
         f"CONVERSATION\n{conversation}\n\nLAST QUESTION\n{question}"
     )

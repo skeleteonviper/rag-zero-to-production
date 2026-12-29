@@ -222,3 +222,107 @@ question = "What is her phone number?"
 earlier = [
     { question = "Who leads the People team?", answer = "Marta Lindqvist leads the People team." },
 ]
+
+# --- Written after we had chosen the instructions for the model. So these show how well it
+#     does with questions that did not help us to choose. ---
+
+[[questions]]
+id = "expire-when"
+kind = "follow_up"
+question = "When do they expire?"
+source = "leave.md > Annual leave"
+facts = ["March"]
+earlier = [
+    { question = "Can I keep unused annual leave for next year?", answer = "Yes, up to 5 unused days can be carried over." },
+]
+
+[[questions]]
+id = "tax-in-lisbon"
+kind = "follow_up"
+question = "Do I pay the city tax there on top?"
+source = "travel-policy.pdf > Hotels"
+passage = "City: Lisbon"
+facts = ["on top|in addition|extra"]
+earlier = [
+    { question = "What may a hotel in Lisbon cost per night?", answer = "The limit for a hotel in Lisbon is 130 euros per night." },
+]
+
+[[questions]]
+id = "other-buddy"
+kind = "follow_up"
+question = "Can I get another one?"
+source = "onboarding-guide.docx > Your buddy"
+facts = ["People team"]
+earlier = [
+    { question = "What is a buddy?", answer = "A buddy is an experienced colleague from another team who helps you in the first months." },
+]
+
+[[questions]]
+id = "landlord-how-fast"
+kind = "follow_up"
+question = "how fast do I get it"
+source = "forms.txt"
+passage = "Form P-41"
+facts = ["3|three"]
+earlier = [
+    { question = "My landlord wants proof that I work here. Which form is that?", answer = "Form P-41 is the certificate of employment, for example for a landlord." },
+]
+
+[[questions]]
+id = "from-spain"
+kind = "follow_up"
+question = "And from Spain?"
+source = "onboarding-guide.docx > How we work > Working hours and places"
+passage = "from another country"
+facts = ["20|twenty"]
+earlier = [
+    { question = "How many days a week may I work from home?", answer = "You may work from home up to 3 days a week." },
+]
+
+[[questions]]
+id = "bonus-when"
+kind = "follow_up"
+question = "When will I receive the money?"
+source = "onboarding-guide.docx > Your first six months > Bringing in friends"
+facts = ["6 months|six months"]
+earlier = [
+    { question = "What do I get if I recommend a friend and you hire them?", answer = "You receive 1,000 euros." },
+]
+
+[[questions]]
+id = "mailbox-after-buddy"
+kind = "new_topic"
+question = "My mailbox is full, how much fits in there?"
+source = "it-help.md > Error MAIL-305"
+facts = ["50"]
+earlier = [
+    { question = "How often do I meet my buddy?", answer = "You meet at least once a week during the first 2 months." },
+]
+
+[[questions]]
+id = "photos-after-leave"
+kind = "new_topic"
+question = "May a guest take photos in the office?"
+source = "visitor-rules.txt"
+passage = "Taking photos"
+facts = ["not"]
+earlier = [
+    { question = "How many days of paid sick leave do I get?", answer = "You get 10 days of paid sick leave a year." },
+    { question = "And with a certificate?", answer = "A doctor's certificate is needed when an absence lasts more than 3 working days." },
+]
+
+[[questions]]
+id = "bike-instead-of-car"
+kind = "no_answer"
+question = "And if I go by bike?"
+earlier = [
+    { question = "How much does the company pay per kilometre when I use my own car?", answer = "The company pays 0.38 euros for each kilometre." },
+]
+
+[[questions]]
+id = "buddy-gift"
+kind = "no_answer"
+question = "May I give them a present?"
+earlier = [
+    { question = "What is a buddy?", answer = "A buddy is an experienced colleague from another team who helps you in the first months." },
+]

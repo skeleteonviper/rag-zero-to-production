@@ -33,6 +33,18 @@ def test_only_the_last_exchanges_are_read() -> None:
 @pytest.mark.parametrize(
     ("reply", "completed"),
     [
+        ("How do I solve VPN-821?", "PRT-71 what now"),  # another code, so another question
+        ("How do I solve PRT-71?", "How do I solve PRT-71?"),
+    ],
+)
+def test_a_code_must_not_get_lost(reply: str, completed: str) -> None:
+    earlier = [Exchange("My laptop shows VPN-821", "Restart it [1].")]
+    assert complete_question(FakeChatModel(reply), earlier, "PRT-71 what now") == completed
+
+
+@pytest.mark.parametrize(
+    ("reply", "completed"),
+    [
         ('"What may a hotel\n in Vienna cost?"', "What may a hotel in Vienna cost?"),
         ("What may it\0cost?", "What may it cost?"),
         ('""', "And in Vienna?"),  # nothing useful, so keep what the person typed
