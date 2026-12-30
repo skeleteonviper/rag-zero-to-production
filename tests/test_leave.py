@@ -78,14 +78,42 @@ def test_the_model_prepares_the_days() -> None:
         {},
         {"first_day": "3 May", "last_day": "7 May"},
         {"first_day": "2027-05-07", "last_day": "2027-05-03"},  # the wrong way round
-        {"first_day": "2026-05-03", "last_day": "2026-05-07"},  # in the past
+        {"first_day": "2025-05-03", "last_day": "2025-05-07"},  # in the past
+        {"first_day": "2027-03-08", "last_day": "2027-03-09"},
         {"first_day": "2027-02-30", "last_day": "2027-02-31"},
-        {"first_day": "2026-05-03", "last_day": ""},
+        {"first_day": "2025-05-03", "last_day": ""},
         {"first_day": "", "last_day": "9999-12-31"},
     ],
 )
 def test_a_wrong_day_becomes_an_empty_field(written: dict[str, str]) -> None:
     assert prepare(written) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("message", "first_day", "last_day", "expected"),
+    [
+        ("Leave from 3 to 7 May, please", "2026-05-03", "2026-05-07", "2027-05-03 2027-05-07"),
+        ("Leave from 3 May, please", "2026-05-03", "", "2027-05-03 None"),
+        ("Leave from 3 to 7 May 2026, please", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from 3.5.26 to 7.5.26, please", "2026-05-03", "2026-05-07", "None None"),
+        # The day before yesterday is not meant for the next year.
+        ("Leave from 28 to 29 December", "2026-12-28", "2026-12-29", "None None"),
+        (
+            "Leave until 4 January, from tomorrow",
+            "2026-12-31",
+            "2027-01-04",
+            "2026-12-31 2027-01-04",
+        ),
+        ("Leave on 29 February, please", "2024-02-29", "2024-02-29", "None None"),
+    ],
+)
+def test_in_december_a_model_forgets_the_next_year(
+    message: str, first_day: str, last_day: str, expected: str
+) -> None:
+    model = FakeChatModel("", {"first_day": first_day, "last_day": last_day})
+    proposal = propose_leave(model, WORDS, message, [], date(2026, 12, 30))
+    assert proposal
+    assert f"{proposal.first_day} {proposal.last_day}" == expected
 
 
 def test_one_clear_day_is_kept() -> None:
@@ -445,7 +473,7 @@ def test_our_messages_are_a_fair_exam() -> None:
     assert len(messages.requests) - len(wanted) >= 10
     for one in wanted:
         if one.first_day and one.last_day:
-            assert wrong_dates(one.first_day, one.last_day, TODAY) == ""
+            assert wrong_dates(one.first_day, one.last_day, one.today or TODAY) == ""
     missed = [one.id for one in wanted if not may_want_leave(WORDS, one.message)]
     assert missed == ["no-word"]
 

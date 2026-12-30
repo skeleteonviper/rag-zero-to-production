@@ -30,6 +30,8 @@ PREPARED = (
 # Models are bad at counting days. So they get a small calendar, for "from Monday to Wednesday".
 CALENDAR_DAYS = 21
 
+LONG_AGO = timedelta(days=60)
+
 # Whoever asks for leave says when. "How many days of leave do I get?" has none of these, so it
 # does not wait for a second call to the model.
 WHEN = re.compile(
@@ -59,7 +61,8 @@ def propose_leave(
     """
     if not may_want_leave(words, message):
         return None
-    prompt = _build_prompt(message, earlier[-MESSAGES_TO_READ:], today)
+    earlier = earlier[-MESSAGES_TO_READ:]
+    prompt = _build_prompt(message, earlier, today)
     try:
         written = model.use_tool(prompt, LEAVE)
     except ModelUnavailableError:
@@ -71,6 +74,8 @@ def propose_leave(
     if written is None:
         return None
     first_day, last_day = (_read_day(written.get(name, "")) for name in LEAVE.fields)
+    if _has_old_year(first_day or last_day, [*earlier, message], today):
+        first_day, last_day = _year_later(first_day), _year_later(last_day)
     # Better an empty field than a wrong date, which is easy to overlook. If one day is missing, we
     # can still check the other one.
     known = first_day or last_day
@@ -95,6 +100,25 @@ def _read_day(text: str) -> date | None:
         return date.fromisoformat(text.strip())
     except ValueError:
         return None
+
+
+def _has_old_year(day: date | None, typed: Sequence[str], today: date) -> bool:
+    """Has the model taken a year that is over, although the person did not write a year?
+
+    In December, a small model often puts "3 May" into the year that is about to end. But a day that
+    has just passed can be meant like this, so we do not touch it.
+    """
+    if not day or today - day < LONG_AGO:
+        return False
+    year = re.compile(rf"\b{day.year}\b|[./-]{day:%y}\b")
+    return not any(year.search(text) for text in typed)
+
+
+def _year_later(day: date | None) -> date | None:
+    try:
+        return day and day.replace(year=day.year + 1)
+    except ValueError:
+        return None  # 29 February
 
 
 def _build_prompt(message: str, earlier: Sequence[str], today: date) -> str:

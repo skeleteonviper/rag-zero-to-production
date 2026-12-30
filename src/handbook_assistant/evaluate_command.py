@@ -265,7 +265,7 @@ def _measure_leave_requests(
     results = []
     started = time.monotonic()
     for message in messages.requests:
-        result = try_leave_message(assistant, words, messages.today, message)
+        result = try_leave_message(assistant, words, message.today or messages.today, message)
         results.append((message.wants_leave, result))
         right = result.right_choice and (result.right_days or not message.wants_leave)
         print(f"  {'ok   ' if right else 'WRONG'} {message.message}")

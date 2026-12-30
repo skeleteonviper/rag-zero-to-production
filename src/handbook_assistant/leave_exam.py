@@ -27,6 +27,7 @@ class LeaveMessage(BaseModel):
     message: str = Field(min_length=1)
     wants_leave: bool
     earlier: tuple[str, ...] = ()
+    today: date | None = None  # when it was written, if not on the day of the others
     first_day: date | None = None
     last_day: date | None = None
 
@@ -44,7 +45,7 @@ class LeaveMessageSet(BaseModel):
     """The content of the file with messages."""
 
     model_config = ConfigDict(extra="forbid")
-    today: date  # when all of them were written
+    today: date  # when they were written
     requests: list[LeaveMessage] = Field(min_length=1)
 
 
