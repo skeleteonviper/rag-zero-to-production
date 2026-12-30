@@ -75,7 +75,7 @@ the ticket and a line in the record, both or none
 
 **Two clicks make one ticket.** The ticket has its id already when the model prepares it. If the reply gets lost and the browser sends it again, the database sees the same id and creates nothing new. If Anna has changed the text in the meantime, the page tells her that the first text has already arrived. Else she would believe that the IT desk knows her change.
 
-**Nothing that you type is lost.** The browser keeps the text of the form until it is sent, also when you have to sign in again. Only the person who has written it gets it back.
+**A reload does not lose your text.** Also not when you have to sign in again. The browser keeps it until you send it, cancel it, delete the conversation or close the tab. Only the person who has written it gets it back.
 
 **The button is also there without the model.** Under every answer stands "Write to the IT desk". Somebody who still needs help does not have to find the right words, and it works when the model is down.
 
@@ -103,7 +103,7 @@ Open http://localhost:8000, sign in as `anna@example.com` with the password `try
 
 > My laptop shows VPN-821, and restarting did not help. Please open a ticket.
 
-![The chat page with a prepared ticket: a title and a description that Anna can change, a button to create it and one not to create it, and the closest pages](prepared-ticket.png)
+![The chat page with a prepared ticket: a title and a description that Anna can change, a button to create it and one not to create it](prepared-ticket.png)
 
 Read it, change something, and create it. Now sign out, and sign in as `dana@example.com` with the same password. Dana works at the IT desk. Open **Tickets** at the top:
 
@@ -113,9 +113,9 @@ Read it, change something, and create it. Now sign out, and sign in as `dana@exa
 
 ## Use it in your company
 
-`LOGIN_HELP_DESK` in `.env` names the groups that handle tickets. They come from your login service, like the groups in [lesson 16](../16_document_permissions/README.md). If it is empty, nobody would read the tickets. So then there are none: no button, and the model is never asked. Close the open tickets before you empty it, because afterwards nobody can.
+`LOGIN_HELP_DESK` in `.env` names the groups that handle tickets. They come from your login service, like the groups in [lesson 16](../16_document_permissions/README.md). The local login service of this project always has an IT desk. With your own login service, the setting can be empty. Then nobody would read the tickets, so there are none: no button, and the model is never asked. Close the open tickets before you empty it, because afterwards nobody can.
 
-You already have a system for tickets? Then write one class with the functions of `TicketStore` in [ticket_store.py](../../src/handbook_assistant/ticket_store.py), which talks to that system, and use it in `borrow_ticket_store`. Nothing else changes. Let it pass on the id, so that two clicks still make only one ticket.
+You already have a system for tickets? Then write one class with the functions of `TicketStore` in [ticket_store.py](../../src/handbook_assistant/ticket_store.py), which talks to that system, and use it in `borrow_ticket_store`. The pages stay the same. But three things are then up to you: pass on the id, so that two clicks still make only one ticket. Write the lines in the record. And delete old tickets in that system, and those of a person whom you forget.
 
 ## How good is it?
 
@@ -172,6 +172,7 @@ Each of them now has a test.
 - **One action, one step.** A request for leave needs a manager who says yes. That is lesson 20.
 - **A person can send 20 tickets in a day.** This protects the people at the IT desk. In the code it is `TICKETS_PER_DAY`.
 - **Not every model can do this.** It must know tools. If it does not, people still get answers and the button. We tested only the free model. With an OpenAI model you may need `MODEL_REASONING_EFFORT=none`.
+- **After a year, the form can come back.** A closed ticket is deleted then. If you still use the same conversation, the page offers the form again, because nothing shows any more that you sent it.
 - **Closed is closed.** Nobody can open a ticket again or write a reply. For more, use a real ticket system.
 
 ## Try it yourself

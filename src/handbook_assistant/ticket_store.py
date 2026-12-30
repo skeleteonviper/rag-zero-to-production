@@ -1,7 +1,8 @@
 """Keep the tickets for the IT desk.
 
 A company that already has a system for tickets can connect it here: write one class with the
-functions of TicketStore. The rest of the application only knows this interface.
+functions of TicketStore. That class must also write the lines in the record. And the company must
+delete old tickets there, because retention.py and "handbook forget" only know our own table.
 """
 
 from collections.abc import Iterator
