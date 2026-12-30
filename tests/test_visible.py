@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001 - other languages have letters that look like English ones
 """Signs that nobody can see must not reach a model, and every language must stay readable."""
 
 import random
