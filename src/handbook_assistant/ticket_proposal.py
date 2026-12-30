@@ -111,12 +111,16 @@ def _adds_something(text: str, typed: str) -> bool:
     text, typed = (unicodedata.normalize("NFKC", one) for one in (text, typed))
     # unknown_numbers() knows that "2 screens" are "two screens". But it was made for answers, and
     # leaves out the "846" in "846. Restart" and the letters in "VPN-846". So we look at codes too.
-    for code in WITH_DIGITS.findall(text):
+    for code in _codes(text) - _codes(typed):
         if unknown_numbers(code, typed) or not (code.isdecimal() or _has_code(typed, code)):
             return True
     return bool(
         unknown_numbers(text, typed) or new_contacts(text, typed) or _places(text) - _places(typed)
     )
+
+
+def _codes(text: str) -> set[str]:
+    return {code.casefold() for code in WITH_DIGITS.findall(text)}
 
 
 def _has_code(typed: str, code: str) -> bool:

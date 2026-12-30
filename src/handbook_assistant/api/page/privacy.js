@@ -3,6 +3,7 @@
 import { showUser } from "/page/account.js";
 import { explain, request } from "/page/api.js";
 import { element } from "/page/elements.js";
+import { forgetChatDrafts } from "/page/ticket.js";
 
 const notice = document.getElementById("notice");
 const button = document.getElementById("delete");
@@ -35,6 +36,7 @@ button.addEventListener("click", async () => {
     button.disabled = false;
     return;
   }
+  forgetChatDrafts();
   notice.className = "";
   notice.textContent = "All your conversations are deleted.";
   await show().catch(() => {}); // only the numbers. The conversations are gone in any case

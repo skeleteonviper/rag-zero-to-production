@@ -13,7 +13,14 @@ import {
   rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
-import { forgetDrafts, readDraft, TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
+import {
+  CHAT,
+  forgetChatDrafts,
+  readDraft,
+  ticketForm,
+  ticketLine,
+  TICKETS,
+} from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -63,7 +70,7 @@ remove.addEventListener("click", async () => {
   document.body.inert = true; // a question in this moment would be deleted too
   try {
     await deleteConversation();
-    forgetDrafts();
+    forgetChatDrafts();
     conversation.replaceChildren();
     notice.textContent = "";
     showStarted(false);
@@ -277,7 +284,7 @@ function ticketParts(proposal, question, sent = new Map()) {
   if (!user?.has_tickets) return [];
   const place = {
     owner: user.id,
-    key: proposal?.id ?? question,
+    key: CHAT + (proposal?.id ?? question),
     label: `Ticket about: ${question}`,
   };
   const draft = readDraft(place);

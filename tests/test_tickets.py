@@ -108,6 +108,9 @@ def test_missing_and_very_long_texts() -> None:
 def test_the_same_number_in_other_words_is_no_invention() -> None:
     written = {**WRITTEN, "description": "2 screens are broken."}
     assert prepare(written, "Ticket: two screens are broken").description == "2 screens are broken."
+    written = {**WRITTEN, "title": "Windows 11.2 costs 2,500 since 10:30"}
+    typed = "Ticket: Windows 11.2 costs 2,500 since 10:30, please help"
+    assert prepare(written, typed).title == written["title"]
     for typed in ("VPN 821", "vpn821", "Vpn-821"):
         assert prepare(WRITTEN, f"Ticket: {typed} on my laptop").title == WRITTEN["title"]
 

@@ -10,6 +10,7 @@ export const TICKETS = "/api/v1/tickets";
 // Where the browser keeps a text that is not sent yet, until the tab is closed. A person may write
 // for so long that they have to sign in again.
 const DRAFT = "handbook-ticket-";
+export const CHAT = "chat-"; // the beginning of the key when the form is in a conversation
 
 /**
  * Return a form to check, change and send a ticket.
@@ -106,10 +107,10 @@ function forgetDraft({ key }) {
   } catch {}
 }
 
-/** Forget what was written in all forms, because the conversation is deleted. */
-export function forgetDrafts() {
+/** Forget what was written in the forms of the chat, because the conversation is deleted. */
+export function forgetChatDrafts() {
   try {
-    const names = Object.keys(sessionStorage).filter((name) => name.startsWith(DRAFT));
+    const names = Object.keys(sessionStorage).filter((name) => name.startsWith(DRAFT + CHAT));
     for (const name of names) sessionStorage.removeItem(name);
   } catch {}
 }

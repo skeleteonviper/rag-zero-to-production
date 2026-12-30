@@ -867,6 +867,14 @@ def test_the_same_words_can_mean_another_ticket(chunks: list[Chunk], open_page: 
     titles = page.get_by_label("Title")
     expect(titles.first).to_have_value("My keyboard")
     expect(titles.last).to_have_value("My screen")
+    page.goto(f"{page.url}tickets")
+    page.get_by_label("Title").fill("Not from the chat")
+    page.goto(page.url.replace("tickets", "privacy"))
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete all my conversations").click()
+    expect(page.get_by_text("All your conversations are deleted.")).to_be_visible()
+    kept = page.evaluate("JSON.stringify(sessionStorage)")
+    assert ("My screen" in kept, "Not from the chat" in kept) == (False, True)
 
 
 @pytest.mark.browser
