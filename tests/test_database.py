@@ -274,8 +274,8 @@ def test_nobody_ever_gets_something_that_they_may_not_read(
 @pytest.mark.parametrize(
     ("texts", "hidden", "question"),
     [
-        # Hidden pieces with the same words would change how rare each word is.
-        (["dogs and cats", "dogs", "cats, birds and fish", "a fish"], "dogs fish", "dogs or fish"),
+        # Hidden pieces with one of the words would change how rare each word is.
+        (["dogs and cats", "dogs", "cats, birds and fish", "a fish"], "dogs", "dogs or fish"),
         # Hidden pieces about something else would change of how many pieces we count.
         (["sugar, bread, milk", *["bread, milk"] * 3], "paper", "sugar, bread, milk"),
     ],
