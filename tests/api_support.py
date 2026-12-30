@@ -159,8 +159,11 @@ def running(service: QuestionService, name: str = "127.0.0.1", port: int = 0) ->
         place.bind(("127.0.0.1", port))
         address = f"http://{name}:{place.getsockname()[1]}"
         app = create_app(service, Settings(), address)
-        web = uvicorn.Server(uvicorn.Config(app, log_config=None))
-        thread = threading.Thread(target=web.run, kwargs={"sockets": [place]})
+        # On Windows, Python sometimes misses that a browser has cut a connection. Without a limit,
+        # the server would then wait for it forever.
+        web = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=5))
+        # "daemon": should it still not stop, then only this test fails, and the others go on.
+        thread = threading.Thread(target=web.run, kwargs={"sockets": [place]}, daemon=True)
         thread.start()
         try:
             wait_until(lambda: web.started)
