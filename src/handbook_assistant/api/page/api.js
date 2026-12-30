@@ -25,9 +25,17 @@ export function look(address) {
   return request("GET", address, undefined, undefined, { "Handbook-Automatic": "yes" });
 }
 
+let person = null; // the id of the person who sees this page
+
+/** From now on, the server refuses our requests if somebody else has signed in meanwhile. */
+export function actFor(id) {
+  person = id;
+}
+
 /** Send a request, and return the reply when it is a good one. */
 export async function request(method, address, content, signal, headers = {}) {
   const isFile = content instanceof Blob; // we send a file as it is
+  if (person) headers = { ...headers, "Handbook-Person": person };
   let response;
   try {
     response = await fetch(address, {

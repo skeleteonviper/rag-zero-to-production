@@ -14,11 +14,11 @@ permissions:
 jobs:
   exam:
     name: ${{ matrix.exam }}
-    # Three exams, each on its own computer. When one fails, the others still finish.
+    # Four exams, each on its own computer. When one fails, the others still finish.
     strategy:
       fail-fast: false
       matrix:
-        exam: [answers, follow-ups, attacks]
+        exam: [answers, follow-ups, attacks, requests]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:

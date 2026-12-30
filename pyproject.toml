@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.18.0"
+version = "0.19.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"

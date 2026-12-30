@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 import httpx
 
-from handbook_assistant.errors import ModelError
+from handbook_assistant.errors import ModelError, ModelUnavailableError
 from handbook_assistant.settings import Settings
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -35,12 +35,12 @@ def post_json(
     try:
         response = client.post(url, headers=headers, json=body)
     except (httpx.ReadTimeout, httpx.WriteTimeout):
-        raise ModelError(
+        raise ModelUnavailableError(
             "The model took too long to answer. Try again, or raise MODEL_TIMEOUT_SECONDS."
         ) from None
     except httpx.HTTPError as error:  # also when connecting takes too long
         # Name only the kind of error: details could repeat private data.
-        raise ModelError(
+        raise ModelUnavailableError(
             f"Could not reach the model at {url} ({type(error).__name__}). "
             f"Is it running? If not, check {settings}_URL."
         ) from None

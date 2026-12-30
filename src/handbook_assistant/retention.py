@@ -27,6 +27,7 @@ AT_ONCE = 1000
 OLD_THINGS = {
     "sessions": ("sessions", "token_hash", "created_at <= now() - %s"),
     "conversations": ("conversations", "id", "last_used_at <= now() - %s"),
+    "tickets": ("tickets", "id", "closed_at <= now() - %s"),  # an open one stays with its account
     # A blocked account stays. Without it, the person could sign in again like a new one.
     "accounts": (
         "users",
@@ -45,6 +46,7 @@ class Cleaner:
         self._times = {
             "sessions": timedelta(hours=settings.session_hours),
             "conversations": timedelta(days=settings.keep_conversations_days),
+            "tickets": timedelta(days=settings.keep_tickets_days),
             "accounts": timedelta(days=settings.keep_accounts_days),
             "lines of the record": timedelta(days=settings.keep_audit_days),
         }

@@ -8,7 +8,7 @@ from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import open_service
 from handbook_assistant.errors import DatabaseError
 from handbook_assistant.logs import PrivateRequests, log_with_time
-from handbook_assistant.settings import Settings
+from handbook_assistant.settings import Settings, split_names
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +27,8 @@ def serve(settings: Settings, port: int) -> None:
     public_url = settings.public_url or f"http://localhost:{port}"
     if not settings.login_editors:
         log.warning("Nobody may change documents on the page, because LOGIN_EDITORS is empty.")
+    if not split_names(settings.login_help_desk):
+        log.warning("Nobody can send tickets to the IT desk, because LOGIN_HELP_DESK is empty.")
     with open_service(settings) as service:
         try:
             service.check_ready()

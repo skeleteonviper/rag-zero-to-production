@@ -36,6 +36,10 @@ class Action(StrEnum):
     UNBLOCKED = "unblocked"
     FORGOT = "deleted everything about"
     CHANGED_RULES = "changed who may read"
+    CREATED_TICKET = "created ticket"
+    CLOSED_TICKET = "closed ticket"
+    # Without the tickets: at any time, the whole IT desk sees the same ones, the oldest open ones.
+    SAW_TICKETS = "saw the open tickets"
 
 
 # "About" holds names of documents. With the others, it is an id, a folder, or empty.

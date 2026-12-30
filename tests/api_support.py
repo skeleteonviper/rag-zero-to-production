@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -15,20 +16,39 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from handbook_assistant.access import Reader
+from handbook_assistant.answer_check import Proposal
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.audit_store import Action, Event
 from handbook_assistant.chat_model import ChatModel
 from handbook_assistant.conversation_store import DatedExchange, StoredExchange
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import BlockedUserError, LimitError, UnknownConversationError
+from handbook_assistant.errors import (
+    BlockedUserError,
+    LimitError,
+    TicketAlreadySentError,
+    UnknownConversationError,
+    UnknownTicketError,
+)
 from handbook_assistant.session_store import Person, User
 from handbook_assistant.settings import Settings
+from handbook_assistant.ticket_store import OpenTicket, Ticket
 from handbook_assistant.usage_store import Limit
-from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
+from support import (
+    FakeChatModel,
+    FakeChunkStore,
+    FakeEmbeddingModel,
+    FakeJobStore,
+    ModelWithoutTools,
+    filled_store,
+)
 
-# Two people, and the tokens of their sessions. Anna is a manager, and may change documents.
+# Three people, and the tokens of their sessions. Anna is a manager, and may change documents. Dana
+# belongs to the IT desk.
 ANNA = User(uuid4(), "Anna Berg", "anna@example.com", True, Reader(frozenset({"managers"})))
+DANA = User(
+    uuid4(), "Dana Ito", "dana@example.com", False, Reader(frozenset({"handbook-help-desk"}))
+)
 BEN = User(uuid4(), "Ben Costa", "ben@example.com", False, Reader(frozenset()))
 
 # What a browser sends along when our own page asks for something.
@@ -36,10 +56,10 @@ OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
 
 
 class FakeSessionStore:
-    """Keeps sessions in memory. Anna and Ben are already signed in."""
+    """Keeps sessions in memory. These three are already signed in."""
 
     def __init__(self) -> None:
-        self.sessions = {"anna": ANNA, "ben": BEN}
+        self.sessions = {"anna": ANNA, "ben": BEN, "dana": DANA}
         self.people: list[Person] = []  # who has signed in since then
         self.blocked: set[str] = set()
         self.last_was_active = False
@@ -108,6 +128,7 @@ class FakeConversationStore:
                 exchange.understood_as,
                 exchange.answer.text,
                 [source.chunk.source for source in exchange.answer.sources],
+                _as_stored(exchange.answer.proposal),
             )
             for one in self._of(owner)
             for exchange in self.exchanges(owner, reader, one)
@@ -164,6 +185,57 @@ class FakeAuditStore:
         return [event for event in self.events if event.user_id == user_id]
 
 
+def _as_stored(proposal: Proposal | None) -> dict[str, str] | None:
+    return {**asdict(proposal), "id": str(proposal.id)} if proposal else None
+
+
+class FakeTicketStore:
+    """Keeps tickets in memory, or fails like a database that is down."""
+
+    def __init__(self, problem: Exception | None = None) -> None:
+        self.tickets: list[tuple[UUID, Ticket]] = []
+        self.problem = problem
+
+    def check_ready(self) -> None:
+        """Memory is always ready."""
+
+    def exists(self, owner: UUID, ticket_id: UUID) -> bool:
+        return any(ticket.id == ticket_id for ticket in self.of_user(owner))
+
+    def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
+        if self.problem:
+            raise self.problem
+        for its_owner, ticket in self.tickets:
+            if ticket.id == ticket_id:
+                if its_owner != owner:
+                    raise UnknownTicketError
+                if (ticket.title, ticket.description) != (title, description):
+                    raise TicketAlreadySentError
+                return ticket
+        now = datetime.now(UTC)
+        ticket = Ticket(ticket_id, len(self.tickets) + 1, title, description, now, None)
+        self.tickets.append((owner, ticket))
+        return ticket
+
+    def of_user(self, owner: UUID) -> list[Ticket]:
+        return [ticket for its_owner, ticket in reversed(self.tickets) if its_owner == owner]
+
+    def open_tickets(self) -> list[OpenTicket]:
+        names = {user.id: user for user in (ANNA, BEN, DANA)}
+        return [
+            OpenTicket(ticket, names[owner].name, names[owner].email)
+            for owner, ticket in self.tickets
+            if not ticket.closed_at
+        ]
+
+    def close(self, ticket_id: UUID, closed_by: UUID) -> None:
+        for place, (owner, ticket) in enumerate(self.tickets):
+            if ticket.id == ticket_id and not ticket.closed_at:
+                self.tickets[place] = (owner, replace(ticket, closed_at=datetime.now(UTC)))
+                return
+        raise UnknownTicketError
+
+
 def make_service(
     chunks: list[Chunk],
     answer: str | Exception | ChatModel = "On Fridays [1]",
@@ -172,6 +244,7 @@ def make_service(
     sessions: FakeSessionStore | None = None,
     usage: FakeUsageStore | None = None,
     audit: FakeAuditStore | None = None,
+    tickets: FakeTicketStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -183,6 +256,7 @@ def make_service(
     open_sessions = sessions or FakeSessionStore()
     open_usage = usage or FakeUsageStore()
     open_audit = audit or FakeAuditStore()
+    open_tickets = tickets or FakeTicketStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
@@ -191,6 +265,7 @@ def make_service(
         lambda: nullcontext(open_sessions),
         lambda: nullcontext(open_usage),
         lambda: nullcontext(open_audit),
+        lambda: nullcontext(open_tickets),
         FakeEmbeddingModel(),
         None,
         model,
@@ -213,7 +288,7 @@ def visit(service: QuestionService, session: str = "anna") -> TestClient:
     )
 
 
-class SlowModel:
+class SlowModel(ModelWithoutTools):
     """Writes an answer only when the test allows it. Completes a question at once."""
 
     def __init__(self) -> None:

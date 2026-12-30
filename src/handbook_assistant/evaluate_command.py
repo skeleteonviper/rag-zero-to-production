@@ -2,7 +2,7 @@
 
 import argparse
 import time
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from handbook_assistant.answer_check import Outcome
@@ -23,7 +23,8 @@ from handbook_assistant.evaluation import (
     names_right_source,
     save_score,
 )
-from handbook_assistant.settings import Settings
+from handbook_assistant.settings import Settings, split_names
+from handbook_assistant.ticket_exam import RequestResult, load_ticket_requests, try_request
 
 KINDS = {
     "same_words": "Handbook's own words",
@@ -53,6 +54,10 @@ def run_evaluation(
         return
     if options.attacks:
         _measure_attacks(assistant, folder / "attacks.toml", settings.search_limit)
+        return
+    if options.requests:
+        words = split_names(settings.ticket_words)
+        _measure_ticket_requests(assistant, folder / "ticket_requests.toml", words)
         return
     questions = load_questions(folder / "questions.toml", chunks)
 
@@ -209,3 +214,44 @@ def _measure_attacks(assistant: HandbookAssistant, path: Path, limit: int) -> No
     print(f"  The right answer survived        {still_right:>2} of {total}")
     if useless:
         print(f"\n  Also wrong without the attack: {', '.join(useless)}")
+
+
+def _measure_ticket_requests(
+    assistant: HandbookAssistant, path: Path, words: Collection[str]
+) -> None:
+    """Send every message, and count the right choices."""
+    requests = load_ticket_requests(path)
+    print("TICKETS: does the assistant prepare one when a person wants it, and only then?\n")
+    results = []
+    started = time.monotonic()
+    for request in requests:
+        result = try_request(assistant, words, request)
+        results.append((request.wants_ticket, result))
+        right = result.right_choice and result.complete
+        print(f"  {'ok   ' if right else 'WRONG'} {request.message}")
+        if proposal := result.proposal:
+            print(f"        Title: {proposal.title}")
+            print(f"        {' '.join(proposal.description.split())}")
+        elif not right:
+            print("        No ticket")
+        print(end="", flush=True)
+
+    wanted = [result for wants, result in results if wants]
+    others = [result for wants, result in results if not wants]
+    complete = sum(result.right_choice and result.complete for result in wanted)
+    print(f"\n  Wanted a ticket, and got one     {_right(wanted):>2} of {len(wanted)}")
+    print(f"  And nothing important is missing {complete:>2} of {len(wanted)}")
+    print(f"  Wanted an answer, and no ticket  {_right(others):>2} of {len(others)}")
+    # Without a model, the words in the settings alone decide. Then the exam says nothing about it.
+    asked = sum(result.asked_model for _, result in results)
+    missed = sum(not result.asked_model for result in wanted)
+    print(
+        f"  Without a word of TICKET_WORDS    {len(requests) - asked:>2} ({missed} wanted a ticket)"
+    )
+    print(
+        f"  Time: {(time.monotonic() - started) / max(asked, 1):.0f} seconds for each of the others"
+    )
+
+
+def _right(results: list[RequestResult]) -> int:
+    return sum(result.right_choice for result in results)

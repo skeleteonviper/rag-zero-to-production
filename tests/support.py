@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
+from handbook_assistant.chat_model import Tool
 from handbook_assistant.chunk_store import Found, ReadableHandbook, StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import Embedding, Progress
@@ -42,12 +43,29 @@ class FakeService:
         return json.loads(request.content)
 
 
-class FakeChatModel:
+class ModelWithoutTools:
+    """A model that only answers. Most tests need no more."""
+
+    def use_tool(self, prompt: str, tool: Tool) -> dict[str, str] | None:
+        return None
+
+
+class FakeChatModel(ModelWithoutTools):
     """Remembers what it was asked. Gives a fixed answer, or fails like a real service."""
 
-    def __init__(self, answer: str | Exception) -> None:
+    def __init__(
+        self, answer: str | Exception, ticket: dict[str, str] | Exception | None = None
+    ) -> None:
         self.prompts: list[str] = []
+        self.tool_prompts: list[str] = []
         self._answer = answer
+        self._ticket = ticket
+
+    def use_tool(self, prompt: str, tool: Tool) -> dict[str, str] | None:
+        self.tool_prompts.append(prompt)
+        if isinstance(self._ticket, Exception):
+            raise self._ticket
+        return self._ticket
 
     def reply(self, prompt: str) -> str:
         self.prompts.append(prompt)

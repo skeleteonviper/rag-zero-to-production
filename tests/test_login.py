@@ -173,6 +173,8 @@ def test_a_person_signs_in_and_out(
         "name": "Anna Berg",
         "email": "anna@example.com",
         "may_edit": True,
+        "has_tickets": True,
+        "is_help_desk": False,
     }
     token = browser.cookies[COOKIE]
     assert browser.post("/logout").headers["location"] == "/login?message=ended&page=%2F"
@@ -570,6 +572,7 @@ def test_our_address_is_written_as_browsers_do(typed: str, expected: str) -> Non
         ({"PUBLIC_URL": "https://example.com:x"}, "PUBLIC_URL|Port|port"),
         ({"PUBLIC_URL": "https://b\u00fccher.example"}, "as browsers send it"),
         ({"LOGIN_EDITORS": "office"}, "LOGIN_ISSUER is missing"),
+        ({"LOGIN_HELP_DESK": "office"}, "LOGIN_ISSUER is missing"),
         ({"LOGIN_CLIENT_SECRET": "secret"}, "LOGIN_ISSUER is missing"),
         (
             {

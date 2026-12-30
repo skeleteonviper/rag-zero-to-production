@@ -122,8 +122,11 @@ def test_access_uses_the_rules_and_points_out_mistakes(
     assert "bands.md" not in capsys.readouterr().out
 
 
-def use_model(monkeypatch: pytest.MonkeyPatch, answer: str | ModelError) -> None:
-    monkeypatch.setattr(cli, "create_chat_model", lambda settings, client: FakeChatModel(answer))
+def use_model(
+    monkeypatch: pytest.MonkeyPatch, answer: str | ModelError, ticket: dict[str, str] | None = None
+) -> None:
+    model = FakeChatModel(answer, ticket)
+    monkeypatch.setattr(cli, "create_chat_model", lambda settings, client: model)
 
 
 def test_ask_prints_answer_and_sources(
@@ -306,6 +309,22 @@ def test_evaluate_follow_up_questions(
     assert "Only then?\n     -> Dogs only on Fridays? [1]" in after
     assert "Not found:" not in after
     assert "ok    Dogs only on Fridays? [1]" in after
+
+
+def test_evaluate_requests_for_tickets(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    shutil.copy(TEST_QUESTIONS.with_name("ticket_requests.toml"), evaluation_folder)
+    use_model(monkeypatch, "", {"title": "Broken mouse", "description": "It is broken."})
+    assert cli.main(["evaluate", "--requests"]) == 0
+    output = capsys.readouterr().out
+    assert "ok    Open a ticket: my mouse is broken.\n        Title: Broken mouse" in output
+    assert "WRONG Open a ticket: my mouse and my screen are broken." in output
+    assert "WRONG How do I open a ticket?" in output
+    assert "please help.\n        No ticket" in output
+    assert "Wanted a ticket, and got one      2 of 3" in output
+    assert "nothing important is missing  1 of 3" in output
+    assert "Wanted an answer, and no ticket   0 of 1" in output
 
 
 def test_evaluate_attacks(

@@ -4,7 +4,7 @@
 // somebody hides in a document can run in the browser of the person who asks.
 
 import { showUser } from "/page/account.js";
-import { ask, explain } from "/page/api.js";
+import { ask, explain, request } from "/page/api.js";
 import {
   deleteConversation,
   isGone,
@@ -13,6 +13,14 @@ import {
   rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
+import {
+  CHAT,
+  forgetChatDrafts,
+  readDraft,
+  ticketForm,
+  ticketLine,
+  TICKETS,
+} from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -62,6 +70,7 @@ remove.addEventListener("click", async () => {
   document.body.inert = true; // a question in this moment would be deleted too
   try {
     await deleteConversation();
+    forgetChatDrafts();
     conversation.replaceChildren();
     notice.textContent = "";
     showStarted(false);
@@ -104,14 +113,30 @@ async function showEarlier() {
     await knowUser();
     const exchanges = await readConversation();
     if (!exchanges.length) return;
+    const sent = await sentTickets(exchanges);
     // At the start, because a fast person may have asked something in the meantime.
     conversation.prepend(
-      ...exchanges.flatMap((one) => exchange(one.question, answerParts(one.answer, one.question))),
+      ...exchanges.flatMap((one) =>
+        exchange(one.question, answerParts(one.answer, one.question, sent)),
+      ),
     );
     showStarted(true);
     conversation.lastElementChild.scrollIntoView({ block: "nearest" });
   } catch (error) {
     notice.textContent = `Your earlier questions cannot be shown. ${explain(error)}`;
+  }
+}
+
+/** Return the tickets that came out of this conversation, by their id. */
+async function sentTickets(exchanges) {
+  if (!user.has_tickets || !exchanges.some((one) => one.answer.proposal)) return new Map();
+  try {
+    const { own } = await (await request("GET", TICKETS)).json();
+    return new Map(own.map((ticket) => [ticket.id, ticket]));
+  } catch (error) {
+    // The conversation is more important. Sending a ticket again would not make a second one.
+    notice.textContent = `We cannot see which tickets you have already sent. ${explain(error)}`;
+    return new Map();
   }
 }
 
@@ -132,7 +157,7 @@ function exchange(question, parts) {
 async function answer(question) {
   showStarted(true);
   notice.textContent = "";
-  const status = element("p", "status", "Searching the handbook…");
+  const status = element("p", "status");
   const [asked, reply] = exchange(question, [status]);
   conversation.append(asked, reply);
   field.focus();
@@ -140,7 +165,8 @@ async function answer(question) {
 
   running = new AbortController();
   showRunning(true);
-  let clock;
+  // From the start: a model may have to read the message before we can search.
+  let clock = startClock(status, "Searching the handbook…");
   let understood = [];
   const { signal } = running;
   try {
@@ -149,6 +175,7 @@ async function answer(question) {
     for await (const { name, data } of ask(question, conversationId, signal)) {
       if (name === "question") understood = understoodAs(data.understood_as, question);
       if (name === "pages") {
+        clearInterval(clock);
         clock = startClock(status, "Writing the answer…");
         show(reply, [...understood, status, ...pageList("Closest pages", data)]);
       }
@@ -170,7 +197,7 @@ async function answer(question) {
     // Keep the pages if we already have them. They may be all that the person needs.
     const reason = stopped ? element("p", "status", "Stopped.") : warning(explain(error));
     const rest = [...reply.children].filter((part) => part !== status);
-    show(reply, [reason, ...rest, again]);
+    show(reply, [reason, ...rest, again, ...ticketParts(null, question)]);
   } finally {
     clearInterval(clock);
     running = null;
@@ -224,8 +251,8 @@ function warning(text) {
   return element("p", "warning", text);
 }
 
-/** Return the parts of a checked answer: text, warnings and pages. */
-function answerParts(checked, question) {
+/** Return the parts of a checked answer: text, warnings, a ticket and pages. */
+function answerParts(checked, question, sent = new Map()) {
   const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page, contacts } =
     checked;
   const found = outcome === "answered";
@@ -249,7 +276,50 @@ function answerParts(checked, question) {
     const advice = "Check this contact before you use it, and never send your password to anybody";
     parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
-  return [...parts, ...list];
+  return [...parts, ...ticketParts(checked.proposal, question, sent), ...list];
+}
+
+/** Show a prepared ticket, or a button for people who still need help after the answer. */
+function ticketParts(proposal, question, sent = new Map()) {
+  if (!user?.has_tickets) return [];
+  const place = {
+    owner: user.id,
+    key: CHAT + (proposal?.id ?? question),
+    label: `Ticket about: ${question}`,
+  };
+  const draft = readDraft(place);
+  const ticket = proposal && sent.get(proposal.id);
+  if (ticket && !(draft && isOther(draft, ticket))) return [ticketLine(ticket)];
+
+  const button = element("button", "", "Write to the IT desk");
+  button.type = "button";
+  button.setAttribute("aria-label", `Write to the IT desk about: ${question}`);
+  const form = ticketForm(
+    place,
+    proposal ?? { description: question },
+    (created) => {
+      const line = ticketLine(created);
+      form.replaceWith(line);
+      line.focus();
+    },
+    () => {
+      form.replaceWith(button);
+      button.focus();
+    },
+  );
+  button.addEventListener("click", () => {
+    button.replaceWith(form);
+    form.querySelector("input").focus();
+  });
+  // A change that came too late for the ticket is still here, so that the person can send it too.
+  if (ticket) return [ticketLine(ticket), form];
+  return [proposal || draft ? form : button];
+}
+
+function isOther(draft, ticket) {
+  return (
+    draft.title.trim() !== ticket.title || draft.description.trim() !== ticket.description
+  );
 }
 
 /** Make the [1] in an answer open its page. */

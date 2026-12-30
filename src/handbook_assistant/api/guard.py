@@ -15,6 +15,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from handbook_assistant.api.problems import describe, reply
 from handbook_assistant.errors import (
+    AnotherPersonError,
     ForeignRequestError,
     HandbookAssistantError,
     NotAllowedError,
@@ -23,7 +24,7 @@ from handbook_assistant.errors import (
 from handbook_assistant.session_store import User
 
 # The pages that people open. Without a login, we send them to the login page, and afterwards back.
-PAGES = ("/", "/documents", "/privacy", "/docs")
+PAGES = ("/", "/documents", "/tickets", "/privacy", "/docs")
 
 PUBLIC = (
     "/login",
@@ -37,6 +38,9 @@ PUBLIC_FILES = "/page/"  # the files of the pages. They are the same for everybo
 
 # Our pages send this with requests that they make by themselves, for example to look for news.
 AUTOMATIC = "handbook-automatic"
+
+# And this with every request, as soon as they know it: the id of the person who sees the page.
+PERSON = "handbook-person"
 
 # So many requests at once may ask the database who somebody is. When it does not answer, the
 # others wait here, and leave enough threads for the login page and the health check.
@@ -100,6 +104,10 @@ class Guard:
             )
         if not user:
             raise NotSignedInError("Nobody is signed in.")
+        # Several people may share a browser. A page that is still open must not send a ticket of
+        # Anna in the name of Ben, who has signed in since then in another window.
+        if request.headers.get(PERSON, str(user.id)) != str(user.id):
+            raise AnotherPersonError
         return user
 
     def _check_sender(self, request: Request) -> None:

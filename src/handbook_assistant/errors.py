@@ -63,6 +63,22 @@ class UnknownConversationError(HandbookAssistantError):
     """There is no conversation with this id. Perhaps somebody has deleted it."""
 
 
+class UnknownTicketError(HandbookAssistantError):
+    """There is no such ticket, or it is already closed, or it belongs to somebody else."""
+
+
+class TicketAlreadySentError(HandbookAssistantError):
+    """The person has already sent this ticket, but with another text."""
+
+
+class AnotherPersonError(HandbookAssistantError):
+    """The page belongs to one person, but by now somebody else is signed in with this browser."""
+
+
+class NoHelpDeskError(HandbookAssistantError):
+    """The settings name no group that handles tickets, so there are none."""
+
+
 class LoginError(HandbookAssistantError):
     """The login service gave an answer that we do not accept."""
 
@@ -81,6 +97,10 @@ class NotSignedInError(HandbookAssistantError):
 
 class NotAllowedError(HandbookAssistantError):
     """The person is signed in, but has no right to do this."""
+
+
+class HelpDeskOnlyError(NotAllowedError):
+    """Only the people of the IT desk may do this."""
 
 
 class ForeignRequestError(HandbookAssistantError):
@@ -103,3 +123,7 @@ class LimitError(HandbookAssistantError):
 
 class ModelError(HandbookAssistantError):
     """A model could not be used: the answer model or the embedding model."""
+
+
+class ModelUnavailableError(ModelError):
+    """The model does not answer at all. So there is no use in asking it something else now."""

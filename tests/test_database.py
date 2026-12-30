@@ -25,7 +25,7 @@ from pydantic import SecretStr
 from api_support import visit, wait_until
 from handbook_assistant import cli
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
-from handbook_assistant.answer_check import check_answer
+from handbook_assistant.answer_check import Proposal, check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.audit_store import Action, PostgresAuditStore
 from handbook_assistant.chunk_store import (
@@ -44,12 +44,16 @@ from handbook_assistant.errors import (
     DocumentError,
     LimitError,
     ModelError,
+    TicketAlreadySentError,
     UnknownConversationError,
+    UnknownTicketError,
 )
 from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.retention import AT_ONCE, Cleaner
 from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
+from handbook_assistant.ticket_proposal import show_proposal
+from handbook_assistant.ticket_store import PostgresTicketStore
 from handbook_assistant.usage_store import HOUR, Limit, PostgresUsageStore, borrow_usage_store
 from handbook_assistant.worker import work, work_once
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
@@ -938,8 +942,11 @@ def test_many_requests_at_once_cannot_pass_the_limit(
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
-    stores: list[PostgresConversationStore | PostgresUsageStore | PostgresAuditStore]
+    stores: list[
+        PostgresConversationStore | PostgresUsageStore | PostgresAuditStore | PostgresTicketStore
+    ]
     stores = [
+        PostgresTicketStore(connection),
         PostgresConversationStore(connection),
         PostgresUsageStore(connection),
         PostgresAuditStore(connection),
@@ -1073,21 +1080,89 @@ def test_forgetting_somebody_leaves_no_name(
     anna, ben = (sign_in(connection, settings, subject) for subject in "12")
     store = PostgresConversationStore(connection)
     store.add(anna, store.create(anna), exchange_about("dogs?"))
+    PostgresTicketStore(connection).create(anna, uuid4(), "Mouse", "Broken")
     assert is_counted(PostgresUsageStore(connection), limit(anna, 5))
 
     assert cli.main(["forget", str(anna)]) == 0
-    assert "all conversations are deleted" in capsys.readouterr().out
+    assert "all conversations and all tickets are deleted" in capsys.readouterr().out
     left = {}
-    for table in ("conversations", "exchanges", "usage"):
+    for table in ("conversations", "exchanges", "usage", "tickets"):
         left[table] = connection.execute(f"SELECT count(*) FROM {table}").fetchone()  # noqa: S608
     assert set(left.values()) == {(0,)}
     assert connection.execute("SELECT id FROM users").fetchall() == [(ben,)]
     assert connection.execute("SELECT user_id FROM sessions").fetchall() == [(ben,)]
     # The record keeps what this number did, but nobody knows any more who it was.
-    assert actions(connection, anna) == ["signed in"]
+    assert actions(connection, anna) == ["signed in", "created ticket"]
     assert actions(connection)[-1] == "deleted everything about"
     assert cli.main(["forget", str(anna)]) == 1
     assert "There is no user" in capsys.readouterr().err
+
+
+def test_tickets_are_kept_and_closed(connection: psycopg.Connection, settings: Settings) -> None:
+    store = PostgresTicketStore(connection)
+    anna, ben, dana = (sign_in(connection, settings, subject) for subject in "123")
+    first, second, of_ben = uuid4(), uuid4(), uuid4()
+    created = store.create(anna, first, "Mouse", "Broken '); DROP TABLE tickets; --")
+    assert (created.id, created.closed_at) == (first, None)
+    assert not store.exists(anna, second)
+    assert store.exists(anna, first)
+    assert not store.exists(ben, first)
+    assert store.create(anna, first, created.title, created.description) == created
+    with pytest.raises(TicketAlreadySentError):
+        store.create(anna, first, created.title, "Another text")
+    later = store.create(anna, second, "Screen", "Black")
+    assert later.number > created.number
+    store.create(ben, of_ben, "Phone", "Lost")
+    with pytest.raises(UnknownTicketError):
+        store.create(ben, first, "Mouse", "Mine")
+
+    assert store.of_user(anna) == [later, created]
+    assert [one.ticket.id for one in store.open_tickets()] == [first, second, of_ben]
+    assert (store.open_tickets()[0].name, store.open_tickets()[0].email) == (
+        "Anna",
+        "anna@example.com",
+    )
+    store.close(first, dana)
+    assert [one.ticket.id for one in store.open_tickets()] == [second, of_ben]
+    assert store.of_user(anna)[1].closed_at
+    for gone in (first, uuid4()):
+        with pytest.raises(UnknownTicketError):
+            store.close(gone, dana)
+    # Only what really happened is written down, and only the id: a title can be private.
+    assert actions(connection, anna) == ["signed in", "created ticket", "created ticket"]
+    (event,) = PostgresAuditStore(connection).events_of(dana)[1:]
+    assert (event.action, event.about) == ("closed ticket", [str(first)])
+
+
+def test_two_clicks_at_the_same_moment_make_one_ticket(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    anna, ticket_id = sign_in(connection, settings, "1"), uuid4()
+
+    def click(number: int) -> int:
+        with connect(settings) as own:
+            return PostgresTicketStore(own).create(anna, ticket_id, "Mouse", "Broken").number
+
+    with ThreadPoolExecutor(4) as people:
+        assert len(set(people.map(click, range(4)))) == 1
+    assert actions(connection, anna).count("created ticket") == 1
+
+
+def test_only_tickets_that_are_long_closed_are_deleted(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresTicketStore(connection)
+    anna = sign_in(connection, settings, "1")
+    still_open, new, old = uuid4(), uuid4(), uuid4()
+    for ticket_id in (still_open, new, old):
+        store.create(anna, ticket_id, "Mouse", "Broken")
+    connection.execute("UPDATE tickets SET created_at = now() - interval '99 days'")
+    age = "UPDATE tickets SET closed_at = now() - %s::interval WHERE id = %s"
+    connection.execute(age, ["9 days", new])
+    connection.execute(age, ["11 days", old])
+    connection.commit()
+    Cleaner(settings.model_copy(update={"keep_tickets_days": 10})).clean_if_due(connection)
+    assert [ticket.id for ticket in store.of_user(anna)] == [new, still_open]
 
 
 def test_old_things_are_deleted_and_new_ones_stay(
@@ -1245,6 +1320,27 @@ def test_an_update_knows_when_old_conversations_were_used(
         "SELECT id, extract(day FROM now() - last_used_at)::int FROM conversations"
     ).fetchall()
     assert dict(rows) == {asked: 4, empty: 9}
+
+
+def test_the_version_before_tickets_can_still_read_a_conversation(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    store.add(anna, conversation, exchange_about("dogs?"))
+    ticket = Proposal(uuid4(), "Mouse", "Broken")
+    prepared = replace(exchange_about("Open a ticket"), answer=show_proposal(ticket, []))
+    store.add(anna, conversation, prepared)
+    (_, with_ticket), _ = store.everything(anna, GUEST)
+    assert with_ticket.proposal
+    assert with_ticket.proposal["title"] == "Mouse"
+    connection.commit()
+    command.downgrade(alembic_config(), "0009")
+    left = connection.execute("SELECT question FROM exchanges").fetchall()
+    connection.commit()
+    command.upgrade(alembic_config(), "head")
+    assert left == [("dogs?",)]
 
 
 def test_a_conversation_over_the_real_web_api(

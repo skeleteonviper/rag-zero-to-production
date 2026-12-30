@@ -6,6 +6,7 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -18,6 +19,7 @@ from api_support import (
     FakeAuditStore,
     FakeConversationStore,
     FakeSessionStore,
+    FakeTicketStore,
     FakeUsageStore,
     SlowModel,
     make_service,
@@ -28,11 +30,18 @@ from api_support import (
 from handbook_assistant import cli
 from handbook_assistant.api import server
 from handbook_assistant.api.service import QuestionService
+from handbook_assistant.chat_model import Tool
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, LimitError, ModelError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
-from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
+from support import (
+    FakeChunkStore,
+    FakeEmbeddingModel,
+    FakeJobStore,
+    ModelWithoutTools,
+    filled_store,
+)
 
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
@@ -60,6 +69,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "unknown_numbers": [],
         "names_missing_page": False,
         "contacts": [],
+        "proposal": None,
     }
     assert page["number"] == 1
     assert page["title"] == "holidays.md > Pets"
@@ -296,7 +306,7 @@ def test_a_limit_says_how_long_to_wait(seconds: int, words: str) -> None:
 
 @pytest.mark.parametrize("says_size", [True, False])
 def test_a_huge_request_is_refused_before_we_read_it(chunks: list[Chunk], says_size: bool) -> None:
-    body = b'{"question": "' + b"a" * 30_000 + b'"}'
+    body = b'{"question": "' + b"a" * 70_000 + b'"}'
     parts = (body[start : start + 1000] for start in range(0, len(body), 1000))
     headers = {"Content-Type": "application/json"}
     client = visit(make_service(chunks))
@@ -320,9 +330,10 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
     borrowed = threading.Event()
 
     @contextmanager
-    def borrow_store() -> Iterator[FakeChunkStore]:
+    def lend[Store](own: Store) -> Iterator[Store]:
+        assert not borrowed.is_set()  # two at once could wait for each other for ever
         borrowed.set()
-        yield store
+        yield own
         borrowed.clear()
 
     class WatchingModel:
@@ -330,27 +341,39 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
             assert not borrowed.is_set()
             return "On Fridays [1]"
 
+        def use_tool(self, prompt: str, tool: Tool) -> dict[str, str] | None:
+            assert not borrowed.is_set()
+            return None
+
     settings = Settings(embedding_model_name="test-model")
     conversations = FakeConversationStore(store)
     service = QuestionService(
         settings,
-        borrow_store,
-        lambda: nullcontext(conversations),
+        lambda: lend(store),
+        lambda: lend(conversations),
         lambda: nullcontext(FakeJobStore()),
-        lambda: nullcontext(FakeSessionStore()),
-        lambda: nullcontext(FakeUsageStore()),
-        lambda: nullcontext(FakeAuditStore()),
+        lambda: lend(FakeSessionStore()),
+        lambda: lend(FakeUsageStore()),
+        lambda: lend(FakeAuditStore()),
+        lambda: lend(FakeTicketStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),
     )
-    assert visit(service).post(ANSWERS, json=QUESTION).status_code == 200
+    client = visit(service)
+    conversation = client.post("/api/v1/conversations").json()["id"]
+    for question in (QUESTION["question"], "Please open a ticket for it."):
+        body = {"question": question, "conversation_id": conversation}
+        assert client.post(ANSWERS, json=body).status_code == 200
+    ticket = {"title": "Mouse", "description": "Broken"}
+    assert client.put(f"/api/v1/tickets/{uuid4()}", json=ticket).status_code == 200
+    assert client.get("/api/v1/tickets").status_code == 200
 
 
 # --- Conversations ---
 
 
-class TalkingModel:
+class TalkingModel(ModelWithoutTools):
     """Completes a question when it is asked to, and answers all others."""
 
     def __init__(self) -> None:
@@ -395,7 +418,7 @@ def test_a_follow_up_question_is_completed(chunks: list[Chunk], address: str) ->
 def test_a_number_that_the_model_added_to_the_question_is_not_trusted(
     chunks: list[Chunk],
 ) -> None:
-    class InventingModel:
+    class InventingModel(ModelWithoutTools):
         def reply(self, prompt: str) -> str:
             if "CONVERSATION" in prompt:
                 return "May 77 dogs come?"
@@ -457,7 +480,7 @@ def test_a_deleted_conversation_is_gone(chunks: list[Chunk]) -> None:
 
 
 def test_deleting_while_the_model_writes_is_no_problem(chunks: list[Chunk]) -> None:
-    class DeletingModel:
+    class DeletingModel(ModelWithoutTools):
         def reply(self, prompt: str) -> str:
             assert client.delete(f"{CONVERSATIONS}/{conversation_id}").status_code == 204
             return "On Fridays [1]"

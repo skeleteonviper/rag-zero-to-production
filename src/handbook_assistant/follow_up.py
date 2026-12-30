@@ -21,8 +21,8 @@ EXCHANGES_TO_READ = 3
 # A completed question is short. If the model writes more, it did something else.
 LONGEST_QUESTION = 1000
 
-# Numbers and codes: "30", "VPN-821" or "4pm".
-WITH_DIGITS = re.compile(r"[\w-]*\d[\w-]*")
+# Numbers and codes: "30", "VPN-821" or "4pm". The start keeps this fast for very long words.
+WITH_DIGITS = re.compile(r"(?<![\w-])[\w-]*\d[\w-]*")
 
 QUOTATION_MARKS = ('"', "'", "\u201c", "\u201d")
 

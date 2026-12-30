@@ -90,6 +90,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice.add_argument("--answers", action="store_true", help="also test the answers (slow)")
     choice.add_argument("--follow-ups", action="store_true", help="test follow-up questions (slow)")
     choice.add_argument("--attacks", action="store_true", help="try known attacks (slow)")
+    choice.add_argument("--requests", action="store_true", help="test requests for tickets (slow)")
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
 
@@ -246,8 +247,8 @@ def _manage_users(settings: Settings, options: argparse.Namespace) -> None:
         if options.command == "forget":
             store.forget(options.user)
             print(
-                "The account and all conversations are deleted. The record keeps only the id. "
-                "If the login service still knows them, they can come back as a new user."
+                "The account, all conversations and all tickets are deleted. The record keeps only "
+                "the id. If the login service still knows them, they can come back as a new user."
             )
         elif options.command != "users":
             store.block(options.user, blocked=options.command == "block")

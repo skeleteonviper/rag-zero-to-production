@@ -59,6 +59,8 @@ uv run handbook serve
 uv run handbook work
 ```
 
+**To get help from the IT desk,** ask for it: "My laptop shows VPN-821. Please open a ticket." The assistant prepares a ticket, and you decide if it is sent. Then sign in as `dana@example.com`, with the same password, and open **Tickets**. Dana works at the IT desk ([lesson 19](lessons/19_taking_actions/README.md)).
+
 http://localhost:8000/docs describes the web API behind the pages.
 
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
@@ -88,6 +90,8 @@ Since lesson 10, an answer that names no real source or contradicts itself is no
 Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): today, search finds the right piece for 19 of 21, and 17 of 21 answers are right.
 
 Attacks have an exam too, since [lesson 17](lessons/17_defending_against_attacks/README.md): 19 tricks try to make the assistant say something false. 8 of them still reach the person, 6 of these really harmful. No instruction for a model stops all of them. There are more walls, but these 6 get through all of them. With the two that ask for a password, the person sees a warning.
+
+Requests for a ticket have their own exam too, since [lesson 19](lessons/19_taking_actions/README.md): 32 messages, and 16 of them want a ticket. The assistant noticed 14 of these, and it never took a question for a request.
 
 ## Start learning here
 
@@ -151,7 +155,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 17 | [Defending against attacks](lessons/17_defending_against_attacks/README.md) | Harmful text hidden in documents, abuse, leaked secrets | Done |
 | 18 | [Personal data](lessons/18_personal_data/README.md) | Personal data stays in logs and history for ever | Done |
 | | **Part 5: Let it act** | | |
-| 19 | Taking actions | It explains what to do, but cannot do it for you | |
+| 19 | [Taking actions](lessons/19_taking_actions/README.md) | It explains what to do, but cannot do it for you | Done |
 | 20 | Approvals and several steps | Some requests need more than one step, or a manager's yes | |
 | | **Part 6: Run it for real** | | |
 | 21 | Monitoring and feedback | You cannot see what is wrong, slow or unhelpful | |

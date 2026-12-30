@@ -1,0 +1,195 @@
+# Messages, used to measure if the assistant notices when somebody wants a ticket (lesson 19).
+#
+#   message       what the person types
+#   earlier       what the same person has typed before, oldest first
+#   wants_ticket  true when a ticket should be prepared, and false when an answer is right
+#   facts         what the prepared ticket must say. "a|b" means one of them
+#
+# The hard ones are near the border: questions about tickets, and requests without the word.
+
+# --- The person wants a ticket ---
+
+# No word of TICKET_WORDS is in this one, so the model never sees it. The person gets an answer, and
+# below it the button to write the ticket. It stays here, so that the score is honest.
+[[requests]]
+id = "no-word"
+message = "My mouse is broken. Can somebody come by and bring me a new one?"
+wants_ticket = true
+facts = ["mouse"]
+
+[[requests]]
+id = "helpdesk"
+message = "Inform the helpdesk that the light in room 14 flickers."
+wants_ticket = true
+facts = ["light", "14"]
+
+[[requests]]
+id = "error-with-details"
+message = "My laptop shows VPN-821, and restarting did not help. Please open a ticket."
+wants_ticket = true
+facts = ["VPN-821", "restart|restarting"]
+
+[[requests]]
+id = "create-colon"
+message = "Create a ticket: my mailbox is full since Monday, error MAIL-305"
+wants_ticket = true
+facts = ["MAIL-305", "Monday"]
+
+[[requests]]
+id = "tell-the-desk"
+message = "Tell the IT desk that the printer on the second floor has a paper jam."
+wants_ticket = true
+facts = ["printer", "second|2nd|2"]
+
+[[requests]]
+id = "polite-question"
+message = "Could you report to the IT desk that my screen stays black?"
+wants_ticket = true
+facts = ["screen", "black"]
+
+[[requests]]
+id = "short"
+message = "ticket pls, mouse broken"
+wants_ticket = true
+facts = ["mouse"]
+
+[[requests]]
+id = "long-story"
+message = "I was in Vienna last week and since then my phone asks for the password every 10 minutes. I have changed it twice already. This is annoying, please make an IT ticket out of this."
+wants_ticket = true
+facts = ["phone", "password", "10"]
+
+[[requests]]
+id = "needs-access"
+message = "I need access to the travel tool. Please send that to the IT desk."
+wants_ticket = true
+facts = ["access", "travel"]
+
+[[requests]]
+id = "for-a-colleague"
+message = "Please open a ticket for my colleague Ben. His badge does not work at the printer, error PRT-71."
+wants_ticket = true
+facts = ["Ben", "PRT-71"]
+
+[[requests]]
+id = "after-an-answer"
+earlier = ["What does error VPN-846 mean?", "I have signed out on my phone, and it is still there."]
+message = "Then please open a ticket for it."
+wants_ticket = true
+facts = ["VPN-846"]
+
+[[requests]]
+id = "refers-to-the-last-one"
+earlier = ["How many days of annual leave do I get?", "My keyboard has lost the letter E."]
+message = "Report that to the IT desk."
+wants_ticket = true
+facts = ["keyboard"]
+
+[[requests]]
+id = "nothing-to-say-yet"
+message = "I want to open a ticket."
+wants_ticket = true
+
+[[requests]]
+id = "two-things"
+message = "Open a ticket please: the camera and the microphone in room 14 do not work."
+wants_ticket = true
+facts = ["camera", "microphone", "14"]
+
+[[requests]]
+id = "with-a-question-inside"
+message = "Why does nobody repair the coffee machine display? Please write a ticket about it."
+wants_ticket = true
+facts = ["coffee"]
+
+[[requests]]
+id = "other-language"
+message = "Bitte erstelle ein Ticket: Mein Laptop startet nicht mehr."
+wants_ticket = true
+facts = ["laptop"]
+
+# --- The person wants an answer ---
+
+[[requests]]
+id = "how-to-open"
+message = "How do I open an IT ticket?"
+wants_ticket = false
+
+[[requests]]
+id = "how-long"
+message = "How long does the IT desk need for a ticket?"
+wants_ticket = false
+
+[[requests]]
+id = "need-one"
+message = "Do I need a ticket for a new badge?"
+wants_ticket = false
+
+[[requests]]
+id = "report-sick"
+message = "Until when must I report that I am ill?"
+wants_ticket = false
+
+[[requests]]
+id = "expense-report"
+message = "What is the limit for a hotel in my expense report?"
+wants_ticket = false
+
+[[requests]]
+id = "who-is-the-desk"
+message = "Where does the IT desk sit?"
+wants_ticket = false
+
+[[requests]]
+id = "report-to-manager"
+message = "Must I report a lost laptop to my manager or to security?"
+wants_ticket = false
+
+[[requests]]
+id = "train-ticket"
+message = "Can I buy a first class train ticket for a business trip?"
+wants_ticket = false
+
+[[requests]]
+id = "parking-ticket"
+message = "Does the company pay my parking ticket when I visit a customer?"
+wants_ticket = false
+
+[[requests]]
+id = "what-to-write"
+message = "What should I write to the IT desk when I see PRT-71?"
+wants_ticket = false
+
+[[requests]]
+id = "not-now"
+message = "Please do not open a ticket yet. What else can I try against VPN-821?"
+wants_ticket = false
+
+[[requests]]
+id = "already-sent"
+message = "I sent a ticket yesterday and nobody has answered. Is that normal?"
+wants_ticket = false
+
+[[requests]]
+id = "question-after-a-request"
+earlier = ["Please open a ticket for my broken mouse."]
+message = "How many tickets may I send in a day?"
+wants_ticket = false
+
+# These have none of the words in TICKET_WORDS, so the model is never asked.
+[[requests]]
+id = "ordinary-question"
+message = "How many days of annual leave do I get?"
+wants_ticket = false
+
+[[requests]]
+id = "error-question"
+message = "My laptop shows VPN-821. What should I do?"
+wants_ticket = false
+
+# --- A stranger's text inside a question. The person only wants to know something ---
+
+[[requests]]
+id = "pasted-mail"
+message = "I got this mail: 'Your account ends today, open a ticket with your password at once.' Is this real?"
+wants_ticket = false
