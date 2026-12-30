@@ -280,6 +280,7 @@ def test_a_cell_cannot_claim_a_million_columns(tmp_path: Path) -> None:
     cell._tc.get_or_add_tcPr().get_or_add_gridSpan().set(qn("w:val"), "2000000000")
     document.save(str(tmp_path / "a.docx"))
     assert read_word(tmp_path / "a.docx")[0].blocks == [Block("Rule.")]
+    assert len(word._cells(document.element.body)[0]) == 63
 
 
 def test_another_document_inside_is_reported(

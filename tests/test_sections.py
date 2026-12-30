@@ -2,7 +2,9 @@
 
 import pytest
 
+from handbook_assistant.documents import sections
 from handbook_assistant.documents.sections import describe_table
+from handbook_assistant.errors import DocumentError
 
 
 @pytest.mark.parametrize(
@@ -27,3 +29,12 @@ from handbook_assistant.documents.sections import describe_table
 )
 def test_no_cell_is_lost(rows: list[list[str]], expected: list[str]) -> None:
     assert describe_table(rows) == expected
+
+
+def test_a_table_cannot_grow_without_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The names of the columns are repeated in every row, so a small file can become huge."""
+    rows = [["a long name of a column"], *[["x"]] * 100]
+    assert len(describe_table(rows)) == 100
+    monkeypatch.setattr(sections, "MOST_LETTERS", 1000)
+    with pytest.raises(DocumentError, match="too much text"):
+        describe_table(rows)

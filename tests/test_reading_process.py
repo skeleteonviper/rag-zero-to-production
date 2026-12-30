@@ -1,6 +1,7 @@
 """Reading in a process of its own: whatever a document does there, we go on."""
 
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from api_support import wait_until
 from handbook_assistant.documents import ReadingProcess, reading_process
 from handbook_assistant.errors import DocumentError, UnreadableFileError
 from pdf_file import PdfPage, save_pdf
@@ -113,6 +115,18 @@ def test_the_next_document_is_not_blamed_for_a_lost_process(
         reading.read(tmp_path / "a.md", "a.md", 1000, nothing)
 
 
+def is_running(process: int) -> bool:
+    if sys.platform == "win32":  # there, os.kill would end it
+        command = ["tasklist", "/FI", f"PID eq {process}", "/NH"]
+        found = subprocess.run(command, capture_output=True, text=True, check=True)  # noqa: S603
+        return str(process) in found.stdout
+    try:
+        os.kill(process, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def test_the_process_ends_when_the_program_is_killed(endless: Path) -> None:
     """Then nobody can tell it to stop. It must not go on for ever, once for each restart."""
     program = (
@@ -121,18 +135,27 @@ def test_the_process_ends_when_the_program_is_killed(endless: Path) -> None:
         "reading_process.LOOK_AROUND_SECONDS = 0.05\n"
         "if __name__ == '__main__':\n"
         "    with ReadingProcess() as reading:\n"
-        "        show = lambda: print(reading._child.pid, flush=True)\n"
-        "        reading.read(Path(sys.argv[1]), 'endless.pdf', 1000, show)\n"
+        "        small, endless = map(Path, sys.argv[1:])\n"
+        "        reading.read(small, 'small.md', 1000, print)\n"  # now the child is really there
+        "        show = lambda: print('busy', reading._child.pid, flush=True)\n"
+        "        reading.read(endless, 'endless.pdf', 1000, show)\n"
     )
-    command = [sys.executable, "-c", program, str(endless)]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as parent:  # noqa: S603
+    # Not sys.executable: on Windows, that one is a small starter, and Windows ends everything that
+    # it has started. Then this test would always succeed.
+    python = getattr(sys, "_base_executable", sys.executable)
+    (small := endless.with_name("small.md")).write_text("Tea.", encoding="utf-8")
+    command = [python, "-c", program, str(small), str(endless)]
+    places = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    with subprocess.Popen(  # noqa: S603
+        command, stdout=subprocess.PIPE, text=True, env=places
+    ) as parent:
         assert parent.stdout
-        assert int(parent.stdout.readline())
+        child = next(int(line.split()[1]) for line in parent.stdout if line.startswith("busy"))
+        assert is_running(child)
         parent.kill()
-        # Both processes hold the other end of this line. It is closed when both are gone.
-        started = time.monotonic()
-        parent.stdout.read()
-        assert time.monotonic() - started < 5
+    started = time.monotonic()
+    wait_until(lambda: not is_running(child))
+    assert time.monotonic() - started < 5
 
 
 def test_nothing_is_left_at_the_end(tmp_path: Path) -> None:
