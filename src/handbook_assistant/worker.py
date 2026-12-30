@@ -1,4 +1,4 @@
-"""Prepare documents in the background, one after the other.
+"""Prepare documents in the background, one after the other, and delete what is too old.
 
 This is a program of its own, so a large document never slows down the web server. It may stop at
 any moment, also in the middle of a document: the next start begins that one again. You can start
@@ -26,6 +26,7 @@ from handbook_assistant.errors import (
 )
 from handbook_assistant.ingestion import ReadDocument, read_here, update_document
 from handbook_assistant.job_store import Job, JobStore, PostgresJobStore
+from handbook_assistant.retention import Cleaner
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ class _NewerJobError(Exception):
 def work(settings: Settings, model: EmbeddingModel) -> None:
     """Work until somebody stops the program."""
     log.info("Waiting for documents. Press Ctrl+C to stop.")
-    rules = RulesKeeper(settings)
+    rules, cleaner = RulesKeeper(settings), Cleaner(settings)
     while True:
         try:
             with closing(connect(settings)) as connection, ReadingProcess() as reading:
@@ -61,6 +62,7 @@ def work(settings: Settings, model: EmbeddingModel) -> None:
                 jobs.announce_worker()
                 while True:
                     rules.update(store)
+                    cleaner.clean_if_due(connection)
                     update = partial(rules.update, store)
                     if not work_once(settings, model, store, jobs, update, reading.read):
                         time.sleep(LOOK_AGAIN_SECONDS)
@@ -87,7 +89,7 @@ class RulesKeeper:
             rules = read_rules(self._folder)
             if rules != store.rules():
                 store.set_rules(rules)
-                log.info("New rules from access.toml: %s", dict(rules))
+                log.info("Now using the new rules in access.toml.")  # they can name people
         except AccessRulesError as error:
             problem = str(error)
         if problem and problem != self._last_problem:  # say it once, not every two seconds

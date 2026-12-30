@@ -117,6 +117,12 @@ class Settings(BaseSettings):
     questions_per_day: int = Field(default=2000, ge=0)  # 0 means no limit
     uploads_per_person_per_hour: int = Field(default=200, ge=1)
 
+    # After how many days the worker deletes what we know about people: a conversation after its
+    # last question, an account after its last login, and the record of who did what.
+    keep_conversations_days: int = Field(default=90, ge=1, le=3650)
+    keep_accounts_days: int = Field(default=365, ge=8, le=3650)  # longer than any session
+    keep_audit_days: int = Field(default=365, ge=1, le=3650)
+
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
 
@@ -140,6 +146,13 @@ class Settings(BaseSettings):
     # A session ends when the person does nothing for a time, and in any case after some hours.
     session_idle_minutes: int = Field(default=30, ge=1, le=1440)
     session_hours: int = Field(default=8, ge=1, le=168)
+
+    @model_validator(mode="after")
+    def check_times(self) -> Self:
+        """A person can read old answers again. Until then, the record must say who that is."""
+        if self.keep_audit_days < self.keep_conversations_days:
+            raise ValueError("KEEP_AUDIT_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
+        return self
 
     @model_validator(mode="after")
     def complete_and_check_login(self) -> Self:

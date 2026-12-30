@@ -36,8 +36,8 @@ def test_exact_code_is_found_by_its_words() -> None:
 
 def test_good_in_both_searches_beats_best_in_one() -> None:
     chunk = Chunk("a.md", "text")
-    both, only_first = Match(chunk, ".", 3, 3), Match(chunk, ".", 1, None)
-    assert both.score > only_first.score > Match(chunk, ".", None, 2).score
+    both, only_first = Match(chunk, ".", "a.md", 3, 3), Match(chunk, ".", "a.md", 1, None)
+    assert both.score > only_first.score > Match(chunk, ".", "a.md", None, 2).score
 
 
 def test_reranker_moves_a_good_piece_up() -> None:

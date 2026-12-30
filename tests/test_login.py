@@ -2,7 +2,6 @@
 
 import base64
 import json
-import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -18,7 +17,6 @@ from joserfc.jwk import RSAKey
 from api_support import OWN_PAGE, FakeSessionStore, make_service, visit
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.guard import PAGES, PUBLIC
-from handbook_assistant.api.server import _WithoutQuery
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, SettingsError
 from handbook_assistant.settings import Settings, load_settings
@@ -353,13 +351,6 @@ def test_nobody_can_write_false_lines_into_the_log(
     assert "All is well" not in caplog.text
     assert refused(browser.get("/login/callback", params={"error": "access_denied"}))
     assert "A login failed: OAuthError (access_denied)" in caplog.text
-
-
-def test_codes_do_not_reach_the_log() -> None:
-    arguments = ("127.0.0.1:1", "GET", "/login/callback?code=secret&state=secret", "1.1", 303)
-    line = logging.LogRecord("a", 20, "", 0, '%s - "%s %s HTTP/%s" %d', arguments, None)
-    assert _WithoutQuery().filter(line)
-    assert line.getMessage() == '127.0.0.1:1 - "GET /login/callback HTTP/1.1" 303'
 
 
 # --- Who may change documents ---

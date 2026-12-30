@@ -699,3 +699,81 @@ def test_documents_page_on_a_small_phone(
     choose(page, (f"{'handbook_' * 10}.txt", b""))
     expect(page.get_by_role("alert")).to_contain_text("is empty")
     check_for_everybody(page)
+
+
+# --- The page with a person's own data ---
+
+
+@pytest.mark.browser
+def test_people_see_download_and_delete_their_data(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    ask(page, "May dogs come?")
+    expect(page.locator(".answer")).to_be_visible()
+    page.get_by_role("link", name="Your data").click()
+    expect(page.get_by_text("Your conversations: 1 now.")).to_be_visible()
+    expect(page.get_by_text("deleted 90 days after its last question")).to_be_visible()
+    expect(page.get_by_text("only read by models on the same computer")).to_be_visible()
+
+    with page.expect_download() as waiting:
+        page.get_by_role("button", name="Download my data").click()
+    assert waiting.value.suggested_filename == "my-handbook-data.json"
+    assert "May dogs come?" in waiting.value.path().read_text(encoding="utf-8")
+
+    button = page.get_by_role("button", name="Delete all my conversations")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    button.click()
+    expect(page.get_by_text("Your conversations: 1 now.")).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    button.click()
+    expect(page.get_by_text("All your conversations are deleted.")).to_be_visible()
+    expect(page.get_by_text("Your conversations: 0 now.")).to_be_visible()
+    expect(button).to_be_disabled()
+
+    # The chat page finds out by itself that its conversation is gone.
+    page.get_by_role("link", name="Back to the questions").click()
+    expect(page.locator("#examples")).to_be_visible()
+    expect(page.locator(".question")).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_a_failed_download_is_a_message_and_not_a_file(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    page.goto(f"{page.url}privacy")
+    problem = {"title": "Too Many Requests", "status": 429, "detail": "Enough for today."}
+    page.route("**/api/v1/me/data", lambda route: route.fulfill(status=429, json=problem))
+    page.get_by_role("button", name="Download my data").click()
+    expect(page.get_by_text("Enough for today.")).to_be_visible()
+    expect(page.get_by_role("button", name="Download my data")).to_be_enabled()
+
+
+@pytest.mark.browser
+def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPage) -> None:
+    page = open_page(make_service(chunks))
+    kept = {
+        "conversations": 0,
+        "conversation_days": 1,
+        "account_days": 365,
+        "record_days": 365,
+        "sent_to": ["api.openai.com"],
+    }
+    page.route("**/api/v1/me/privacy", lambda route: route.fulfill(json=kept))
+    page.goto(f"{page.url}privacy")
+    expect(page.get_by_text("your question is sent to: api.openai.com.")).to_be_visible()
+    expect(page.get_by_text("deleted one day after its last question")).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_page_with_personal_data_on_a_small_phone(
+    chunks: list[Chunk], open_page: OpenPage, scheme: Literal["light", "dark"]
+) -> None:
+    page = open_page(make_service(chunks))
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 320, "height": 490})
+    page.goto(f"{page.url}privacy")
+    expect(page.locator("#things li")).to_have_count(4)
+    check_for_everybody(page)

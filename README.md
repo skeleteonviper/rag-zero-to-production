@@ -53,7 +53,7 @@ uv run handbook serve
 
 ![The chat page: a question about annual leave, the answer with a numbered source, and the open page of the handbook that it comes from](lessons/12_chat_page/chat-page.png)
 
-**To add documents in the browser,** also start the worker, in a second terminal. Then open **Documents** on the chat page. The worker prepares what people upload, while everybody else continues to ask:
+**To add documents in the browser,** also start the worker, in a second terminal. Then open **Documents** on the chat page. The worker prepares what people upload, while everybody else continues to ask. It also deletes old personal data, so let it run all the time:
 
 ```
 uv run handbook work
@@ -149,7 +149,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 15 | [Login](lessons/15_login/README.md) | Anyone can use it | Done |
 | 16 | [Document permissions](lessons/16_document_permissions/README.md) | Anyone can read anything | Done |
 | 17 | [Defending against attacks](lessons/17_defending_against_attacks/README.md) | Harmful text hidden in documents, abuse, leaked secrets | Done |
-| 18 | Privacy | Personal data stays in logs and history for ever | |
+| 18 | [Personal data](lessons/18_personal_data/README.md) | Personal data stays in logs and history for ever | Done |
 | | **Part 5: Let it act** | | |
 | 19 | Taking actions | It explains what to do, but cannot do it for you | |
 | 20 | Approvals and several steps | Some requests need more than one step, or a manager's yes | |

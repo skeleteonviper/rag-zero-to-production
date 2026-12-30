@@ -1,12 +1,13 @@
 """Keep conversations in the database, so that a person can continue and read them again.
 
 Like in chunk_store.py, the rest of the application only knows the interface, and all SQL about
-conversations is in this file.
+conversations is in this file, except for the clean-up in retention.py.
 """
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -16,6 +17,7 @@ from pydantic import TypeAdapter
 
 from handbook_assistant.access import Reader
 from handbook_assistant.answer_check import Answer
+from handbook_assistant.audit_store import Action, insert_event
 from handbook_assistant.database import borrow_connection, explain_problems
 from handbook_assistant.errors import UnknownConversationError
 from handbook_assistant.settings import Settings
@@ -34,6 +36,22 @@ class StoredExchange:
     # Every folder from which something may have gone into this answer. Only somebody who may read
     # all of them may still see it.
     folders: frozenset[str]
+
+
+@dataclass(frozen=True)
+class DatedExchange:
+    """What a person gets of an exchange when they download their data.
+
+    It names the pages, but has not their text. That is about the company, and not about the person,
+    and it would make the file of a busy person very large.
+    """
+
+    conversation_id: UUID
+    asked_at: datetime
+    question: str
+    understood_as: str
+    answer: str
+    pages: list[str]
 
 
 class ConversationStore(Protocol):
@@ -67,6 +85,21 @@ class ConversationStore(Protocol):
 
     def delete(self, owner: UUID, conversation_id: UUID) -> None:
         """Delete a conversation and all its exchanges for good."""
+        ...
+
+    def count(self, owner: UUID) -> int:
+        """Return how many conversations with at least one question this user has."""
+        ...
+
+    def everything(self, owner: UUID, reader: Reader) -> tuple[list[DatedExchange], int]:
+        """Return all exchanges of this user, oldest first.
+
+        The number says how many are left out, because the reader may no longer read a folder.
+        """
+        ...
+
+    def delete_all(self, owner: UUID) -> int:
+        """Delete all conversations of this user for good. Returns how many there were."""
         ...
 
 
@@ -121,22 +154,24 @@ class PostgresConversationStore:
         # What the model really wrote did not pass our check, so nobody should find it here.
         answer = ANSWER_FORMAT.dump_json(replace(exchange.answer, model_text="")).decode()
         with explain_problems(), self._connection.transaction():
-            added = self._connection.execute(
+            # This also makes a delete at the same moment wait for us.
+            found = self._connection.execute(
+                "UPDATE conversations SET last_used_at = now() WHERE id = %s AND user_id = %s",
+                [conversation_id, owner],
+            )
+            if not found.rowcount:
+                raise UnknownConversationError
+            self._connection.execute(
                 "INSERT INTO exchanges (conversation_id, question, understood_as, answer, folders)"
-                # "FOR KEY SHARE" makes a delete at the same moment wait for us.
-                " SELECT id, %s, %s, %s, %s FROM conversations WHERE id = %s AND user_id = %s"
-                " FOR KEY SHARE",
+                " VALUES (%s, %s, %s, %s, %s)",
                 [
+                    conversation_id,
                     exchange.question,
                     exchange.understood_as,
                     answer,
                     sorted(exchange.folders),
-                    conversation_id,
-                    owner,
                 ],
             )
-            if not added.rowcount:
-                raise UnknownConversationError
 
     def delete(self, owner: UUID, conversation_id: UUID) -> None:
         """Delete a conversation. The database removes its exchanges with it."""
@@ -147,6 +182,44 @@ class PostgresConversationStore:
             )
             if not deleted.rowcount:
                 raise UnknownConversationError
+            insert_event(self._connection, owner, Action.DELETED_CONVERSATION)
+
+    def count(self, owner: UUID) -> int:
+        """Return how many conversations with at least one question this user has."""
+        with explain_problems(), self._connection.transaction():
+            row = self._connection.execute(
+                "SELECT count(*) FROM conversations WHERE user_id = %s"
+                " AND EXISTS (SELECT 1 FROM exchanges WHERE conversation_id = conversations.id)",
+                [owner],
+            ).fetchone()
+        return row[0] if row else 0
+
+    def everything(self, owner: UUID, reader: Reader) -> tuple[list[DatedExchange], int]:
+        """Return all exchanges of this user, and how many are left out."""
+        with explain_problems(), self._connection.transaction():
+            rows = self._connection.execute(
+                "SELECT conversation_id, exchanges.created_at, question, understood_as,"
+                # Take only these parts out of the stored answer.
+                " answer->>'text',"
+                " ARRAY(SELECT page->'chunk'->>'source'"
+                "  FROM json_array_elements(answer->'sources') AS page),"
+                " folders <@ ARRAY(SELECT folder FROM access_rules WHERE readers && %s)"
+                " FROM exchanges JOIN conversations ON conversations.id = conversation_id"
+                " WHERE user_id = %s ORDER BY exchanges.id",
+                [reader.names, owner],
+            ).fetchall()
+        found = [DatedExchange(*parts) for *parts, may_read in rows if may_read]
+        return found, len(rows) - len(found)
+
+    def delete_all(self, owner: UUID) -> int:
+        """Delete all conversations of this user for good."""
+        with explain_problems(), self._connection.transaction():
+            deleted = self._connection.execute(
+                "DELETE FROM conversations WHERE user_id = %s", [owner]
+            ).rowcount
+            if deleted:
+                insert_event(self._connection, owner, Action.DELETED_CONVERSATIONS)
+        return deleted
 
 
 @contextmanager

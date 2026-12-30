@@ -6,18 +6,26 @@ Opening these takes seconds, so the server does it once. Each request then borro
 import logging
 import threading
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
-from handbook_assistant.access import Reader
+from handbook_assistant.access import folder_of
 from handbook_assistant.answer_check import Answer
 from handbook_assistant.assistant import write_answer
+from handbook_assistant.audit_store import (
+    ABOUT_DOCUMENTS,
+    Action,
+    AuditStore,
+    Event,
+    borrow_audit_store,
+)
 from handbook_assistant.chat_model import ChatModel, create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, borrow_chunk_store
 from handbook_assistant.conversation_store import (
     ConversationStore,
+    DatedExchange,
     StoredExchange,
     borrow_conversation_store,
 )
@@ -44,6 +52,11 @@ log = logging.getLogger(__name__)
 # A person with too many questions at once waits for one of their own, which takes a moment.
 WAIT_FOR_OWN_QUESTION = 10
 
+DOWNLOADS_PER_DAY = 10
+
+# In a download, instead of a name that the person may not see any more.
+CLOSED_DOCUMENT = "a document that you may no longer read"
+
 
 @dataclass(frozen=True)
 class Understood:
@@ -53,6 +66,15 @@ class Understood:
     # The folders of the earlier answers that helped to complete it. Something from them may be in
     # the question now.
     folders: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class PersonalData:
+    """What we know about a person, besides their name and their address."""
+
+    exchanges: list[DatedExchange]
+    left_out: int  # answers from folders that this person may no longer read
+    events: list[Event]
 
 
 class QuestionService:
@@ -66,6 +88,7 @@ class QuestionService:
         borrow_jobs: Callable[[], AbstractContextManager[JobStore]],
         borrow_sessions: Callable[[], AbstractContextManager[SessionStore]],
         borrow_usage: Callable[[], AbstractContextManager[UsageStore]],
+        borrow_audit: Callable[[], AbstractContextManager[AuditStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -75,6 +98,7 @@ class QuestionService:
         self._borrow_conversations = borrow_conversations
         self._borrow_sessions = borrow_sessions
         self._borrow_usage = borrow_usage
+        self._borrow_audit = borrow_audit
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
         self._embedding_model = embedding_model
         self._reranker = reranker
@@ -146,9 +170,33 @@ class QuestionService:
         reason = f"You have uploaded {most} documents in an hour, and more are not possible."
         self._count([Limit("upload", user.id, most, HOUR, reason)])
 
+    def count_download(self, user: User) -> None:
+        """Count a download of personal data. It can be large, so nobody needs many of them."""
+        reason = f"You have downloaded your data {DOWNLOADS_PER_DAY} times in a day."
+        self._count([Limit("download", user.id, DOWNLOADS_PER_DAY, DAY, reason)])
+
     def _count(self, limits: list[Limit]) -> None:
         with self._borrow_usage() as store:
             store.use(limits)
+
+    def record(self, user: User, action: Action, *about: str) -> None:
+        """Write down what a person does, before it happens.
+
+        If we cannot write it down, this raises an error, and then it does not happen.
+        """
+        with self._borrow_audit() as audit:
+            audit.write(user.id, action, about)
+
+    def personal_data(self, user: User) -> PersonalData:
+        """Return everything that belongs to a person."""
+        self.record(user, Action.DOWNLOADED_DATA)
+        with self._borrow_conversations() as conversations:
+            exchanges, left_out = conversations.everything(user.id, user.reader)
+        with self._borrow_audit() as audit:
+            events = audit.events_of(user.id)
+        with self._borrow_store() as handbook:
+            readable = handbook.read_as(user.reader).rules().keys()
+        return PersonalData(exchanges, left_out, [_as_seen_today(one, readable) for one in events])
 
     def sign_in(self, person: Person, old_token: str | None) -> str:
         """Start a new session, and return its token. The old one of this browser ends."""
@@ -209,15 +257,21 @@ class QuestionService:
             # load the page again.
             log.error("An answer could not be kept in its conversation: %s", error)
 
-    def search(self, reader: Reader, question: str) -> list[Match]:
-        """Step 2: find the pieces that fit the question best, among those that they may read."""
+    def search(self, user: User, question: str) -> list[Match]:
+        """Step 2: find the pieces that fit the question best, among those that they may read.
+
+        The person sees them, so we write down from which documents they are.
+        """
         # We check the store each time, because somebody may store the handbook again while we are
         # running.
         with self._borrow_store() as store:
             search = HandbookSearch(
-                store, reader, self._embedding_model, self._reranker, self._settings
+                store, user.reader, self._embedding_model, self._reranker, self._settings
             )
-            return search.search(question, self._settings.search_limit)
+            matches = search.search(question, self._settings.search_limit)
+        if matches:
+            self.record(user, Action.SAW, *sorted({match.document for match in matches}))
+        return matches
 
     def answer(self, question: str, matches: list[Match], typed: str) -> Answer:
         """Steps 3 and 4: let the model answer, then check it.
@@ -237,7 +291,17 @@ class QuestionService:
             sessions.check_ready()
         with self._borrow_usage() as usage:
             usage.check_ready()
+        with self._borrow_audit() as audit:
+            audit.check_ready()
         self.library.check_ready()
+
+
+def _as_seen_today(event: Event, readable: Collection[str]) -> Event:
+    """Hide the names of documents in folders that the person may no longer read."""
+    if event.action not in ABOUT_DOCUMENTS:
+        return event
+    about = [one if folder_of(one) in readable else CLOSED_DOCUMENT for one in event.about]
+    return replace(event, about=about)
 
 
 @contextmanager
@@ -257,6 +321,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_job_store(pool, settings),
             lambda: borrow_session_store(pool, settings),
             lambda: borrow_usage_store(pool, settings),
+            lambda: borrow_audit_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

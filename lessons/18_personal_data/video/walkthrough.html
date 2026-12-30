@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 18 walkthrough: Personal data</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 18: Personal data</b><div id="steps"><span>1 Problem</span><span>2 Keep less</span><span>3 Your data</span><span>4 The record</span></div></div>
+
+<!-- 1. A question that stays for ever -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">"I am ill again. How many sick days are left for me?"</div><div class="sub">still in our database, five years later</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">A secret plan is in the newspaper. Who has seen it?</div><div class="sub">nobody can say, because nobody wrote it down</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Keep less about people</div><div class="sub">but know who has seen a document</div></div>
+</div>
+
+<!-- 2. Everything gets a time -->
+<div class="scene" id="keep">
+  <table><tr><th>What we keep</th><th>Until</th></tr>
+    <tr class=""><td>a conversation</td><td>90 days after the last question</td></tr>
+    <tr class=""><td>an account</td><td>365 days after the last login</td></tr>
+    <tr class=""><td>the record of who did what</td><td>365 days</td></tr>
+    <tr class="on" data-in="1:0"><td>the log of the server</td><td>no questions, no names of people</td></tr>
+  </table>
+</div>
+
+<!-- 3. A page for every person -->
+<div class="scene" id="page">
+  <img src="../your-data.png" alt="The page Your data shows what the assistant keeps about Anna and for how long" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 4. Download it, or delete it -->
+<div class="scene" id="buttons">
+  <img src="../your-data.png" alt="The lower part of the page has a button to download the data and a button to delete all conversations" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -484px">
+</div>
+
+<!-- 5. First write it down, then show it -->
+<div class="scene" id="record">
+  <div>
+    <div class="label" style="left:20px;top:0px">Anna asks about a salary</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div><div class="sub">finds salary-bands.md</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:44px;width:344px;height:180px"><div class="big good" style="font-size:36px">write down</div><div class="sub">account 7f3c saw pages of it</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">show</div><div class="sub">the pages, and the answer</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">If the database cannot write</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div><div class="sub">finds the page</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid badbox" style="left:428px;top:284px;width:344px;height:180px"><div class="big bad" style="font-size:36px">write down</div><div class="sub">fails</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">show</div><div class="sub">nothing</div></div>
+  </div>
+</div>
+
+<!-- 6. Somebody leaves the company -->
+<div class="scene" id="leaving">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">handbook block</div><div class="sub">shuts the person out at once</div></div>
+  <div class="box mid goodbox" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">handbook forget</div><div class="sub">deletes the name and all conversations</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">The record keeps only a number</div><div class="sub">nobody can see any more whose it was</div></div>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Everything about a person needs an end</div><div class="sub">a time, and a program that deletes it</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Write first, then show</div><div class="sub">or a secret can get out without a trace</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 19: taking actions</div><div class="sub">the assistant does something for you</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 18", title: "Personal data", line: "What do we keep, and for how long?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Some questions are private.", say: "Somebody asks: I am ill again, how many sick days are left for me? Until today, we kept this question for ever.", seconds: 9.25 },
+    { show: "And some documents are secret.", say: "At the same time, when a secret plan gets out, nobody can say who has seen it.", seconds: 6.5 },
+    { show: "Two wishes that seem to be opposites.", say: "So we want to keep less about people, but know more about documents. This lesson does both.", seconds: 7.5 }] },
+  { id: "keep", step: 2, captions: [
+    { show: "What we do not have, nobody can steal.", say: "What we do not have, nobody can steal. So what we keep about people gets a time, and the company can change it.", seconds: 8.5 },
+    { show: "The worker cleans up every hour.", say: "Nobody has to remember it. Our worker looks once an hour, and deletes what is too old.", seconds: 7 }] },
+  { id: "page", step: 3, captions: [
+    { show: "Everybody can look.", say: "There is a new page: your data. It says what we keep, for how long, and which other computers get your questions.", seconds: 9 }] },
+  { id: "buttons", step: 3, captions: [
+    { show: "Everybody can decide.", say: "You can download your data as a file, or delete all your conversations with one button.", seconds: 6.5 }] },
+  { id: "record", step: 4, captions: [
+    { show: "The record comes first.", say: "Before anybody sees a page, we write down which account sees which document.", seconds: 6.25 },
+    { show: "No record, no pages.", say: "If we cannot write it down, we show nothing. Otherwise somebody could read a secret, and nobody would know.", seconds: 8 },
+    { show: "Never the question.", say: "The record never contains a question, an answer or a name. It protects documents. It does not watch people.", seconds: 9 }] },
+  { id: "leaving", step: 4, captions: [
+    { show: "Two commands when somebody leaves.", say: "When somebody leaves, close their account at the login service. One command shuts them out here at once. Later, another one deletes their name and all their conversations.", seconds: 12.25 },
+    { show: "A number without a name.", say: "The record stays, but it has only a number. Nobody can see any more who that was.", seconds: 7 }] },
+  { id: "takeaway", captions: [
+    { show: "Everything needs an end.", say: "Remember: everything that you keep about a person needs an end, and a program that really deletes it.", seconds: 7.25 },
+    { show: "Write first, then show.", say: "And write down who sees something, before they see it.", seconds: 4.5 },
+    { show: "Next, lesson 19: taking actions.", say: "Next, in lesson nineteen: until now, our assistant only talks. Then it does something for you, but only when you say yes.", seconds: 10.25 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

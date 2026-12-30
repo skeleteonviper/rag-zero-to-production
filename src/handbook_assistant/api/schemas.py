@@ -4,7 +4,9 @@ Other programs depend on these names. Adding something is fine. Renaming or remo
 breaks them, so that needs a new version: /api/v2.
 """
 
-from typing import Annotated, Literal, Self
+from datetime import datetime
+from typing import TYPE_CHECKING, Annotated, Literal, Self
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
@@ -12,7 +14,12 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from handbook_assistant.answer_check import Answer, Outcome, Source
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.job_store import Job
+from handbook_assistant.session_store import User
+from handbook_assistant.settings import THIS_COMPUTER, Settings
 from handbook_assistant.visible import visible_text
+
+if TYPE_CHECKING:
+    from handbook_assistant.api.service import PersonalData
 
 
 def _visible(text: str) -> str:
@@ -191,6 +198,91 @@ class UserOut(BaseModel):
     name: str
     email: str = Field(description="Empty when the login service does not tell us")
     may_edit: bool = Field(description="True when this person may change the documents")
+
+
+class PrivacyOut(BaseModel):
+    """What we keep about a person, and for how long."""
+
+    conversations: int = Field(description="How many conversations of this person we keep")
+    conversation_days: int = Field(description="It is deleted so long after its last question")
+    account_days: int = Field(description="An account goes so long after the last sign-in")
+    record_days: int = Field(description="The record of who did what goes after this time")
+    sent_to: list[str] = Field(
+        description="Other computers that get the questions, and for a follow-up also the last "
+        "answers, because a model runs there. Empty when all models run on the same computer "
+        "as the server",
+        examples=[["api.openai.com"]],
+    )
+
+    @classmethod
+    def from_settings(cls, settings: Settings, conversations: int) -> Self:
+        """The times and the models are settings, so the page always tells the truth."""
+        models = {settings.embedding_model_url, settings.model_url}
+        if settings.reranker_provider == "hosted":
+            models.add(settings.reranker_url)
+        computers = {urlsplit(address).hostname or "" for address in models}
+        return cls(
+            conversations=conversations,
+            conversation_days=settings.keep_conversations_days,
+            account_days=settings.keep_accounts_days,
+            record_days=settings.keep_audit_days,
+            sent_to=sorted(computers - set(THIS_COMPUTER)),
+        )
+
+
+class DatedExchangeOut(BaseModel):
+    """A question and its answer, with its time."""
+
+    asked_at: datetime
+    conversation_id: UUID
+    question: str
+    understood_as: str
+    answer: str
+    pages: list[str] = Field(description="The names of the pages. Their text is not personal")
+
+
+class EventOut(BaseModel):
+    """One line of the record of who did what."""
+
+    happened_at: datetime
+    action: str
+    about: list[str]
+
+
+class PersonalDataOut(BaseModel):
+    """What a person has asked and done, and who we think they are."""
+
+    user: UserOut
+    groups: list[str] = Field(description="From the login service. They decide what you may read")
+    questions: list[DatedExchangeOut]
+    questions_left_out: int = Field(
+        description="Answers from documents that this person may no longer read"
+    )
+    record: list[EventOut] = Field(description="What we have written down about this person")
+
+    @classmethod
+    def from_data(cls, user: User, data: "PersonalData") -> Self:
+        """Put it into the shape of the web API."""
+        return cls(
+            user=UserOut(id=user.id, name=user.name, email=user.email, may_edit=user.may_edit),
+            groups=sorted(user.reader.groups),
+            questions=[
+                DatedExchangeOut(
+                    asked_at=one.asked_at,
+                    conversation_id=one.conversation_id,
+                    question=one.question,
+                    understood_as=one.understood_as,
+                    answer=one.answer,
+                    pages=one.pages,
+                )
+                for one in data.exchanges
+            ],
+            questions_left_out=data.left_out,
+            record=[
+                EventOut(happened_at=one.happened_at, action=one.action, about=one.about)
+                for one in data.events
+            ],
+        )
 
 
 class WrongInput(BaseModel):

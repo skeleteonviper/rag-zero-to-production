@@ -55,13 +55,20 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
                        ->  ingestion.py  ->  embedding_model.py -> chunk_store.py -> PostgreSQL
 ```
 
+Two more things happen on the way, because documents and people both need protection. The server writes down who sees or changes something, before it happens. And the worker deletes what is too old:
+
+```
+api/service.py  ->  audit_store.py    who saw pages of which document? If this fails, nothing is shown
+worker.py       ->  retention.py      once an hour: old conversations, accounts and records
+```
+
 ## Folders
 
 | Folder | Contents |
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
 | `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
-| `src/handbook_assistant/api/page/` | The login page, the chat page and the page with the documents. The browser reads these files as they are |
+| `src/handbook_assistant/api/page/` | The login page, the chat page, the page with the documents, and the page with a person's own data. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
@@ -86,7 +93,8 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
 | `document_library.py` | Add, replace and delete files in the handbook folder, and ask for the work on them |
 | `job_store.py` | Remember in the database which documents still need work. All SQL about jobs is here |
-| `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml` |
+| `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml`, and start the clean-up |
+| `retention.py` | Delete conversations, accounts and records that are too old |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
@@ -96,9 +104,10 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `contacts.py` | Find web addresses, e-mail addresses and phone numbers in a text |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source or with an invented address, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
-| `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here |
-| `session_store.py` | Keep users, their groups and their sessions in the database. All SQL about them is here |
-| `usage_store.py` | Count how often people ask and upload, and stop at a limit. All SQL about it is here |
+| `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here, except for the clean-up in `retention.py` |
+| `session_store.py` | Keep users, their groups and their sessions in the database. All SQL about them is here, except for the clean-up in `retention.py` |
+| `audit_store.py` | Keep the record of who did what. It never contains a question, an answer or a name |
+| `usage_store.py` | Count how often people ask, upload and download their data, and stop at a limit. All SQL about it is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `attacks.py` | Attack the assistant with known tricks, and count which ones work |
@@ -117,14 +126,15 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
 | `api/page/documents.js` | In the browser: upload and delete documents, and follow the work on them |
+| `api/page/privacy.js` | In the browser: show what we keep about the person, download it, and delete all conversations |
 | `api/page/elements.js` | In the browser: create parts of a page |
-| `logs.py` | The form of the log, for the programs that run for a long time |
+| `logs.py` | The form of the log, for the programs that run for a long time. It leaves out what is about a person |
 | `errors.py` | Problems we expect and can explain |
 
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore` and `UsageStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore`, `UsageStore` and `AuditStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -139,3 +149,5 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 14. **What a person may not read looks as if it did not exist.** Every reply is the same as for something that is really not there. A folder without a rule is closed for everybody.
 15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
 16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.
+17. **Keep about people only what we need, and only as long as we need it.** A new table with something about a person needs a link to `users`, so that it goes with the account, a time in `retention.py` if it can go earlier, and a line on the page "Your data". Only the record has no link, on purpose: it stays, but without the account nobody knows whose number it was.
+18. **First write down who sees or changes something, then do it.** The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.

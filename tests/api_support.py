@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,8 +17,9 @@ from fastapi.testclient import TestClient
 from handbook_assistant.access import Reader
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
+from handbook_assistant.audit_store import Action, Event
 from handbook_assistant.chat_model import ChatModel
-from handbook_assistant.conversation_store import StoredExchange
+from handbook_assistant.conversation_store import DatedExchange, StoredExchange
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import BlockedUserError, LimitError, UnknownConversationError
 from handbook_assistant.session_store import Person, User
@@ -94,6 +96,33 @@ class FakeConversationStore:
         self._find(owner, conversation_id)
         del self.conversations[conversation_id]
 
+    def count(self, owner: UUID) -> int:
+        return len([one for one in self._of(owner) if self.conversations[one]])
+
+    def everything(self, owner: UUID, reader: Reader) -> tuple[list[DatedExchange], int]:
+        found = [
+            DatedExchange(
+                one,
+                datetime(2026, 12, 30, tzinfo=UTC),
+                exchange.question,
+                exchange.understood_as,
+                exchange.answer.text,
+                [source.chunk.source for source in exchange.answer.sources],
+            )
+            for one in self._of(owner)
+            for exchange in self.exchanges(owner, reader, one)
+        ]
+        return found, sum(len(self.conversations[one]) for one in self._of(owner)) - len(found)
+
+    def delete_all(self, owner: UUID) -> int:
+        gone = self._of(owner)
+        for one in gone:
+            del self.conversations[one]
+        return len(gone)
+
+    def _of(self, owner: UUID) -> list[UUID]:
+        return [one for one in self.conversations if self.owners[one] == owner]
+
     def _find(self, owner: UUID, conversation_id: UUID) -> list[StoredExchange]:
         if conversation_id not in self.conversations or self.owners[conversation_id] != owner:
             raise UnknownConversationError
@@ -116,6 +145,25 @@ class FakeUsageStore:
         self.used.update((limit.user_id, limit.kind) for limit in limits)
 
 
+class FakeAuditStore:
+    """Keeps the record in memory, or fails like a database that is down."""
+
+    def __init__(self, problem: Exception | None = None) -> None:
+        self.events: list[Event] = []
+        self.problem = problem
+
+    def check_ready(self) -> None:
+        """Memory is always ready."""
+
+    def write(self, user_id: UUID, action: Action, about: Sequence[str] = ()) -> None:
+        if self.problem:
+            raise self.problem
+        self.events.append(Event(datetime.now(UTC), user_id, action.value, list(about)))
+
+    def events_of(self, user_id: UUID) -> list[Event]:
+        return [event for event in self.events if event.user_id == user_id]
+
+
 def make_service(
     chunks: list[Chunk],
     answer: str | Exception | ChatModel = "On Fridays [1]",
@@ -123,6 +171,7 @@ def make_service(
     jobs: FakeJobStore | None = None,
     sessions: FakeSessionStore | None = None,
     usage: FakeUsageStore | None = None,
+    audit: FakeAuditStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -133,6 +182,7 @@ def make_service(
     open_jobs = jobs or FakeJobStore()
     open_sessions = sessions or FakeSessionStore()
     open_usage = usage or FakeUsageStore()
+    open_audit = audit or FakeAuditStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
@@ -140,6 +190,7 @@ def make_service(
         lambda: nullcontext(open_jobs),
         lambda: nullcontext(open_sessions),
         lambda: nullcontext(open_usage),
+        lambda: nullcontext(open_audit),
         FakeEmbeddingModel(),
         None,
         model,

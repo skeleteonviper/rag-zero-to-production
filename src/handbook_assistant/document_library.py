@@ -72,6 +72,14 @@ class Upload:
             )
 
 
+# Gets the name of a document when we are sure that we change it now. An error stops the change.
+Note = Callable[[str], None]
+
+
+def _no_note(name: str) -> None:
+    """Without the web API, nobody needs a note."""
+
+
 class DocumentLibrary:
     """The documents of the handbook, and the work that is still to do on them.
 
@@ -137,7 +145,7 @@ class DocumentLibrary:
                         log.info("Deleted what was left of an old upload: %s", path.name)
 
     @contextmanager
-    def receive(self, reader: Reader, name: str) -> Iterator[Upload]:
+    def receive(self, reader: Reader, name: str, just_before: Note = _no_note) -> Iterator[Upload]:
         """Give a place to write a new document, and add it to the handbook at the end.
 
         When anything fails, or the person leaves, nothing in the handbook has changed.
@@ -159,17 +167,18 @@ class DocumentLibrary:
                     os.fsync(number)  # really on the disk, also when the power fails now
                     # A temporary file is only for us. A worker with its own account may read it.
                     os.chmod(hidden, 0o640)
-            self._add(reader, upload, path, Path(hidden))
+            self._add(reader, upload, path, Path(hidden), just_before)
         finally:
             Path(hidden).unlink(missing_ok=True)
 
-    def delete(self, reader: Reader, name: str) -> None:
+    def delete(self, reader: Reader, name: str, just_before: Note = _no_note) -> None:
         """Delete a document. New answers no longer use it."""
         with self._one_change:
             # Only exact names of documents that we know. So nobody can delete any other file.
             if name not in self.documents(reader):
                 raise UnknownDocumentError(name)
             self._check_home()
+            just_before(name)
             # The job comes first. If we crash when the file is gone, the worker does the rest.
             with self._borrow_jobs() as jobs:
                 jobs.add(name, is_removal=True)
@@ -183,9 +192,10 @@ class DocumentLibrary:
             # may be about to store this document, and then it removes it again.
             with self._borrow_store() as store:
                 store.remove(name)
-        log.info("%s: deleted", name)
 
-    def _add(self, reader: Reader, upload: Upload, path: Path, hidden: Path) -> None:
+    def _add(
+        self, reader: Reader, upload: Upload, path: Path, hidden: Path, just_before: Note
+    ) -> None:
         """Put the complete document in its place, and write down that there is work."""
         with self._one_change:
             # Once more: a large document takes a while to arrive, and the rules may have changed.
@@ -210,6 +220,7 @@ class DocumentLibrary:
                 # They look the same to a person, so replace the one that we have.
                 if upload.name not in names:
                     upload.name, path = known, self._folder / known
+            just_before(upload.name)
             with _explain_storage():
                 # In one go: whoever reads the document gets all of the old or all of the new one.
                 hidden.replace(path)
@@ -219,7 +230,6 @@ class DocumentLibrary:
                 jobs.add(upload.name, is_removal=False)
             _keep_name(path.parent)
             upload.in_search = upload.name in documents and documents[upload.name][1]
-        log.info("%s: received", upload.name)
 
     def _check_home(self) -> Path:
         """Stop when the folder is missing, for example because a network drive is not there."""
@@ -279,7 +289,9 @@ def _explain_storage() -> Iterator[None]:
     try:
         yield
     except OSError as error:
-        raise StorageError(f"The handbook folder cannot be changed: {error}") from None
+        # Not the whole text: it names the document.
+        reason = error.strerror or type(error).__name__
+        raise StorageError(f"The handbook folder cannot be changed: {reason}") from None
 
 
 def _keep_name(folder: Path) -> None:

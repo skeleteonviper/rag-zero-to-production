@@ -71,8 +71,10 @@ A box is ticked only when the feature exists and is tested.
 - [x] Limits on the size of requests and documents, and on how often a person and everybody together may ask (17)
 - [x] A document that never ends cannot stop the work on the others: it is read in a process of its own (17). A limit for memory follows (23)
 - [x] [Reviewed](SECURITY_REVIEW.md) against the OWASP Top 10 for LLM applications (17)
-- [ ] Users can delete their data, old data expires, and logs hide personal data (18)
-- [ ] Record of who accessed or changed what (18)
+- [x] People can see, download and delete their conversations. Old conversations, accounts and records expire by themselves, except for blocked accounts (18)
+- [x] The log has no questions, names or addresses of people (18)
+- [x] Record of who has seen pages of which document, and who changed what. Without this record, no new pages are shown (18)
+- [ ] The application itself cannot change the record (23)
 
 **Actions**
 - [ ] Nothing is created or changed before the person has seen it and said yes (19)

@@ -6,6 +6,7 @@ runs each in its own thread, so a slow model never stops the others.
 
 import sys
 from collections.abc import Iterator
+from functools import partial
 from importlib.metadata import version
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -30,6 +31,8 @@ from handbook_assistant.api.schemas import (
     DocumentsOut,
     FolderOut,
     PageOut,
+    PersonalDataOut,
+    PrivacyOut,
     ProblemOut,
     QuestionIn,
     QuestionOut,
@@ -37,6 +40,7 @@ from handbook_assistant.api.schemas import (
     UserOut,
 )
 from handbook_assistant.api.service import QuestionService
+from handbook_assistant.audit_store import Action
 from handbook_assistant.documents import READERS
 from handbook_assistant.job_store import Job
 from handbook_assistant.settings import THIS_COMPUTER, Settings
@@ -156,7 +160,7 @@ def create_app(
     def ask(user: SignedIn, asked: WithPlace) -> AnswerOut:
         """Answer a question. The reply comes when everything is ready."""
         understood = service.understand(user, asked.conversation_id, asked.question)
-        matches = service.search(user.reader, understood.question)
+        matches = service.search(user, understood.question)
         answer = service.answer(understood.question, matches, typed=asked.question)
         service.remember(user, asked.conversation_id, asked.question, understood, matches, answer)
         return AnswerOut.from_answer(understood.question, answer)
@@ -181,7 +185,7 @@ def create_app(
             understood = service.understand(user, asked.conversation_id, asked.question)
             question = understood.question
             yield ServerSentEvent(event="question", data=QuestionOut(understood_as=question))
-            matches = service.search(user.reader, question)
+            matches = service.search(user, question)
             pages = [
                 PageOut.from_source(Source(number, match.chunk))
                 for number, match in enumerate(matches, 1)
@@ -246,6 +250,31 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return UserOut(id=user.id, name=user.name, email=user.email, may_edit=user.may_edit)
 
+    @app.get("/api/v1/me/privacy", tags=["user"], responses=UNAVAILABLE)
+    def read_privacy(user: SignedIn, response: Response) -> PrivacyOut:
+        """Say what we keep about this person, and for how long."""
+        response.headers["Cache-Control"] = "no-store"
+        with service.conversations() as store:
+            return PrivacyOut.from_settings(settings, store.count(user.id))
+
+    @app.post("/api/v1/me/data", tags=["user"], responses=UNAVAILABLE | TOO_MANY)
+    def download_data(user: SignedIn, response: Response) -> PersonalDataOut:
+        """Return what this person has asked and done, as a file.
+
+        It counts and is written down, so it is not a GET. Another web site could start
+        one of those.
+        """
+        service.count_download(user)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Disposition"] = 'attachment; filename="my-handbook-data.json"'
+        return PersonalDataOut.from_data(user, service.personal_data(user))
+
+    @app.delete("/api/v1/me/conversations", tags=["user"], status_code=204, responses=UNAVAILABLE)
+    def delete_all_conversations(user: SignedIn) -> None:
+        """Delete all conversations of this person for good."""
+        with service.conversations() as store:
+            store.delete_all(user.id)
+
     @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
     def list_documents(user: SignedIn, response: Response) -> DocumentsOut:
         """Return the documents that the person may read, and what the worker does with each."""
@@ -285,9 +314,9 @@ def create_app(
         # "async", because the file arrives in small parts over a long time. A thread for each
         # upload would soon leave none for the questions. Only the slow steps get one.
         await run_in_threadpool(service.count_upload, user)
-        async with contextmanager_in_threadpool(
-            service.library.receive(user.reader, name)
-        ) as upload:
+        write_down = partial(service.record, user, Action.UPLOADED)
+        receiving = service.library.receive(user.reader, name, write_down)
+        async with contextmanager_in_threadpool(receiving) as upload:
             # Most programs say the size first. Then we can refuse before the file arrives.
             upload.check_size(int(request.headers.get("content-length", 0)))
             async for part in request.stream():
@@ -307,7 +336,7 @@ def create_app(
         It stays in the list until the worker has checked that nothing is left. Only if somebody
         was storing the document at this very moment, answers can use it until then.
         """
-        service.library.delete(user.reader, name)
+        service.library.delete(user.reader, name, partial(service.record, user, Action.DELETED))
 
     @app.get("/health/live", tags=["health"])
     async def live() -> StatusOut:

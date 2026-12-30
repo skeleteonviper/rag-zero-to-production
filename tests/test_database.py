@@ -4,6 +4,7 @@ These tests need Docker: "docker compose up --detach --wait". They create a sepa
 and remove it afterwards, so they never touch the stored handbook.
 """
 
+import logging
 import random
 import time
 from collections.abc import Iterator
@@ -26,6 +27,7 @@ from handbook_assistant import cli
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
 from handbook_assistant.answer_check import check_answer
 from handbook_assistant.api.service import open_service
+from handbook_assistant.audit_store import Action, PostgresAuditStore
 from handbook_assistant.chunk_store import (
     PostgresChunkStore,
     PostgresReadableHandbook,
@@ -45,6 +47,7 @@ from handbook_assistant.errors import (
     UnknownConversationError,
 )
 from handbook_assistant.job_store import Job, PostgresJobStore
+from handbook_assistant.retention import AT_ONCE, Cleaner
 from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
 from handbook_assistant.usage_store import HOUR, Limit, PostgresUsageStore, borrow_usage_store
@@ -608,7 +611,9 @@ def test_worker_prepares_documents_in_the_real_database(
     connection: psycopg.Connection,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     (tmp_path / "pets.md").write_text("## Pets\nDogs only.")
     rules = tmp_path / "access.toml"
     rules.write_text("[readers]\n'.' = ['everyone']\nmanagers = ['bosses']")
@@ -657,6 +662,9 @@ def test_worker_prepares_documents_in_the_real_database(
     assert seen[:2] == [{".": (EVERYONE,), "managers": ("bosses",)}, {".": (EVERYONE,)}]
     assert jobs.jobs() == {}
     assert pieces_in(store) == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
+    assert "Now using the new rules" in caplog.text
+    assert "bosses" not in caplog.text  # with Google, these are the addresses of people
+    assert "office" not in caplog.text
 
 
 def test_lost_connection_in_the_middle_of_a_job(
@@ -930,8 +938,12 @@ def test_many_requests_at_once_cannot_pass_the_limit(
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
-    stores: list[PostgresConversationStore | PostgresUsageStore]
-    stores = [PostgresConversationStore(connection), PostgresUsageStore(connection)]
+    stores: list[PostgresConversationStore | PostgresUsageStore | PostgresAuditStore]
+    stores = [
+        PostgresConversationStore(connection),
+        PostgresUsageStore(connection),
+        PostgresAuditStore(connection),
+    ]
     for store in stores:
         store.check_ready()
     command.downgrade(alembic_config(), "0003")
@@ -939,6 +951,300 @@ def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -
         with pytest.raises(DatabaseError, match="alembic upgrade head"):
             store.check_ready()
     command.upgrade(alembic_config(), "head")
+
+
+def actions(connection: psycopg.Connection, user_id: UUID | None = None) -> list[str]:
+    """Return what the record says about this user, or about commands and the worker."""
+    events = PostgresAuditStore(connection).latest(1, None, 100)
+    return [event.action for event in events if event.user_id == user_id]
+
+
+def exchange_about(question: str, folder: str = MAIN_FOLDER) -> StoredExchange:
+    answer = check_answer(question, "On Fridays [1]", PIECES)
+    return StoredExchange(question, question, answer, frozenset({folder}))
+
+
+def test_changes_are_written_down_with_the_change(
+    connection: psycopg.Connection,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    sessions = PostgresSessionStore(connection, settings)
+    conversations = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversations.delete(anna, conversations.create(anna))
+    with pytest.raises(UnknownConversationError):
+        conversations.delete(anna, uuid4())  # nothing happens, so nothing is written down
+    conversations.create(anna)
+    conversations.delete_all(anna)
+    assert cli.main(["block", str(anna)]) == 0
+    with pytest.raises(BlockedUserError):
+        sessions.start(person("1"))
+    assert cli.main(["unblock", str(anna)]) == 0
+
+    assert actions(connection, anna) == [
+        "signed in",
+        "deleted a conversation",
+        "deleted all their conversations",
+        "was refused",
+    ]
+    assert actions(connection) == ["changed who may read", "blocked", "unblocked"]
+    # Nothing to delete, and the same rules again: these are no changes.
+    conversations.delete_all(anna)
+    PostgresChunkStore(connection).set_rules(OPEN)
+    assert len(actions(connection, anna)) == 4
+    assert len(actions(connection)) == 3
+
+    capsys.readouterr()
+    assert cli.main(["audit"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 7
+    assert lines[0].endswith("a command or the worker  changed who may read  .")
+    assert f"a command or the worker  blocked  {anna}" in lines[-3]
+    assert cli.main(["audit", "--user", str(anna), "--most", "2"]) == 0
+    shown = capsys.readouterr().out
+    assert "was refused" in shown  # the newest ones, also what a command did to this person
+    assert "unblocked" in shown
+    assert "signed in" not in shown
+    assert "There may be more" in shown
+    assert "Anna" not in shown
+
+
+def test_the_record_names_changed_folders_but_no_people(connection: psycopg.Connection) -> None:
+    store = PostgresChunkStore(connection)
+    store.set_rules({**OPEN, "managers": ("anna@example.com",), "it": ("ben@example.com",)})
+    store.set_rules({**OPEN, "managers": ("carla@example.com",)})
+    events = PostgresAuditStore(connection).latest(1, None, 100)
+    assert [event.about for event in events] == [
+        [MAIN_FOLDER],
+        ["it", "managers"],
+        ["it", "managers"],
+    ]
+
+
+def test_the_record_shows_only_the_last_days(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresAuditStore(connection)
+    anna = sign_in(connection, settings, "1")
+    connection.execute("UPDATE audit_events SET happened_at = now() - interval '3 days'")
+    connection.commit()
+    store.write(anna, Action.SAW, ["a.md", "b.md"])
+    (event,) = store.latest(2, None, 100)
+    assert (event.action, event.about) == ("saw pages of", ["a.md", "b.md"])
+    assert [event.action for event in store.events_of(anna)] == ["signed in", "saw pages of"]
+    assert store.events_of(uuid4()) == []
+    # Of one person only, when somebody asks for that.
+    ben = sign_in(connection, settings, "2")
+    assert [event.user_id for event in store.latest(2, ben, 100)] == [ben]
+
+
+def test_people_get_and_delete_only_their_own_conversations(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna, ben = (sign_in(connection, settings, subject) for subject in "12")
+    of_anna, of_ben = store.create(anna), store.create(ben)
+    store.create(anna)  # without a question
+    store.add(anna, of_anna, exchange_about("dogs?"))
+    store.add(anna, of_anna, exchange_about("salaries?", "managers"))
+    store.add(ben, of_ben, exchange_about("cats?"))
+
+    (kept,), left_out = store.everything(anna, GUEST)
+    assert (kept.conversation_id, kept.question, left_out) == (of_anna, "dogs?", 1)
+    assert (kept.answer, kept.pages) == ("On Fridays [1]", ["a.md > Dogs"])
+    assert kept.asked_at.tzinfo
+
+    assert (store.count(anna), store.count(ben)) == (1, 1)
+    assert store.delete_all(anna) == 2
+    assert (store.count(anna), store.count(ben)) == (0, 1)
+    assert store.everything(anna, GUEST) == ([], 0)
+
+
+def test_forgetting_somebody_leaves_no_name(
+    connection: psycopg.Connection,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    anna, ben = (sign_in(connection, settings, subject) for subject in "12")
+    store = PostgresConversationStore(connection)
+    store.add(anna, store.create(anna), exchange_about("dogs?"))
+    assert is_counted(PostgresUsageStore(connection), limit(anna, 5))
+
+    assert cli.main(["forget", str(anna)]) == 0
+    assert "all conversations are deleted" in capsys.readouterr().out
+    left = {}
+    for table in ("conversations", "exchanges", "usage"):
+        left[table] = connection.execute(f"SELECT count(*) FROM {table}").fetchone()  # noqa: S608
+    assert set(left.values()) == {(0,)}
+    assert connection.execute("SELECT id FROM users").fetchall() == [(ben,)]
+    assert connection.execute("SELECT user_id FROM sessions").fetchall() == [(ben,)]
+    # The record keeps what this number did, but nobody knows any more who it was.
+    assert actions(connection, anna) == ["signed in"]
+    assert actions(connection)[-1] == "deleted everything about"
+    assert cli.main(["forget", str(anna)]) == 1
+    assert "There is no user" in capsys.readouterr().err
+
+
+def test_old_things_are_deleted_and_new_ones_stay(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    options = {"keep_conversations_days": 10, "keep_accounts_days": 20, "keep_audit_days": 30}
+    settings = settings.model_copy(update=options)
+    store = PostgresConversationStore(connection)
+    users = {name: sign_in(connection, settings, name) for name in ("old", "new", "blocked")}
+    old, new = store.create(users["new"]), store.create(users["new"])
+    connection.execute("DELETE FROM sessions")
+    connection.execute("UPDATE users SET is_blocked = true WHERE id = %s", [users["blocked"]])
+    connection.execute(
+        "UPDATE users SET last_login_at = now() - interval '21 days' WHERE id <> %s", [users["new"]]
+    )
+    connection.execute(
+        "UPDATE users SET last_login_at = now() - interval '19 days' WHERE id = %s", [users["new"]]
+    )
+    age = "UPDATE conversations SET last_used_at = now() - %s::interval WHERE id = %s"
+    connection.execute(age, ["11 days", old])
+    connection.execute(age, ["9 days", new])
+    connection.execute("DELETE FROM audit_events")
+    connection.execute(
+        "INSERT INTO audit_events (happened_at, action, about)"
+        " SELECT now() - days * interval '1 day', 'saw pages of', '{}'"
+        " FROM unnest(ARRAY[29, 31]) AS days"
+    )
+    connection.commit()
+
+    Cleaner(settings).clean_if_due(connection)
+    assert connection.execute("SELECT id FROM conversations").fetchall() == [(new,)]
+    kept = {row[0] for row in connection.execute("SELECT id FROM users")}
+    assert kept == {users["new"], users["blocked"]}
+    assert connection.execute("SELECT count(*) FROM audit_events").fetchone() == (1,)
+
+
+def test_a_new_question_keeps_an_old_conversation(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    connection.execute("UPDATE conversations SET last_used_at = now() - interval '1 year'")
+    connection.commit()
+    store.add(anna, conversation, exchange_about("dogs?"))
+    Cleaner(settings).clean_if_due(connection)
+    assert store.count(anna) == 1
+
+
+def test_the_clean_up_waits_for_nobody(
+    connection: psycopg.Connection, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    store.create(anna)
+    connection.execute("UPDATE conversations SET last_used_at = now() - interval '1 year'")
+    connection.commit()
+    count = "SELECT count(*) FROM conversations"
+    with closing(connect(settings)) as other:
+        other.execute("UPDATE conversations SET last_used_at = now()")  # not final yet
+        connection.execute("SET lock_timeout = '2s'")
+        connection.commit()
+        Cleaner(settings).clean_if_due(connection)  # it leaves out what somebody is using
+        assert "could not be deleted" not in caplog.text  # it did not wait until the time was up
+        assert connection.execute(count).fetchone() == (1,)
+        connection.commit()
+        other.rollback()  # the question failed, so the conversation is still old
+    Cleaner(settings).clean_if_due(connection)
+    assert connection.execute(count).fetchone() == (0,)
+
+
+def test_the_clean_up_deletes_only_old_sessions(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    old, new = (sign_in(connection, settings, subject) for subject in "12")
+    connection.execute(
+        "UPDATE sessions SET created_at = now() - interval '481 minutes' WHERE user_id = %s", [old]
+    )
+    # Somebody who is signed in keeps the account.
+    connection.execute("UPDATE users SET last_login_at = now() - interval '2 years'")
+    connection.commit()
+    Cleaner(settings).clean_if_due(connection)
+    assert connection.execute("SELECT user_id FROM sessions").fetchall() == [(new,)]
+    assert connection.execute("SELECT id FROM users").fetchall() == [(new,)]
+
+
+def test_one_problem_does_not_stop_the_clean_up(
+    connection: psycopg.Connection,
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("handbook_assistant.retention.AGAIN_SECONDS", 0)
+    PostgresConversationStore(connection).create(sign_in(connection, settings, "1"))
+    connection.execute("UPDATE conversations SET last_used_at = now() - interval '1 year'")
+    connection.execute("ALTER TABLE conversations RENAME TO away")
+    connection.execute(
+        "INSERT INTO audit_events (happened_at, action, about) VALUES ('2020-01-01', 'x', '{}')"
+    )
+    connection.commit()
+    cleaner = Cleaner(settings)
+    cleaner.clean_if_due(connection)
+    assert "Old conversations could not be deleted" in caplog.text
+    old = "SELECT count(*) FROM audit_events WHERE happened_at < '2021-01-01'"
+    assert connection.execute(old).fetchone() == (0,)
+    connection.execute("ALTER TABLE away RENAME TO conversations")
+    connection.commit()
+    cleaner.clean_if_due(connection)  # soon again, and not in an hour
+    assert connection.execute("SELECT count(*) FROM conversations").fetchone() == (0,)
+
+
+def test_the_clean_up_works_in_steps_and_once_an_hour(
+    connection: psycopg.Connection, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def add_old_lines(number: int) -> None:
+        connection.execute(
+            "INSERT INTO audit_events (happened_at, action, about)"
+            " SELECT now() - interval '2 years', 'saw pages of', '{}' FROM generate_series(1, %s)",
+            [number],
+        )
+        connection.commit()
+
+    def old_lines() -> Any:
+        old = "happened_at < now() - interval '1 year'"
+        row = connection.execute(f"SELECT count(*) FROM audit_events WHERE {old}").fetchone()  # noqa: S608
+        connection.commit()
+        return row[0] if row else None
+
+    cleaner = Cleaner(settings)
+    add_old_lines(2 * AT_ONCE + 1)
+    cleaner.clean_if_due(connection)
+    assert old_lines() == 0
+    add_old_lines(1)
+    cleaner.clean_if_due(connection)
+    assert old_lines() == 1  # it was here a moment ago
+    later = time.monotonic() + 3601
+    monkeypatch.setattr("handbook_assistant.retention.time.monotonic", lambda: later)
+    cleaner.clean_if_due(connection)
+    assert old_lines() == 0
+
+
+def test_an_update_knows_when_old_conversations_were_used(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    asked, empty = store.create(anna), store.create(anna)
+    store.add(anna, asked, exchange_about("dogs?"))
+    connection.execute("UPDATE conversations SET created_at = now() - interval '9 days'")
+    connection.execute("UPDATE exchanges SET created_at = now() - interval '4 days'")
+    connection.commit()
+    command.downgrade(alembic_config(), "0008")
+    command.upgrade(alembic_config(), "head")
+    rows = connection.execute(
+        "SELECT id, extract(day FROM now() - last_used_at)::int FROM conversations"
+    ).fetchall()
+    assert dict(rows) == {asked: 4, empty: 9}
 
 
 def test_a_conversation_over_the_real_web_api(
@@ -959,8 +1265,16 @@ def test_a_conversation_over_the_real_web_api(
             body = {"question": question, "conversation_id": conversation_id}
             assert client.post("/api/v1/answers", json=body).status_code == 200
         kept = client.get(f"/api/v1/conversations/{conversation_id}").json()["exchanges"]
+        data = client.post("/api/v1/me/data").json()
     assert [one["question"] for one in kept] == ["Dogs?", "And now?"]
     assert kept[1]["answer"]["understood_as"] == "Dogs may come [1]"  # what the fake model says
+    assert [one["question"] for one in data["questions"]] == ["Dogs?", "And now?"]
+    assert [(one["action"], one["about"]) for one in data["record"]] == [
+        ("signed in", []),
+        ("saw pages of", ["a.md"]),
+        ("saw pages of", ["a.md"]),
+        ("downloaded their data", []),
+    ]
 
 
 def test_the_web_api_waits_for_a_database_that_is_not_running(

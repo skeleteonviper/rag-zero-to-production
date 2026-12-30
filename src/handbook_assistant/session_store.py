@@ -18,6 +18,7 @@ import psycopg
 from psycopg_pool import ConnectionPool
 
 from handbook_assistant.access import Reader
+from handbook_assistant.audit_store import Action, insert_event
 from handbook_assistant.database import borrow_connection, connect, explain_problems
 from handbook_assistant.errors import BlockedUserError, UnknownUserError
 from handbook_assistant.settings import Settings
@@ -106,24 +107,20 @@ class PostgresSessionStore:
                 "INSERT INTO users (id, issuer, subject, name, email)"
                 " VALUES (%s, %s, %s, %s, %s)"
                 " ON CONFLICT (issuer, subject) DO UPDATE"
-                " SET name = excluded.name, email = excluded.email, last_login_at = now()"
+                " SET name = excluded.name, email = excluded.email, last_login_at ="
+                "  CASE WHEN users.is_blocked THEN users.last_login_at ELSE now() END"
                 " RETURNING id, is_blocked",
                 [uuid4(), person.issuer, person.subject, person.name, person.email],
             ).fetchone()
             assert row  # noqa: S101 - "RETURNING" always gives one
             user_id, is_blocked = row
             if is_blocked:
-                raise BlockedUserError(f"User {user_id} is blocked.")
-            # A good moment to tidy up: nobody can use these any more.
-            self._connection.execute(
-                "DELETE FROM sessions WHERE created_at <= now() - %s OR last_used_at <= now() - %s",
-                [self._longest, self._idle],
-            )
-            self._connection.execute(
-                "INSERT INTO sessions (token_hash, user_id, may_edit, groups)"
-                " VALUES (%s, %s, %s, %s)",
-                [_fingerprint(token), user_id, person.may_edit, sorted(person.groups)],
-            )
+                insert_event(self._connection, user_id, Action.REFUSED)
+            else:
+                self._add_session(user_id, person, token)
+        # Only now, because an error inside a transaction would undo the line in the record.
+        if is_blocked:
+            raise BlockedUserError(f"User {user_id} is blocked.")
         return token
 
     def user(self, token: str, *, is_active: bool) -> User | None:
@@ -172,6 +169,32 @@ class PostgresSessionStore:
             if not changed.rowcount:
                 raise UnknownUserError(f"There is no user {user_id}. See: handbook users")
             self._connection.execute("DELETE FROM sessions WHERE user_id = %s", [user_id])
+            action = Action.BLOCKED if blocked else Action.UNBLOCKED
+            insert_event(self._connection, None, action, [str(user_id)])
+
+    def forget(self, user_id: UUID) -> None:
+        """Delete everything about somebody, for example after they have left the company.
+
+        The record keeps what this id did. Without the account, nobody can find out who that was.
+        """
+        with explain_problems(), self._connection.transaction():
+            # The database deletes their sessions, conversations and counters with it.
+            deleted = self._connection.execute("DELETE FROM users WHERE id = %s", [user_id])
+            if not deleted.rowcount:
+                raise UnknownUserError(f"There is no user {user_id}. See: handbook users")
+            insert_event(self._connection, None, Action.FORGOT, [str(user_id)])
+
+    def _add_session(self, user_id: UUID, person: Person, token: str) -> None:
+        # A good moment to tidy up: nobody can use these any more.
+        self._connection.execute(
+            "DELETE FROM sessions WHERE created_at <= now() - %s OR last_used_at <= now() - %s",
+            [self._longest, self._idle],
+        )
+        self._connection.execute(
+            "INSERT INTO sessions (token_hash, user_id, may_edit, groups) VALUES (%s, %s, %s, %s)",
+            [_fingerprint(token), user_id, person.may_edit, sorted(person.groups)],
+        )
+        insert_event(self._connection, user_id, Action.SIGNED_IN)
 
 
 def _fingerprint(token: str) -> bytes:

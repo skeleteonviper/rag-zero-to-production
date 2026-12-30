@@ -211,7 +211,7 @@ def test_full_disk_is_explained(
         pytest.raises(StorageError, match="No space left"),
         library.receive(GUEST, "pets.md") as upload,
     ):
-        disk = SimpleNamespace(write=Mock(side_effect=[2, OSError("No space left on device")]))
+        disk = SimpleNamespace(write=Mock(side_effect=[2, OSError(28, "No space left on device")]))
         monkeypatch.setattr(upload, "file", disk)
         upload.write(b"New rule.")
     assert disk.write.call_args_list == [call(b"New rule."), call(b"w rule.")]
@@ -222,7 +222,7 @@ def test_problem_at_the_end_is_explained(
     library: DocumentLibrary, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def full(*_: object) -> None:
-        raise OSError("No space left on device")
+        raise OSError(28, "No space left on device")
 
     monkeypatch.setattr("os.fsync", full)
     with pytest.raises(StorageError, match="No space left"):
