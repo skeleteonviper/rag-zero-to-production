@@ -241,7 +241,10 @@ def _print_answer(answer: Answer) -> None:
     if answer.names_missing_source:
         print("\nPlease check: a part of this answer named a source that does not exist.")
     if answer.contacts:
-        print(f"\nCheck this contact before you use it: {', '.join(answer.contacts)}")
+        print(
+            "\nCheck this contact before you use it, and never send your password to anybody: "
+            + ", ".join(answer.contacts)
+        )
     if answer.sources:
         found = answer.outcome is Outcome.ANSWERED
         print("\nSources:" if found else "\nThe closest pages in the handbook:")

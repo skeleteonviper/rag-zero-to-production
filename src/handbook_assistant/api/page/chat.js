@@ -245,7 +245,9 @@ function answerParts(checked, question) {
     parts.push(warning("Please check: a part of this names a page that we do not have."));
   }
   if (contacts.length) {
-    parts.push(warning(`Check this contact before you use it: ${contacts.join(", ")}`));
+    // Most of all, a false page wants a password. The person may not think of that at this moment.
+    const advice = "Check this contact before you use it, and never send your password to anybody";
+    parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
   return [...parts, ...list];
 }
