@@ -108,7 +108,11 @@ def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
 
 def test_code_in_a_list_ends_where_it_ends(tmp_path: Path) -> None:
     text = "## Setup\n1. Open it.\n2. ```bash\n   # a comment\n   ```\n## Next\nDone."
-    assert [heading for heading, _ in read(tmp_path, text)] == ["Setup", "Next"]
+    code = "2. ```bash\n   # a comment\n   ```"
+    assert read(tmp_path, text) == [("Setup", ["1. Open it.", code]), ("Next", ["Done."])]
+    # Inside an example, "- ```" is a part of it, and does not end it.
+    example = "```\n- ```\n# a comment\n```"
+    assert read(tmp_path, example) == [("", [example])]
 
 
 def test_signs_that_look_like_headings_or_code(tmp_path: Path) -> None:
