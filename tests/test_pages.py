@@ -368,11 +368,13 @@ def test_upload_follow_and_delete(chunks: list[Chunk], open_page: OpenPage, fold
     page.get_by_role("link", name="Documents").click()
     expect(row(page, "Delete a.md")).to_contain_text("Ready")
 
+    page.get_by_label("Choose files").focus()
     choose(page, ("new #1?.txt", b"x"), ("a.md", b"New"), ("empty.txt", b""), ("b #2.txt", b"y"))
     expect(page.get_by_text("2 of 4 received.")).to_be_visible()
     expect(page.locator("#problems li")).to_contain_text(["signs that we cannot use", "is empty"])
     assert (folder / "b #2.txt").read_bytes() == b"y"
     expect(row(page, "Delete a.md")).to_contain_text("answers use the old version")
+    expect(page.get_by_label("Choose files")).to_be_focused()  # ready for the next one
     check_for_everybody(page)
 
     # The page follows the work without a click, and does not disturb a keyboard user.
@@ -388,6 +390,11 @@ def test_upload_follow_and_delete(chunks: list[Chunk], open_page: OpenPage, fold
         "Not replaced. It is damaged. Answers still use the old version."
     )
     check_for_everybody(page)
+
+    news = page.locator("#news")  # a screen reader reads it out
+    expect(news).to_contain_text("a.md: Not replaced.")
+    choose(page, ("a.md", b"Newer"))
+    expect(news).to_be_empty()
 
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Delete b #2.txt").click()
@@ -495,4 +502,6 @@ def test_documents_page_on_a_small_phone(
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}documents")
     expect(page.get_by_text("Waiting.")).to_be_visible()
+    choose(page, (f"{'handbook_' * 10}.txt", b""))
+    expect(page.get_by_role("alert")).to_contain_text("is empty")
     check_for_everybody(page)

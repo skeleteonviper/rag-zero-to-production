@@ -30,6 +30,7 @@ files.addEventListener("change", async () => {
   sending = files.disabled = true;
   addEventListener("beforeunload", askToStay);
   problems.replaceChildren();
+  news.textContent = ""; // it may be about an older version of the same document
   let received = 0;
   // One after the other, so that a large upload does not take the whole connection.
   for (const [place, file] of chosen.entries()) {
@@ -45,7 +46,7 @@ files.addEventListener("change", async () => {
   }
   notice.textContent =
     `${received} of ${chosen.length} received. ` +
-    (received ? "You can leave this page. The work goes on without you." : "");
+    (received ? "You can leave this page now." : "");
   files.value = ""; // so that the same file can be chosen again
   sending = files.disabled = false;
   removeEventListener("beforeunload", askToStay);

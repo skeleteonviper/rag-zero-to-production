@@ -109,11 +109,12 @@ class DocumentLibrary:
 
     def remove_leftovers(self) -> None:
         """Delete what is left of uploads that ended with a crash or a power cut."""
-        for path in self._folder.rglob(f"{HIDDEN}*"):
-            with suppress(OSError):
-                if time.time() - path.stat().st_mtime > LEFTOVER_SECONDS:
-                    path.unlink()
-                    log.info("Deleted what was left of an old upload: %s", path.name)
+        with suppress(OSError):  # without the folder, people can still ask questions
+            for path in self._folder.rglob(f"{HIDDEN}*"):
+                with suppress(OSError):  # one bad file must not end the search
+                    if time.time() - path.stat().st_mtime > LEFTOVER_SECONDS:
+                        path.unlink()
+                        log.info("Deleted what was left of an old upload: %s", path.name)
 
     @contextmanager
     def receive(self, name: str) -> Iterator[Upload]:
@@ -143,17 +144,21 @@ class DocumentLibrary:
             Path(hidden).unlink(missing_ok=True)
 
     def delete(self, name: str) -> None:
-        """Delete a document. From now on, no answer uses it."""
+        """Delete a document. New answers no longer use it."""
         with self._one_change:
             # Only exact names of documents that we know. So nobody can delete any other file.
             if name not in self.documents():
                 raise UnknownDocumentError(name)
             self._check_home()
-            # The job comes first. If we crash after the next line, the worker finishes for us.
+            # The job comes first. If we crash when the file is gone, the worker does the rest.
             with self._borrow_jobs() as jobs:
                 jobs.add(name, is_removal=True)
             with _explain_storage():
                 (self._folder / name).unlink(missing_ok=True)
+            # And once more: a fast worker may have started the job while the file was still there.
+            # Then it is storing the document at this moment, and must come back to remove it.
+            with self._borrow_jobs() as jobs:
+                jobs.add(name, is_removal=True)
             # Do not let a deleted rule wait for the worker. The job is still needed: the worker
             # may be about to store this document, and then it removes it again.
             with self._borrow_store() as store:
@@ -169,8 +174,9 @@ class DocumentLibrary:
                     (path.parent / file).relative_to(self._folder).as_posix()
                     for file in os.listdir(path.parent)
                 }
-            for known in documents.keys() | neighbours:
-                if known == upload.name or _same(known) != _same(upload.name):
+            names = documents.keys() | neighbours
+            for known in names - {upload.name}:
+                if _same(known) != _same(upload.name):
                     continue
                 if unicodedata.normalize("NFC", known) != upload.name:
                     # For Windows and macOS, "Leave.md" and "leave.md" are the same file.
@@ -179,15 +185,16 @@ class DocumentLibrary:
                         "Use exactly that name to replace it."
                     )
                 # They look the same to a person, so replace the one that we have.
-                upload.name, path = known, self._folder / known
+                if upload.name not in names:
+                    upload.name, path = known, self._folder / known
             with _explain_storage():
                 # In one go: whoever reads the document gets all of the old or all of the new one.
                 hidden.replace(path)
-                _keep_name(path.parent)
             # If this fails, the person gets an error and tries again, which does no harm. The next
             # "handbook ingest" would find the document too.
             with self._borrow_jobs() as jobs:
                 jobs.add(upload.name, is_removal=False)
+            _keep_name(path.parent)
             upload.in_search = upload.name in documents and documents[upload.name][1]
         log.info("%s: received", upload.name)
 
@@ -246,10 +253,11 @@ def _explain_storage() -> Iterator[None]:
 
 def _keep_name(folder: Path) -> None:
     """Make sure that a new name of a file is really on the disk, also when the power fails."""
-    if os.name == "nt":
-        return  # Windows does this by itself, and cannot open a folder like a file
-    number = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(number)
-    finally:
-        os.close(number)
+    # Windows cannot open a folder like a file, and some network drives do not know this wish. There
+    # we rely on the system.
+    with suppress(OSError):
+        number = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(number)
+        finally:
+            os.close(number)

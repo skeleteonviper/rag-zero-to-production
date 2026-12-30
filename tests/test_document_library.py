@@ -3,6 +3,7 @@
 import os
 from contextlib import nullcontext
 from pathlib import Path
+from threading import Event, Thread
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -10,6 +11,7 @@ import pytest
 
 from handbook_assistant.chunk_store import StoredDocument
 from handbook_assistant.document_library import DocumentLibrary
+from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import (
     DatabaseError,
     DocumentNameError,
@@ -19,7 +21,8 @@ from handbook_assistant.errors import (
     UnknownDocumentError,
 )
 from handbook_assistant.settings import Settings
-from support import FakeChunkStore, FakeJobStore
+from handbook_assistant.worker import work_once
+from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore
 
 
 @pytest.fixture
@@ -140,6 +143,11 @@ def test_file_that_was_copied_from_a_mac_can_be_replaced(
     send(library, "caf\u00e9.txt")
     assert (folder / "cafe\u0301.txt").read_text() == "New rule."
     assert list(jobs.jobs()) == ["cafe\u0301.txt"]
+    # If both are there, the exact name wins.
+    (folder / "caf\u00e9.txt").write_text("Old")
+    send(library, "caf\u00e9.txt", b"Newest rule.")
+    assert (folder / "caf\u00e9.txt").read_text() == "Newest rule."
+    assert (folder / "cafe\u0301.txt").read_text() == "New rule."
 
 
 @pytest.mark.parametrize(
@@ -216,6 +224,13 @@ def test_folder_that_disappears_during_an_upload(library: DocumentLibrary, folde
         (folder / "rules").rmdir()
 
 
+def test_server_starts_without_the_folder(
+    library: DocumentLibrary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "rglob", Mock(side_effect=OSError("Host is down")))
+    library.remove_leftovers()
+
+
 def test_old_leftovers_are_deleted(library: DocumentLibrary, folder: Path) -> None:
     old, new = folder / "rules" / ".upload-old", folder / ".upload-new"
     for path in (old, new):
@@ -233,6 +248,45 @@ def test_delete_removes_the_file_and_asks_the_worker(
     assert files(folder) == []
     assert store.documents() == {}  # at once, without waiting for the worker
     assert jobs.jobs()["pets.md"].is_removal
+
+
+def test_fast_worker_does_not_bring_a_deleted_document_back(
+    library: DocumentLibrary, folder: Path, store: FakeChunkStore, jobs: FakeJobStore
+) -> None:
+    settings = Settings(handbook_folder=folder, embedding_model_name="a-model")
+
+    class Model(FakeEmbeddingModel):
+        """While the worker prepares the document, the rest of the delete happens."""
+
+        def embed_documents(
+            self, texts: list[str], progress: Progress = lambda ready: None
+        ) -> list[Embedding]:
+            embeddings = super().embed_documents(texts, progress)
+            rest_of_delete()
+            return embeddings
+
+    add = jobs.add
+
+    def add_and_start(document: str, *, is_removal: bool) -> None:
+        add(document, is_removal=is_removal)
+        jobs.add = add  # type: ignore[method-assign]
+        thread.start()  # the worker takes the job before the file is gone
+        assert prepared.wait(20)
+
+    prepared, deleted = Event(), Event()
+
+    def rest_of_delete() -> None:
+        prepared.set()
+        assert deleted.wait(20)
+
+    thread = Thread(target=work_once, args=(settings, Model(), store, jobs))
+    jobs.add = add_and_start  # type: ignore[method-assign]
+    library.delete("pets.md")
+    deleted.set()
+    thread.join(20)
+    assert list(store.documents()) == ["pets.md"]  # it came back for a moment
+    assert work_once(settings, FakeEmbeddingModel(), store, jobs)
+    assert (store.documents(), jobs.jobs()) == ({}, {})
 
 
 def test_delete_works_when_the_file_is_already_gone(

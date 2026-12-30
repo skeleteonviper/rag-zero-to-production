@@ -127,13 +127,6 @@ class PostgresJobStore:
         # connection ends, also after a crash. So this can never be out of date for long.
         with explain_problems(), self._connection.transaction():
             self._connection.execute("SELECT pg_advisory_lock_shared(%s)", [WORKER_LOCK])
-            # When a computer disappears without a word, the database would notice only after two
-            # hours, and nobody could take over. Now it asks after 30 seconds of silence.
-            self._connection.execute(
-                "SELECT set_config('tcp_keepalives_idle', '30', false),"
-                " set_config('tcp_keepalives_interval', '10', false),"
-                " set_config('tcp_keepalives_count', '3', false)"
-            )
 
     def is_worker_running(self) -> bool:
         """Is there at least one worker?"""

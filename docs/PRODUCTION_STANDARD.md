@@ -58,7 +58,7 @@ A box is ticked only when the feature exists and is tested.
 - [x] Conversations are kept, and a person can delete them (13)
 - [ ] Each conversation belongs to a user, and nobody else can read it (15)
 - [x] Large uploads run in the background, are tried again safely, and show progress (14)
-- [x] A deleted document is out of all new answers at once (14)
+- [x] A deleted document leaves the search at once, without waiting for other work (14)
 
 **Security and privacy**
 - [ ] Login on everything except health checks (15)

@@ -239,9 +239,10 @@ def create_app(service: QuestionService) -> FastAPI:
         responses=UNAVAILABLE | UNKNOWN_DOCUMENT,
     )
     def delete_document(name: str) -> None:
-        """Delete a document. From now on, no answer uses it.
+        """Delete a document. New answers no longer use it.
 
-        It stays in the list for a moment, until the worker has checked that nothing is left.
+        It stays in the list until the worker has checked that nothing is left. Only if somebody
+        was storing the document at this very moment, answers can use it until then.
         """
         service.library.delete(name)
 
