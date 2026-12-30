@@ -336,7 +336,7 @@ def test_an_address_in_an_answer_needs_a_look(open_page: OpenPage) -> None:
     page = open_page(make_service([Chunk("dogs.md", f"Dogs: {address}")], f"See {address} [1]"))
     ask(page)
     expect(page.locator(".reply .warning")).to_contain_text(
-        f"Check it before you use it: {address}"
+        f"Check this contact before you use it: {address}"
     )
     expect(page.locator("main a")).to_have_count(0)  # one careless click is not enough
 
