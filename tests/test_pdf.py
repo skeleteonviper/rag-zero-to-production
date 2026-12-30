@@ -233,6 +233,25 @@ def test_text_that_nobody_can_see_is_left_out(
     assert "a.pdf: page 2 has text that is too small" in caplog.text
 
 
+@pytest.mark.parametrize("turned", [0, 90, 180, 270])
+def test_the_shown_part_of_a_turned_page_is_read(tmp_path: Path, turned: int) -> None:
+    page = PdfPage().at(60, 60, "Rule").at(500, 60, "Two").at(60, 780, "Three").at(500, 780, "Four")
+    page.crop, page.settings = "0 0 300 421", f"/Rotate {turned}"
+    (section,) = read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    assert sorted("".join(block.text for block in section.blocks)) == sorted("Rule")
+
+
+def test_letters_can_get_their_real_size_in_another_place(tmp_path: Path) -> None:
+    page = PdfPage().write("The rule.", size=1)
+    page.settings = "/UserUnit 10"
+    assert read_pdf(save_pdf(tmp_path / "a.pdf", page))[0].blocks[0].text == "The rule."
+    page.settings = ""
+    with pytest.raises(DocumentError, match="only text that is too small"):
+        read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    page.commands.insert(0, "1000 Tz")  # ten times as wide, like in fonts of old programs
+    assert read_pdf(save_pdf(tmp_path / "a.pdf", page))
+
+
 def test_one_hidden_word_among_many_others_is_reported(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

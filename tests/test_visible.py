@@ -2,6 +2,7 @@
 """Signs that nobody can see must not reach a model, and every language must stay readable."""
 
 import random
+import time
 
 import pytest
 
@@ -64,3 +65,10 @@ def test_a_second_time_changes_nothing() -> None:
         once = visible_text("".join(chance.choices(signs, k=12)))
         assert visible_text(once) == once
         assert not set(once) & set("\r\u200b\ufe0f\u202e\x00\u2028\U000e0041")
+
+
+def test_no_text_makes_cleaning_slow() -> None:
+    for sign in ("\u200d", "\u200b", "\r", "\u0646", "a\u200d"):
+        started = time.monotonic()
+        visible_text(sign * 200_000)
+        assert time.monotonic() - started < 5

@@ -28,8 +28,9 @@ logger = logging.getLogger(__name__)
 # document comes near these limits: the text of a long book needs about 10 MB.
 MOST_PARTS = 5_000
 MOST_TEXT_BYTES = 50_000_000
-MOST_BYTES = 500_000_000  # with all pictures
+MOST_BYTES = 200_000_000  # with all pictures
 
+WAYS_OF_PACKING = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".emf", ".wmf", ".svg")
 NO_TEXT = (*PICTURES, ".webp", ".ttf", ".odttf", ".wav", ".mp3", ".mp4")
 
@@ -54,7 +55,6 @@ LEFT_OUT = {qn("w:moveFrom")}  # text that was moved away
 VALUE, HIDDEN, OTHER_FILE = qn("w:val"), qn("w:hidden"), qn("w:altChunk")
 COMPATIBILITY = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-# Newer things, such as text boxes, are in a file twice: for a Word that knows them, and for others.
 MICROSOFT = "http://schemas.microsoft.com/office"
 KNOWN_BY_WORD = {
     f"{MICROSOFT}/word/2010/wordprocessingShape",
@@ -105,19 +105,23 @@ def _check_unpacked_size(path: Path) -> None:
     """
     with zipfile.ZipFile(path) as archive:
         parts = archive.infolist()
-    # A part with text can have any name, so everything counts that is not a picture or a letter
-    # shape. They stay packed.
-    text = sum(part.file_size for part in parts if not part.filename.lower().endswith(NO_TEXT))
-    if (
-        len(parts) > MOST_PARTS
-        or text > MOST_TEXT_BYTES
-        or sum(part.file_size for part in parts) > MOST_BYTES
         # Word uses only these two ways of packing.
-        or any(
-            part.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for part in parts
-        )
-    ):
-        raise DocumentError("It would become far too large when we unpack it.")
+        if any(part.compress_type not in WAYS_OF_PACKING for part in parts):
+            raise DocumentError("It is packed in a way that Word does not use.")
+        if (
+            len(parts) > MOST_PARTS
+            or sum(part.file_size for part in parts) > MOST_BYTES
+            or sum(part.file_size for part in parts if _is_text(archive, part)) > MOST_TEXT_BYTES
+        ):
+            raise DocumentError("It would become far too large when we unpack it.")
+
+
+def _is_text(archive: zipfile.ZipFile, part: zipfile.ZipInfo) -> bool:
+    """A tree of elements needs much more memory than its text, so it has a lower limit."""
+    if not part.filename.lower().endswith(NO_TEXT):
+        return True
+    with archive.open(part) as content:  # a text can also call itself "picture.png"
+        return content.read(100).lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n").startswith(b"<")
 
 
 def _remove_hidden(document: Document, places: list[Any]) -> bool:
@@ -132,9 +136,16 @@ def _remove_hidden(document: Document, places: list[Any]) -> bool:
     for place in places:
         hidden += [row for row in place.iter(ROW) if _is_on(row.find(f"{qn('w:trPr')}/{HIDDEN}"))]
         hidden += _unknown_parts(place)
-    for element in hidden:
-        element.getparent().remove(element)
-    return any(_text(element).strip() for element in hidden)
+    copies = [copy for place in places for copy in _second_versions(place)]
+    # Only text that a person would miss is worth a warning, and not the same text again.
+    has_text = any(_text(element).strip() for element in hidden) or any(
+        _text(copy).split() != ([] if shown is None else _text(shown).split())
+        for copy, shown in copies
+    )
+    for element in (*hidden, *(copy for copy, _ in copies)):
+        if (parent := element.getparent()) is not None:  # it can be in the list twice
+            parent.remove(element)
+    return has_text
 
 
 def _find_hidden_looks(all_styles: Any) -> Callable[[Any], bool]:
@@ -222,12 +233,12 @@ def _style_name(element: Any, kind: str) -> str | None:
     return None if style is None else style.get(VALUE)
 
 
-def _unknown_parts(place: Any) -> list[Any]:
-    """Return what this version of Word leaves out, because it is made for a newer or other one.
+def _second_versions(place: Any) -> Iterator[tuple[Any, Any]]:
+    """Return each part that Word does not use, with the one that it shows instead.
 
-    Such a part comes with a second version for everybody else, or is marked as not important.
+    New things, such as a text box, are in the file for a Word that knows them, and once more for
+    all others.
     """
-    unknown = []
     for choice in place.iter(f"{COMPATIBILITY}AlternateContent"):
         shown = next(
             (
@@ -241,12 +252,20 @@ def _unknown_parts(place: Any) -> list[Any]:
             ),
             choice.find(f"{COMPATIBILITY}Fallback"),
         )
-        unknown += [option for option in choice if option is not shown]
-    names = [place.nsmap.get(name) for name in place.get(f"{COMPATIBILITY}Ignorable", "").split()]
-    for name in names:
-        if name and name != WORD:
-            unknown += place.iter(f"{{{name}}}*")
-    return unknown
+        yield from ((option, shown) for option in choice if option is not shown)
+
+
+def _unknown_parts(place: Any) -> list[Any]:
+    """Return what the file itself calls not important, and what Word does not know.
+
+    Word leaves it out. Every element may name such kinds of elements, but only for itself.
+    """
+    kinds = {
+        element.nsmap.get(name)
+        for element in place.iter("*")
+        for name in element.get(f"{COMPATIBILITY}Ignorable", "").split()
+    } - {None, WORD, *KNOWN_BY_WORD}
+    return [element for kind in kinds for element in place.iter(f"{{{kind}}}*")]
 
 
 def _read(document: Document, all_notes: list[Any]) -> list[Section]:

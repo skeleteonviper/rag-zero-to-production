@@ -14,8 +14,9 @@ SECRET_KEY = re.compile(
     r"|gh[pousr]_\w{36}|github_pat_\w{60}"  # GitHub
     r"|glpat-[\w-]{20}"  # GitLab
     r"|xox[abprs]-[\w-]{20}"  # Slack
-    # Anthropic, OpenAI and others. It has a digit, or it is only a long name.
-    r"|sk-(?=[\w-]*\d)[\w-]{32}"
+    # Anthropic, OpenAI and others. It has a digit, or it is only a long name. After a "/", it is
+    # a part of a web address. Looking further than any key is long would only cost time.
+    r"|(?<!/)sk-(?=[\w-]{0,200}\d)[\w-]{32}"
     r"|[rs]k_live_\w{20}"  # Stripe
     r")"
 )

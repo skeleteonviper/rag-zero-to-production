@@ -14,6 +14,7 @@ class PdfPage:
     def __init__(self) -> None:
         self.commands: list[str] = []
         self.crop = ""  # shows only a part of the page, such as "0 0 300 842"
+        self.settings = ""  # others, such as "/Rotate 90"
         self._y = 720.0
 
     def write(self, *lines: str, size: int = 11, space: float = 0) -> "PdfPage":
@@ -69,6 +70,7 @@ def save_pdf(path: Path, *pages: PdfPage, password: bool = False) -> Path:
         objects.append(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
             f"{f'/CropBox [{page.crop}] ' if page.crop else ''}"
+            f"{page.settings} "
             f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objects)} 0 R >>"
         )
         kids.append(f"{len(objects)} 0 R")

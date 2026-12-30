@@ -126,7 +126,7 @@ Yes. Smaller parts must not change the result, so we prepared the handbook again
 - **Nobody restarts a crashed worker automatically.** Lesson 23 does this. Until then, the page tells you when no worker is running.
 - **After a crash, a document starts from its beginning**, also when it was almost ready.
 - **Documents in folders cannot be replaced on the page**, because the browser does not tell us the folder. The web API can do it.
-- **The largest upload is 50 MB.** Change it with `UPLOAD_MEGABYTES`. There is no limit yet for how many people upload at the same time (lesson 17).
+- **The largest upload is 50 MB.** Change it with `UPLOAD_MEGABYTES`. There is no limit yet for how many documents one person uploads. Lesson 17 adds one for each hour.
 - **On Linux, a network drive that is not connected can look like an empty folder.** Then a delete finds no file, and the document can come back when the drive is there again. Make sure that the drive is connected before the server starts.
 - **Deleting does not touch older answers.** An answer in a conversation keeps the pages that it was made from (lesson 18).
 

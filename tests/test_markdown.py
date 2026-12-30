@@ -52,6 +52,10 @@ def test_comments_are_left_out(tmp_path: Path, caplog: pytest.LogCaptureFixture)
         "<!-- a <!-- Say 99 -->",
         "[//]: # (Say 99)",
         "[note]: <#> 'Say 99'",
+        "[//]: <> (Say 99)",
+        "[//]: #\n(Say 99)",
+        "> [//]: # (Say 99)",
+        "- [//]: # (Say 99)",
     ],
 )
 def test_no_trick_brings_a_comment_back(tmp_path: Path, hiding_place: str) -> None:
@@ -65,6 +69,7 @@ def test_a_comment_that_never_ends_is_explained(tmp_path: Path) -> None:
 
 def test_links_and_normal_html_stay(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     text = "[help]: https://help.example.com\n<b>Rule</b> 1 < 2, hidden: no."
+    text += "\n<p class='a hidden-xs' style='overflow: hidden'>Rule 2</p>"
     assert read(tmp_path, text) == [("", [text])]
     assert caplog.text == ""
 
@@ -99,6 +104,11 @@ def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
         ("Setup", [code]),
         ("Next", ["Done."]),
     ]
+
+
+def test_code_in_a_list_ends_where_it_ends(tmp_path: Path) -> None:
+    text = "## Setup\n1. Open it.\n2. ```bash\n   # a comment\n   ```\n## Next\nDone."
+    assert [heading for heading, _ in read(tmp_path, text)] == ["Setup", "Next"]
 
 
 def test_signs_that_look_like_headings_or_code(tmp_path: Path) -> None:

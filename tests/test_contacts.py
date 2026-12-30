@@ -35,6 +35,10 @@ from handbook_assistant.contacts import find_contacts, new_contacts
         "(212) 555-0147",
         "1 (900) 555-0147",
         "212.555.0147",
+        "+49 (30) 1234567",
+        "(+49) 30 1234567",
+        "01-23-45-67-89",
+        "01.23.45.67.89",
     ],
 )
 def test_contacts_are_found(address: str) -> None:
@@ -54,6 +58,8 @@ def test_dots_of_other_languages_are_dots(dot: str) -> None:
     [
         "You get 24 days.You may carry over 5.",
         "Send page.txt, plan.pdf and list.docx, e.g. today.",
+        "Open expenses.xlsx, report.csv, setup.exe, index.html or Node.js",
+        "Until 01. 02. 2026 10:00, 1. 2. 2026 or 01.02.2026 10:00",
         "01-02-2026, 01.02.2026, 2026-12-30, 01/02/26 or 03/2026",
         "0800-1700, 09.30 - 17.00 and 08:00 to 17:00",
         "2 500 000 euros, 0.38 euros, 10,000 or 1.5 hours",
@@ -78,6 +84,23 @@ def test_other_texts_are_no_contacts(text: str) -> None:
 )
 def test_the_same_contact_can_look_different(known: str, written: str) -> None:
     assert new_contacts(f"It is {written}.", f"It is {known}.") == []
+
+
+@pytest.mark.parametrize(
+    "around", ["`{}`", "[{0}]({0})", "|{}|", "\u201c{}\u201d", "\u00ab{}\u00bb", "{}\u2014now"]
+)
+def test_signs_around_an_address_do_not_belong_to_it(around: str) -> None:
+    """Otherwise a right answer would be hidden, because its address looks like a new one."""
+    address = "https://help.example.com/vpn"
+    assert find_contacts(f"Go to {around.format(address)}.") == {address[8:]: address}
+
+
+@pytest.mark.parametrize("line", ["\u2010", "\u2011", "\u2012", "\u2013", "\u2212"])
+def test_a_phone_number_with_other_lines_is_checked_too(line: str) -> None:
+    known = "Call 212-555-0147 or 0900 555 0147."
+    assert new_contacts(f"Call 212{line}555{line}0147.", known) == []
+    assert new_contacts(f"Call 212{line}555{line}9999.", known) == ["212-555-9999"]
+    assert new_contacts(f"Call 0900 555{line}9999.", known) == ["0900 555-9999"]
 
 
 def test_a_small_difference_is_another_contact() -> None:

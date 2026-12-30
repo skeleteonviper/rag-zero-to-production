@@ -80,7 +80,12 @@ def describe_table(rows: Sequence[Sequence[str]]) -> list[str]:
 
     A row such as "Oslo 190" means nothing once it is separated from the first row.
     """
-    cells = [[" ".join(cell.split()) for cell in row] for row in rows]
+    cells: list[list[str]] = []
+    letters = 0
+    for row in rows:
+        # A cell that goes over many rows is repeated in each of them.
+        letters = _count(letters, "".join(row))
+        cells.append([" ".join(cell.split()) for cell in row])
     first = count_header_rows(cells)
     titles, body = cells[: first - 1], cells[first:]
     if not body:

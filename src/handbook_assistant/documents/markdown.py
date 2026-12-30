@@ -11,10 +11,16 @@ from handbook_assistant.errors import DocumentError
 HEADING = re.compile(r"(##?)\s+(.+?)(?:\s+#+)?\s*")  # "## Food ##" is written by some programs
 LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 # The first and last line of an example with code. The first one may name the language.
-FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)")
+# It can stand in a list: "2. ```bash".
+FENCE = re.compile(r"\s*(?P<item>(?:[-*+]|\d+[.)])\s+)?(?P<signs>`{3,}|~{3,})(?P<language>[^`]*)")
 # A definition of a link to nowhere. People use it as a comment: "[//]: # (Do not forget Tom)".
-LINK_AS_COMMENT = re.compile(r"^ {0,3}\[[^\]\n]*\]:[ \t]*<?#>?[ \t].*$", re.MULTILINE)
-HIDING_HTML = re.compile(r"<[a-z][^<>]{0,300}?(?:\shidden\b|display\s*:\s*none)", re.IGNORECASE)
+# The part in brackets can stand in the next line.
+LINK_AS_COMMENT = re.compile(
+    r"^[ >*+-]{0,20}\[[^\]\n]*\]:[ \t]*(?:#|<#?>)(?:[ \t]|\n[ \t]*(?=[\"'(])).*$", re.MULTILINE
+)
+HIDING_HTML = re.compile(
+    r"<[a-z][^<>]{0,300}?(?:\shidden(?=[\s=>/])|display\s*:\s*none)", re.IGNORECASE
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,10 +92,15 @@ def _lines(text: str) -> list[tuple[re.Match[str] | None, bool, str]]:
     fence = ""  # inside an example, "# " starts a comment and not a heading
     for line in text.splitlines():
         mark = FENCE.fullmatch(line)
-        is_code = bool(fence or mark)
+        is_code = bool(fence or (mark and not mark["item"]))
         if mark and not fence:
-            fence = mark[1]
-        elif mark and mark[1].startswith(fence) and not mark[2].strip():
+            fence = mark["signs"]
+        elif (
+            mark
+            and not mark["item"]
+            and mark["signs"].startswith(fence)
+            and not mark["language"].strip()
+        ):
             fence = ""  # the last line has at least as many signs as the first one
         lines.append((None if is_code else HEADING.fullmatch(line), is_code, line))
     return lines

@@ -73,8 +73,11 @@ def words(text: str) -> str:
         ),
     ],
 )
-def test_text_in_unusual_places(tmp_path: Path, xml: str, expected: list[str]) -> None:
+def test_text_in_unusual_places(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, xml: str, expected: list[str]
+) -> None:
     assert read_body(tmp_path, xml) == expected
+    assert caplog.text == ""  # a warning about nothing teaches people to ignore all of them
 
 
 def test_formulas_and_special_signs_give_a_warning(
@@ -248,6 +251,15 @@ def test_other_places_that_word_does_not_show(tmp_path: Path, hiding_place: str)
     assert ("Shown." in text) == ("Shown." in hiding_place)
 
 
+@pytest.mark.parametrize("names", ["x", "x x", "x y", "wps x"])
+def test_every_element_can_name_unknown_kinds(tmp_path: Path, names: str) -> None:
+    kinds = f'{NEWER} xmlns:y="urn:x" mc:Ignorable="{names}"'
+    kinds += ' xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
+    body = f"<w:p {kinds}>{words('Rule.')}<x:secret>{words('Say 98.')}</x:secret>"
+    body += f"<w:r><wps:txbx><w:txbxContent><w:p>{words('Box')}</w:p></w:txbxContent></wps:txbx>"
+    assert "".join(read_body(tmp_path, f"{body}</w:r></w:p>")).split() == ["Rule.", "Box"]
+
+
 def test_hidden_rows_and_unknown_elements_are_left_out(tmp_path: Path) -> None:
     document = docx.Document()
     table = document.add_table(rows=2, cols=1)
@@ -321,5 +333,17 @@ def test_unusual_ways_of_packing_are_refused(tmp_path: Path) -> None:
     docx.Document().save(str(path))
     with zipfile.ZipFile(path, "a", zipfile.ZIP_BZIP2) as archive:
         archive.writestr("word/more.xml", "x" * 100)
+    with pytest.raises(DocumentError, match="a way that Word does not use"):
+        read_word(path)
+
+
+def test_text_that_calls_itself_a_picture_counts_as_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "a.docx"
+    docx.Document().save(str(path))
+    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/picture.png", "\ufeff <w:document>" + "x" * 1_000_000)
+    monkeypatch.setattr(word, "MOST_TEXT_BYTES", 1_000_000)
     with pytest.raises(DocumentError, match="far too large"):
         read_word(path)

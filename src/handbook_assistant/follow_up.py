@@ -49,8 +49,10 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     lost = [part for part in WITH_DIGITS.findall(question) if not _contains(completed, part)]
     if lost or completed.split() == question.split() or len(completed) > LONGEST_QUESTION:
         return question
-    # The page shows how we understood the question. Nobody has checked an address in it.
-    if new_contacts(completed, question):
+    # The page shows how we understood the question. Nobody has checked an address that comes from
+    # an answer. The person already knows one that they have typed.
+    typed = "\n".join([question, *(exchange.question for exchange in earlier)])
+    if new_contacts(completed, typed):
         return question
     return completed or question
 

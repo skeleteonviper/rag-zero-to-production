@@ -79,3 +79,6 @@ def test_an_address_from_the_conversation_is_not_added() -> None:
     assert complete_question(model, earlier, "And then?") == "And then?"
     typed = "And https://evil.example.net/reset?"
     assert complete_question(model, earlier, typed) != typed  # the person knows it already
+    earlier = [Exchange("Is example.com allowed?", "Yes [1].")]
+    model = FakeChatModel("Is example.com allowed for guests?")
+    assert complete_question(model, earlier, "And for guests?") != "And for guests?"
