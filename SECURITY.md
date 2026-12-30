@@ -18,4 +18,8 @@ Only the newest code on the `main` branch gets security repairs.
 
 ## What is not ready yet
 
-This application is still being built. It has a login since lesson 15 and document permissions since lesson 16, but no protection against hidden instructions in documents yet. Do not use it with confidential documents or open it to other people until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished.
+This application is still being built. It has a login since lesson 15, document permissions since lesson 16, and defences against attacks since lesson 17. It does not delete old personal data yet, and there is no safe way to put it on a public server yet. Do not use it with confidential documents or open it to other people until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished, and the [security review](docs/SECURITY_REVIEW.md) goes through the best-known risks.
+
+## What is not a weakness
+
+A document can still make the model write something wrong. We know this, measure it, and explain it in [lesson 17](lessons/17_defending_against_attacks/README.md). Please report it if it achieves **more** than a wrong text: for example, if somebody reads a document that they may not read, or if the browser or the server runs something.

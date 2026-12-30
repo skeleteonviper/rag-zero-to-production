@@ -930,6 +930,7 @@ def test_many_requests_at_once_cannot_pass_the_limit(
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
+    stores: list[PostgresConversationStore | PostgresUsageStore]
     stores = [PostgresConversationStore(connection), PostgresUsageStore(connection)]
     for store in stores:
         store.check_ready()
