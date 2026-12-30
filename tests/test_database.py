@@ -7,6 +7,7 @@ and remove it afterwards, so they never touch the stored handbook.
 import random
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from dataclasses import replace
 from pathlib import Path
@@ -39,12 +40,14 @@ from handbook_assistant.errors import (
     BlockedUserError,
     DatabaseError,
     DocumentError,
+    LimitError,
     ModelError,
     UnknownConversationError,
 )
 from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
+from handbook_assistant.usage_store import HOUR, Limit, PostgresUsageStore, borrow_usage_store
 from handbook_assistant.worker import work, work_once
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
 
@@ -857,6 +860,71 @@ def test_a_blocked_user_is_out_at_once(
     assert "Anna <anna@example.com>" in capsys.readouterr().out
     assert cli.main(["block", str(uuid4())]) == 1
     assert "There is no user" in capsys.readouterr().err
+
+
+def limit(user_id: UUID | None, most: int) -> Limit:
+    return Limit("question", user_id, most, HOUR, "Enough.")
+
+
+def is_counted(store: PostgresUsageStore, *limits: Limit) -> bool:
+    try:
+        store.use(limits)
+    except LimitError:
+        return False
+    return True
+
+
+def test_uses_are_counted_for_each_person(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresUsageStore(connection)
+    store.check_ready()
+    anna, ben = (sign_in(connection, settings, subject) for subject in ("1", "2"))
+    assert [is_counted(store, limit(anna, 2)) for _ in range(3)] == [True, True, False]
+    assert is_counted(store, limit(ben, 2))
+    assert is_counted(store, replace(limit(anna, 2), kind="upload"))
+    with pytest.raises(LimitError, match=r"Enough. You can try again in 60 minutes") as caught:
+        store.use([limit(anna, 2)])
+    assert 3590 < caught.value.retry_after <= 3600
+
+
+def test_the_count_starts_again_after_its_time(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresUsageStore(connection)
+    anna = sign_in(connection, settings, "1")
+    assert [is_counted(store, limit(anna, 1)) for _ in range(2)] == [True, False]
+    connection.execute("UPDATE usage SET started_at = now() - interval '1 hour'")
+    connection.commit()
+    assert [is_counted(store, limit(anna, 2)) for _ in range(3)] == [True, True, False]
+
+
+def test_when_the_common_limit_is_reached_the_person_loses_nothing(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresUsageStore(connection)
+    anna, ben = (sign_in(connection, settings, subject) for subject in ("1", "2"))
+    assert is_counted(store, limit(anna, 5), limit(None, 1))
+    assert not is_counted(store, limit(ben, 5), limit(None, 1))
+    counts = connection.execute("SELECT user_id, used FROM usage ORDER BY user_id").fetchall()
+    assert counts == [(anna, 1), (None, 1)]  # nothing for Ben
+    # Whoever is deleted takes the count along.
+    connection.execute("DELETE FROM users WHERE id = %s", [anna])
+    assert connection.execute("SELECT count(*) FROM usage").fetchone() == (1,)
+
+
+def test_many_requests_at_once_cannot_pass_the_limit(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    anna = sign_in(connection, settings, "1")
+    with open_pool(settings, 10) as pool:
+
+        def ask(_: int) -> bool:
+            with borrow_usage_store(pool, settings) as store:
+                return is_counted(store, limit(anna, 5))  # type: ignore[arg-type]
+
+        with ThreadPoolExecutor(20) as threads:
+            assert sum(threads.map(ask, range(20))) == 5
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:

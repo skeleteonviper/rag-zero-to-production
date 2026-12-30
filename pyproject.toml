@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.16.0"
+version = "0.17.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -10,7 +10,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
     "alembic>=1.18",           # changes the database tables in small, numbered steps
-    "fastapi>=0.135",          # the web API: checks every request, and describes itself
+    "fastapi>=0.170.3",        # the web API: checks every request, and describes itself
     "uvicorn>=0.40",           # the web server that runs it
     "httpx>=0.28",             # talks to the models over the web
     "pydantic-settings>=2.12", # reads and checks the settings

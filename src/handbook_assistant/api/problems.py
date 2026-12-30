@@ -21,6 +21,7 @@ from handbook_assistant.errors import (
     DocumentTooLargeError,
     ForeignRequestError,
     HandbookAssistantError,
+    LimitError,
     ModelError,
     NotAllowedError,
     NotSignedInError,
@@ -71,6 +72,9 @@ def describe(error: Exception) -> ProblemOut:
     for kind, status in REFUSED_DOCUMENTS.items():
         if isinstance(error, kind):
             return _problem(status, str(error))  # these sentences are for the person
+    if isinstance(error, LimitError):
+        log.warning("Refused, because of a limit: %s", error)
+        return _problem(HTTPStatus.TOO_MANY_REQUESTS, str(error))
     if isinstance(error, StorageError):
         log.error("%s", error)
         detail = "The handbook cannot be changed at this moment. Please try again in a minute."
@@ -96,7 +100,8 @@ def add_problem_handlers(app: FastAPI) -> None:
     # "async" keeps these in the main thread: they do no slow work.
     @app.exception_handler(HandbookAssistantError)
     async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
-        return reply(describe(error))
+        wait = {"Retry-After": str(error.retry_after)} if isinstance(error, LimitError) else None
+        return reply(describe(error), wait)
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, error: Exception) -> JSONResponse:

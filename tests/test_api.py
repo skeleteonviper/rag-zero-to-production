@@ -12,9 +12,12 @@ import pytest
 import uvicorn
 
 from api_support import (
+    ANNA,
+    BEN,
     OWN_PAGE,
     FakeConversationStore,
     FakeSessionStore,
+    FakeUsageStore,
     SlowModel,
     make_service,
     running,
@@ -25,7 +28,7 @@ from handbook_assistant import cli
 from handbook_assistant.api import server
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import DatabaseError, ModelError
+from handbook_assistant.errors import DatabaseError, LimitError, ModelError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
 from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
@@ -205,7 +208,7 @@ def test_health_checks(chunks: list[Chunk], caplog: pytest.LogCaptureFixture) ->
 def test_when_all_places_are_taken_others_can_try_again_later(chunks: list[Chunk]) -> None:
     service = make_service(chunks, questions_at_once=1)
     client = visit(service)
-    with service.place():
+    with service.place(BEN):
         for address in (ANSWERS, STREAM):
             reply = client.post(address, json=QUESTION)
             assert reply.status_code == 503
@@ -213,6 +216,81 @@ def test_when_all_places_are_taken_others_can_try_again_later(chunks: list[Chunk
         assert client.get("/health/ready").status_code == 200  # a busy server is healthy
     assert client.post(STREAM, json=QUESTION).status_code == 200
     assert client.post(ANSWERS, json=QUESTION).status_code == 200
+
+
+def test_one_person_cannot_take_all_places(chunks: list[Chunk]) -> None:
+    usage = FakeUsageStore()
+    service = make_service(chunks, usage=usage, questions_at_once_per_person=1)
+    with service.place(ANNA):
+        reply = visit(service, "anna").post(STREAM, json=QUESTION)
+        assert reply.status_code == 429
+        assert reply.headers["retry-after"] == "10"
+        assert "earlier questions" in reply.json()["detail"]
+        assert visit(service, "ben").post(STREAM, json=QUESTION).status_code == 200
+    assert visit(service, "anna").post(STREAM, json=QUESTION).status_code == 200
+    # The refused question did not count: one at the start, and one at the end.
+    assert usage.used[ANNA.id, "question"] == 2
+
+
+@pytest.mark.parametrize("address", [ANSWERS, STREAM])
+def test_nobody_can_ask_without_end(chunks: list[Chunk], address: str) -> None:
+    service = make_service(chunks, questions_per_hour=2)
+    anna, ben = visit(service, "anna"), visit(service, "ben")
+    assert [anna.post(address, json=QUESTION).status_code for _ in range(3)] == [200, 200, 429]
+    reply = anna.post(address, json=QUESTION)
+    assert reply.headers["retry-after"] == "700"
+    assert reply.headers["content-type"] == "application/problem+json"
+    assert "asked 2 questions in an hour" in reply.json()["detail"]
+    assert "try again in 12 minutes" in reply.json()["detail"]
+    assert ben.post(address, json=QUESTION).status_code == 200  # others are not affected
+
+
+def test_everybody_together_has_a_limit_for_the_bill(chunks: list[Chunk]) -> None:
+    usage = FakeUsageStore()
+    service = make_service(chunks, usage=usage, questions_per_day=1)
+    assert visit(service, "anna").post(ANSWERS, json=QUESTION).status_code == 200
+    reply = visit(service, "ben").post(ANSWERS, json=QUESTION)
+    assert reply.status_code == 429
+    assert "Today" in reply.json()["detail"]
+    assert usage.used[BEN.id, "question"] == 0
+
+    free = visit(make_service(chunks, usage=usage, questions_per_day=0), "ben")
+    assert free.post(ANSWERS, json=QUESTION).status_code == 200
+
+
+def test_nobody_can_start_conversations_without_end(chunks: list[Chunk]) -> None:
+    client = visit(make_service(chunks, questions_per_hour=2))
+    codes = [client.post("/api/v1/conversations").status_code for _ in range(3)]
+    assert codes == [201, 201, 429]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "words"),
+    [
+        (5, "a minute"),
+        (60, "a minute"),
+        (61, "2 minutes"),
+        (7000, "117 minutes"),
+        (7201, "3 hours"),
+    ],
+)
+def test_a_limit_says_how_long_to_wait(seconds: int, words: str) -> None:
+    assert str(LimitError("Enough.", seconds)) == f"Enough. You can try again in {words}."
+
+
+@pytest.mark.parametrize("says_size", [True, False])
+def test_a_huge_request_is_refused_before_we_read_it(chunks: list[Chunk], says_size: bool) -> None:
+    body = b'{"question": "' + b"a" * 30_000 + b'"}'
+    parts = (body[start : start + 1000] for start in range(0, len(body), 1000))
+    headers = {"Content-Type": "application/json"}
+    client = visit(make_service(chunks))
+    reply = client.post(ANSWERS, content=body if says_size else parts, headers=headers)
+    assert reply.status_code == 413
+
+
+def test_the_longest_question_in_any_language_fits(chunks: list[Chunk]) -> None:
+    question = {"question": "\U0001f436" * 1000}  # as JSON, each dog has 12 letters
+    assert visit(make_service(chunks)).post(ANSWERS, json=question).status_code == 200
 
 
 def test_a_failed_question_gives_its_place_back(chunks: list[Chunk]) -> None:
@@ -244,6 +322,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         lambda: nullcontext(conversations),
         lambda: nullcontext(FakeJobStore()),
         lambda: nullcontext(FakeSessionStore()),
+        lambda: nullcontext(FakeUsageStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),

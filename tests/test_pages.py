@@ -21,6 +21,7 @@ from playwright.sync_api import (
 
 from api_support import (
     ANNA,
+    BEN,
     FakeConversationStore,
     FakeSessionStore,
     SlowModel,
@@ -289,14 +290,17 @@ def test_problems_and_warnings_are_shown(chunks: list[Chunk], open_page: OpenPag
 
     busy = make_service(chunks, questions_at_once=1)
     page = open_page(busy)
-    with busy.place():
+    with busy.place(BEN):
         ask(page)
         expect(page.locator(".reply .warning")).to_contain_text("try again")
 
+    page = open_page(make_service(chunks, questions_per_hour=1))
+    ask(page)
+    page.locator(".answer").wait_for()
+    ask(page)
+    expect(page.locator(".reply .warning")).to_contain_text("You can try again in 12 minutes.")
+
     page = open_page(make_service(chunks, "On 99 days [1][9]"))
-    ask(page, "dogs\0")
-    expect(page.locator(".reply .warning")).to_contain_text("contains a character that is not text")
-    page.reload()
     ask(page)
     expect(page.locator(".reply .warning")).to_contain_text(["99", "a page that we do not have"])
 

@@ -1,5 +1,7 @@
 """Problems that we expect and can explain to the person using the application."""
 
+import math
+
 
 class HandbookAssistantError(Exception):
     """Base for all our own errors, so that callers can catch them together."""
@@ -83,6 +85,16 @@ class ForeignRequestError(HandbookAssistantError):
 
 class BusyError(HandbookAssistantError):
     """Too many people are asking at the same moment."""
+
+
+class LimitError(HandbookAssistantError):
+    """Somebody has used the assistant as often as they may. The text is for this person."""
+
+    def __init__(self, reason: str, retry_after: int) -> None:
+        minutes, hours = math.ceil(retry_after / 60), math.ceil(retry_after / 3600)
+        wait = f"{minutes} minutes" if minutes < 120 else f"{hours} hours"
+        super().__init__(f"{reason} You can try again in {'a minute' if minutes < 2 else wait}.")
+        self.retry_after = retry_after  # in seconds
 
 
 class ModelError(HandbookAssistantError):

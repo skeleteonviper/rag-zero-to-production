@@ -4,6 +4,7 @@ The functions that wait for a model or the database are ordinary ones, without "
 runs each in its own thread, so a slow model never stops the others.
 """
 
+import sys
 from collections.abc import Iterator
 from importlib.metadata import version
 from typing import Any
@@ -43,6 +44,13 @@ from handbook_assistant.settings import THIS_COMPUTER, Settings
 UNAVAILABLE: dict[int | str, dict[str, Any]] = {
     503: {"model": ProblemOut, "description": "Too busy, or a model or the database is down"}
 }
+TOO_MANY: dict[int | str, dict[str, Any]] = {
+    429: {
+        "model": ProblemOut,
+        "description": "This person, or everybody together, has reached a limit. Retry-After says "
+        "after how many seconds to try again",
+    }
+}
 WRONG_INPUT: dict[int | str, dict[str, Any]] = {
     422: {
         "model": ProblemOut,
@@ -66,6 +74,10 @@ REFUSED_DOCUMENT: dict[int | str, dict[str, Any]] = {
     413: {"model": ProblemOut, "description": "The document is too large"},
     422: {"model": ProblemOut, "description": "The document is empty, or we cannot use its name"},
 }
+
+
+# The most bytes of a request, except for documents. A question of 1,000 letters is much smaller.
+MOST_BYTES = 20_000
 
 
 def _schema(model: type[BaseModel]) -> dict[str, str]:
@@ -114,6 +126,7 @@ def create_app(
         title="Handbook assistant",
         version=version("handbook-assistant"),
         description="Answers employees' questions from the company handbook, with sources.",
+        max_body_size=MOST_BYTES,
     )
     # A request passes these from the bottom to the top: first the name of our server, then the
     # cookie of a login in progress, then the guard.
@@ -126,9 +139,9 @@ def create_app(
     add_problem_handlers(app)
     add_pages(app)
 
-    def take_place() -> Iterator[None]:
+    def take_place(user: SignedIn) -> Iterator[None]:
         # FastAPI continues after "yield" when the whole reply is sent, also if the person left.
-        with service.place():
+        with service.place(user):
             yield
 
     place = Depends(take_place)
@@ -137,7 +150,7 @@ def create_app(
         "/api/v1/answers",
         tags=["questions"],
         dependencies=[place],
-        responses=UNAVAILABLE | UNKNOWN | WRONG_INPUT,
+        responses=UNAVAILABLE | TOO_MANY | UNKNOWN | WRONG_INPUT,
     )
     def ask(user: SignedIn, asked: QuestionIn) -> AnswerOut:
         """Answer a question. The reply comes when everything is ready."""
@@ -151,7 +164,7 @@ def create_app(
         "/api/v1/answers/stream",
         tags=["questions"],
         dependencies=[place],
-        responses=EVENTS | UNAVAILABLE | WRONG_INPUT,
+        responses=EVENTS | UNAVAILABLE | TOO_MANY | WRONG_INPUT,
         response_class=EventSourceResponse,
     )
     def ask_and_follow(user: SignedIn, asked: QuestionIn) -> Iterator[ServerSentEvent]:
@@ -188,10 +201,14 @@ def create_app(
             yield ServerSentEvent(event="problem", data=problem)
 
     @app.post(
-        "/api/v1/conversations", tags=["conversations"], status_code=201, responses=UNAVAILABLE
+        "/api/v1/conversations",
+        tags=["conversations"],
+        status_code=201,
+        responses=UNAVAILABLE | TOO_MANY,
     )
     def start_conversation(user: SignedIn) -> ConversationOut:
         """Start a conversation. Send its `id` with each question that belongs to it."""
+        service.count_conversation(user)
         with service.conversations() as store:
             return ConversationOut(id=store.create(user.id), exchanges=[])
 
@@ -253,7 +270,8 @@ def create_app(
         tags=["documents"],
         status_code=202,
         dependencies=[Editor],
-        responses=UNAVAILABLE | NOT_ALLOWED | REFUSED_DOCUMENT,
+        max_body_size=sys.maxsize,  # "upload" counts the bytes itself, and explains the limit
+        responses=UNAVAILABLE | TOO_MANY | NOT_ALLOWED | REFUSED_DOCUMENT,
         openapi_extra={
             "requestBody": {"required": True, "content": {"application/octet-stream": {}}}
         },
@@ -266,6 +284,7 @@ def create_app(
         """
         # "async", because the file arrives in small parts over a long time. A thread for each
         # upload would soon leave none for the questions. Only the slow steps get one.
+        await run_in_threadpool(service.count_upload, user)
         async with contextmanager_in_threadpool(
             service.library.receive(user.reader, name)
         ) as upload:

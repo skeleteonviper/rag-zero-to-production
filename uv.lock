@@ -714,7 +714,7 @@ wheels = [
 
 [[package]]
 name = "handbook-assistant"
-version = "0.16.0"
+version = "0.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -747,7 +747,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.18" },
     { name = "authlib", specifier = ">=1.10.0" },
-    { name = "fastapi", specifier = ">=0.135" },
+    { name = "fastapi", specifier = ">=0.170.3" },
     { name = "fastembed", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'", specifier = ">=0.10" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.18.4" },
