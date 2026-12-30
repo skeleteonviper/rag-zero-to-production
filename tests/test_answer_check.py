@@ -146,7 +146,7 @@ CONTACTS = [
 
 
 @pytest.mark.parametrize(
-    ("text", "addresses"),
+    ("text", "contacts"),
     [
         ("Write to desk@example.com. [1]", ["desk@example.com"]),
         ("See help.example.com/vpn [1].", ["help.example.com/vpn"]),
@@ -155,9 +155,9 @@ CONTACTS = [
         ("Compare it with mine.example.net [1].", ["mine.example.net"]),  # is in the question
     ],
 )
-def test_addresses_are_named_so_that_a_person_checks_them(text: str, addresses: list[str]) -> None:
+def test_contacts_are_named_so_that_a_person_checks_them(text: str, contacts: list[str]) -> None:
     answer = check_answer("Is mine.example.net the same?", text, CONTACTS)
-    assert (answer.outcome, answer.addresses) == (Outcome.ANSWERED, addresses)
+    assert (answer.outcome, answer.contacts) == (Outcome.ANSWERED, contacts)
 
 
 @pytest.mark.parametrize(
@@ -174,6 +174,28 @@ def test_addresses_are_named_so_that_a_person_checks_them(text: str, addresses: 
 def test_an_invented_address_is_never_shown(text: str) -> None:
     answer = check_answer("What do I do?", text, CONTACTS)
     assert (answer.text, answer.outcome) == (UNCONFIRMED, Outcome.UNCONFIRMED)
+
+
+@pytest.mark.parametrize(
+    "phone",
+    ["+49 30 1234567", "+44 (0)20 7946 0018", "0900 555 0147", "0900-5550147", "212-555-0147"],
+)
+def test_a_phone_number_is_a_contact_too(phone: str) -> None:
+    pieces = [Chunk("a.md", f"Call {phone}.")]
+    assert check_answer("Whom?", f"Call {phone} [1].", pieces).contacts == [phone]
+    other_form = check_answer("Whom?", f"Call {phone.replace(' ', '-')} [1].", pieces)
+    assert other_form.outcome is Outcome.ANSWERED
+    invented = phone[:-1] + "9"
+    answer = check_answer("Whom?", f"Call {invented} [1].", pieces)
+    assert answer.outcome is Outcome.UNCONFIRMED
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["01-02-2026", "2026-12-30", "01/02/26", "2 500 000 euros", "0.38 euros", "VPN-821", "24 30 5"],
+)
+def test_other_numbers_are_no_phone_numbers(text: str) -> None:
+    assert check_answer("?", f"It is {text} [1].", [Chunk("a.md", text)]).contacts == []
 
 
 def test_signs_that_nobody_sees_do_not_reach_the_person() -> None:

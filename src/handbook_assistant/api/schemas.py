@@ -82,9 +82,9 @@ class AnswerOut(BaseModel):
     names_missing_page: bool = Field(
         description="True when the model also named a page that does not exist"
     )
-    addresses: list[str] = Field(
-        description="Web and e-mail addresses in the answer. They are in the pages too, but a "
-        "person should check them before using them"
+    contacts: list[str] = Field(
+        description="Web addresses, e-mail addresses and phone numbers in the answer. They are "
+        "in the pages too, but a person should check them before using them"
     )
 
     @classmethod
@@ -97,7 +97,7 @@ class AnswerOut(BaseModel):
             pages=[PageOut.from_source(source) for source in answer.sources],
             unknown_numbers=answer.unknown_numbers,
             names_missing_page=answer.names_missing_source,
-            addresses=answer.addresses,
+            contacts=answer.contacts,
         )
 
 

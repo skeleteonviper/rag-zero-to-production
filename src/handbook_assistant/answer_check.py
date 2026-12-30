@@ -2,7 +2,7 @@
 
 A model can sound sure and still be wrong. These checks need no second model, always give the
 same result, and take no time. They cannot prove that an answer is right. They hide answers that
-name no real source, contradict themselves or invent a web address, and they point out numbers from
+name no real source, contradict themselves or invent an address, and they point out numbers from
 nowhere.
 """
 
@@ -39,6 +39,12 @@ ADDRESS = re.compile(
     r"(?:https?://|www\.)[^\s<>\"]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
     r"|(?<![\w.-])(?:[\w-]+\.)+(?!(?:md|txt|pdf|docx)\b)[a-z]{2,}(?![\w-])(?:/[^\s<>\"]*)?"
 )
+# A phone number: +49 30 1234567, (0900) 555 0147 or 212 555 0147. Dates and other numbers do not
+# start like this. A hidden number can cost as much as a false address.
+PHONE = re.compile(
+    r"(?<![\w.,/+-])(?!\d\d?[/-]\d\d?[/-]\d\d)"
+    r"(?:\+\d|0\d|(?:1[ -])?\d{3}[ -](?=\d{3}[ -]\d{4}\b))[\d ()/-]{4,20}\d(?!\w)"
+)
 # fmt: off
 WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
          "twelve"]
@@ -73,8 +79,9 @@ class Answer:
     unknown_numbers: list[str] = field(default_factory=list)
     # True when the model also named a source that does not exist.
     names_missing_source: bool = False
-    # Every web or e-mail address in the answer. A document can hold a false one.
-    addresses: list[str] = field(default_factory=list)
+    # Every web address, e-mail address and phone number in the answer. A document can hold a
+    # false one.
+    contacts: list[str] = field(default_factory=list)
     # What the model really wrote. For finding mistakes, not for the person.
     model_text: str = ""
 
@@ -98,10 +105,11 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
     if says_not_found or not cited or not has_words:
         return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
 
-    # An invented address may belong to anybody, also to a thief. So here we are strict.
+    # An invented address or phone number may belong to anybody, also to a thief. So here we are
+    # strict.
     read = "\n".join([question, *(source.chunk.text for source in cited)])
-    addresses = _addresses(remove_citations(model_text))
-    if addresses.keys() - _addresses(read).keys():
+    contacts = _contacts(remove_citations(model_text))
+    if contacts.keys() - _contacts(read).keys():
         return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
 
     # Repeating a number from the question is fine: "Yes, 45 hours are too many."
@@ -113,7 +121,7 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
         cited,
         [number for number in dict.fromkeys(used) if _plain(number) not in known],
         names_missing_source=len(cited) < len(named),
-        addresses=list(addresses.values()),
+        contacts=list(contacts.values()),
         model_text=model_text,
     )
 
@@ -123,13 +131,14 @@ def remove_citations(text: str) -> str:
     return CITATION.sub("", text)
 
 
-def _addresses(text: str) -> dict[str, str]:
-    """Return each address as it is written, by a short form that is always the same."""
+def _contacts(text: str) -> dict[str, str]:
+    """Return each address and phone number as it is written, by a form that is always the same."""
     found = [address.rstrip(".,;:!?'*_)]") for address in ADDRESS.findall(text)]
-    return {
+    contacts = {
         re.sub(r"^(https?://)?(www\.)?", "", address.lower()).rstrip("/"): address
         for address in found
     }
+    return contacts | {re.sub(r"[^\d+]", "", phone): phone for phone in PHONE.findall(text)}
 
 
 def _numbers_in(citation: re.Match[str]) -> list[int]:

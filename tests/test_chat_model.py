@@ -46,6 +46,7 @@ def test_ollama_needs_no_key(fake_service: MakeService) -> None:
     assert "Authorization" not in service.requests[0].headers
     assert service.body["model"] == "qwen3.5:4b"
     assert service.body["temperature"] == 0
+    assert service.body["max_tokens"] == 2048  # or one question could keep it busy for hours
 
 
 def test_anthropic_request_and_answer(fake_service: MakeService) -> None:

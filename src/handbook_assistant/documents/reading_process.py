@@ -16,7 +16,7 @@ from typing import Any, Protocol, Self
 
 from handbook_assistant.documents.loading import read_document
 from handbook_assistant.documents.sections import Chunk
-from handbook_assistant.errors import DocumentError
+from handbook_assistant.errors import DocumentError, UnreadableFileError
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +79,8 @@ class ReadingProcess:
 
     def _read(self, path: Path, name: str, limit: int, waiting: Callable[[], None]) -> list[Chunk]:
         end = time.monotonic() + LONGEST_SECONDS
+        connection = self._ready_connection()
         with self._explain_lost_child():
-            connection = self._ready_connection()
             connection.send((path, name, limit))
             is_ready = connection.poll(LOOK_AROUND_SECONDS)
         while not is_ready:
@@ -122,13 +122,23 @@ class ReadingProcess:
 
     def _ready_connection(self) -> Connection:
         """Start the child if there is none. Starting takes a second, so we keep it."""
-        if self._connection is None:
-            self._connection, other_end = self._start_with.Pipe()
-            # "daemon": Python ends it together with us.
-            self._child = self._start_with.Process(target=_serve, args=(other_end,), daemon=True)
-            self._child.start()
+        if self._connection is not None and self._child is not None and self._child.is_alive():
+            return self._connection
+        self._end()  # it may have died while it waited, which is not the fault of this document
+        connection, other_end = self._start_with.Pipe()
+        # "daemon": Python ends it together with us.
+        child = self._start_with.Process(target=_serve, args=(other_end,), daemon=True)
+        try:
+            child.start()
+        except OSError as error:
+            connection.close()
+            raise UnreadableFileError(
+                "It cannot be read now, because the computer has no room for another program."
+            ) from error
+        finally:
             other_end.close()  # only the child has it now, so we notice when the child is gone
-        return self._connection
+        self._connection, self._child = connection, child
+        return connection
 
     def _end(self) -> None:
         if self._connection is not None:

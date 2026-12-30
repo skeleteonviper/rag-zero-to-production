@@ -648,6 +648,8 @@ def test_worker_prepares_documents_in_the_real_database(
             raise KeyboardInterrupt
 
     monkeypatch.setattr("handbook_assistant.worker.time.sleep", pause)
+    # A document must be read in the other process. There, this change does not exist.
+    monkeypatch.delattr("handbook_assistant.ingestion.read_document")
     with pytest.raises(KeyboardInterrupt):
         work(options, Model())
     assert store.rules() == {".": ("office",)}
@@ -896,7 +898,7 @@ def test_the_count_starts_again_after_its_time(
     assert [is_counted(store, limit(anna, 1)) for _ in range(2)] == [True, False]
     connection.execute("UPDATE usage SET started_at = now() - interval '1 hour'")
     connection.commit()
-    assert [is_counted(store, limit(anna, 2)) for _ in range(3)] == [True, True, False]
+    assert [is_counted(store, limit(anna, 1)) for _ in range(2)] == [True, False]
 
 
 def test_when_the_common_limit_is_reached_the_person_loses_nothing(
@@ -928,11 +930,13 @@ def test_many_requests_at_once_cannot_pass_the_limit(
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
-    store = PostgresConversationStore(connection)
-    store.check_ready()
-    command.downgrade(alembic_config(), "0003")
-    with pytest.raises(DatabaseError, match="alembic upgrade head"):
+    stores = [PostgresConversationStore(connection), PostgresUsageStore(connection)]
+    for store in stores:
         store.check_ready()
+    command.downgrade(alembic_config(), "0003")
+    for store in stores:
+        with pytest.raises(DatabaseError, match="alembic upgrade head"):
+            store.check_ready()
     command.upgrade(alembic_config(), "head")
 
 

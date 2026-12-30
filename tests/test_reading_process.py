@@ -91,6 +91,26 @@ def test_a_document_that_ends_the_process_is_explained(
         reading.read(endless, endless.name, 1000, no_memory_left)
 
 
+def test_the_next_document_is_not_blamed_for_a_lost_process(
+    reading: ReadingProcess, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a.md").write_text("Tea.", encoding="utf-8")
+    assert reading.read(tmp_path / "a.md", "a.md", 1000, nothing)
+    assert reading._child
+    reading._child.kill()
+    reading._child.join()
+    assert reading.read(tmp_path / "a.md", "a.md", 1000, nothing)
+
+    def no_room(process: object) -> None:
+        raise OSError("no memory")
+
+    reading._child.kill()
+    reading._child.join()
+    monkeypatch.setattr("multiprocessing.context.SpawnProcess.start", no_room)
+    with pytest.raises(UnreadableFileError, match="no room"):  # so we try again later
+        reading.read(tmp_path / "a.md", "a.md", 1000, nothing)
+
+
 def test_nothing_is_left_at_the_end(tmp_path: Path) -> None:
     (tmp_path / "a.md").write_text("Tea.", encoding="utf-8")
     with ReadingProcess() as reading:

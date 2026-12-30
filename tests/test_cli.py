@@ -70,6 +70,8 @@ def test_work_starts_the_worker(
 def test_ingest_shows_what_changed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
+    # A document must be read in the other process. There, this change does not exist.
+    monkeypatch.delattr("handbook_assistant.ingestion.read_document")
     shutil.copytree(TEST_HANDBOOK, tmp_path / "handbook")
     monkeypatch.setenv("HANDBOOK_FOLDER", str(tmp_path / "handbook"))
     (tmp_path / "handbook" / "kitchen.md").unlink()

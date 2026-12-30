@@ -58,7 +58,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "text": "On Fridays [1]",
         "unknown_numbers": [],
         "names_missing_page": False,
-        "addresses": [],
+        "contacts": [],
     }
     assert page["number"] == 1
     assert page["title"] == "holidays.md > Pets"
@@ -81,7 +81,7 @@ def test_an_address_in_an_answer_is_named() -> None:
     chunks = [Chunk("dogs.md", "Dogs: see https://dogs.example.com/list")]
     service = make_service(chunks, "See https://dogs.example.com/list [1].")
     answer = visit(service).post(ANSWERS, json=QUESTION).json()
-    assert answer["addresses"] == ["https://dogs.example.com/list"]
+    assert answer["contacts"] == ["https://dogs.example.com/list"]
 
 
 @pytest.mark.parametrize("address", [ANSWERS, STREAM])

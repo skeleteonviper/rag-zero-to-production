@@ -226,7 +226,7 @@ function warning(text) {
 
 /** Return the parts of a checked answer: text, warnings and pages. */
 function answerParts(checked, question) {
-  const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page, addresses } =
+  const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page, contacts } =
     checked;
   const found = outcome === "answered";
   const list = pageList(found ? "Pages" : "Closest pages", pages);
@@ -244,8 +244,8 @@ function answerParts(checked, question) {
   if (names_missing_page) {
     parts.push(warning("Please check: a part of this names a page that we do not have."));
   }
-  if (addresses.length) {
-    parts.push(warning(`Do you know this address? Check it before you use it: ${addresses.join(", ")}`));
+  if (contacts.length) {
+    parts.push(warning(`Check before you use it, or give anything away: ${contacts.join(", ")}`));
   }
   return [...parts, ...list];
 }
