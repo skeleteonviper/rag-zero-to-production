@@ -55,6 +55,17 @@ earlier = [
 ]
 
 [[questions]]
+id = "berlin-too"
+kind = "follow_up"
+question = "And what about Berlin?"
+source = "travel-policy.pdf > Hotels"
+passage = "City: Any other city"
+facts = ["140"]
+earlier = [
+    { question = "What is the hotel limit per night in Oslo?", answer = "The limit for a hotel in Oslo is 190 euros per night." },
+]
+
+[[questions]]
 id = "other-code"
 kind = "follow_up"
 question = "Now it says 846 instead"
