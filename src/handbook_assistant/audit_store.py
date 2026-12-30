@@ -38,7 +38,7 @@ class Action(StrEnum):
     CHANGED_RULES = "changed who may read"
     CREATED_TICKET = "created ticket"
     CLOSED_TICKET = "closed ticket"
-    # Without the tickets: the IT desk always sees all that are open at that time.
+    # Without the tickets: at any time, the whole IT desk sees the same ones, the oldest open ones.
     SAW_TICKETS = "saw the open tickets"
 
 

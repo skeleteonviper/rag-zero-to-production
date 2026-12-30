@@ -847,7 +847,26 @@ def test_a_changed_text_is_not_lost_when_the_first_one_has_arrived(
     page.get_by_label("Title").fill("Broken mouse in room 14")
     page.reload()  # now the page finds out that the first text has arrived
     expect(page.get_by_text("Ticket 1 is with the IT desk.")).to_be_visible()
+    expect(page.get_by_label("Title")).to_have_value("Broken mouse in room 14")
     assert [ticket.title for _, ticket in tickets.tickets] == ["Broken mouse"]
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete conversation").click()
+    expect(page.get_by_label("Title")).to_have_count(0)
+    assert "room 14" not in page.evaluate("JSON.stringify(sessionStorage)")
+
+
+@pytest.mark.browser
+def test_the_same_words_can_mean_another_ticket(chunks: list[Chunk], open_page: OpenPage) -> None:
+    page = open_page(make_service(chunks, FakeChatModel("", WRITTEN)))
+    for title in ("My keyboard", "My screen"):
+        ask(page, "Please open a ticket for it.")
+        form = page.locator(".ticket").last
+        expect(form.get_by_label("Title")).to_have_value("Broken mouse")
+        form.get_by_label("Title").fill(title)
+    page.reload()
+    titles = page.get_by_label("Title")
+    expect(titles.first).to_have_value("My keyboard")
+    expect(titles.last).to_have_value("My screen")
 
 
 @pytest.mark.browser

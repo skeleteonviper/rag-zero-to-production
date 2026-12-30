@@ -13,7 +13,7 @@ import {
   rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
-import { readDraft, TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
+import { forgetDrafts, readDraft, TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -63,6 +63,7 @@ remove.addEventListener("click", async () => {
   document.body.inert = true; // a question in this moment would be deleted too
   try {
     await deleteConversation();
+    forgetDrafts();
     conversation.replaceChildren();
     notice.textContent = "";
     showStarted(false);
@@ -274,17 +275,23 @@ function answerParts(checked, question, sent = new Map()) {
 /** Show a prepared ticket, or a button for people who still need help after the answer. */
 function ticketParts(proposal, question, sent = new Map()) {
   if (!user?.has_tickets) return [];
-  if (proposal && sent.has(proposal.id)) return [ticketLine(sent.get(proposal.id))];
+  const place = {
+    owner: user.id,
+    key: proposal?.id ?? question,
+    label: `Ticket about: ${question}`,
+  };
+  const draft = readDraft(place);
+  const ticket = proposal && sent.get(proposal.id);
+  if (ticket && !(draft && isOther(draft, ticket))) return [ticketLine(ticket)];
 
   const button = element("button", "", "Write to the IT desk");
   button.type = "button";
   button.setAttribute("aria-label", `Write to the IT desk about: ${question}`);
-  const place = { owner: user.id, about: question };
   const form = ticketForm(
     place,
     proposal ?? { description: question },
-    (ticket) => {
-      const line = ticketLine(ticket);
+    (created) => {
+      const line = ticketLine(created);
       form.replaceWith(line);
       line.focus();
     },
@@ -297,7 +304,15 @@ function ticketParts(proposal, question, sent = new Map()) {
     button.replaceWith(form);
     form.querySelector("input").focus();
   });
-  return [proposal || readDraft(place) ? form : button];
+  // A change that came too late for the ticket is still here, so that the person can send it too.
+  if (ticket) return [ticketLine(ticket), form];
+  return [proposal || draft ? form : button];
+}
+
+function isOther(draft, ticket) {
+  return (
+    draft.title.trim() !== ticket.title || draft.description.trim() !== ticket.description
+  );
 }
 
 /** Make the [1] in an answer open its page. */

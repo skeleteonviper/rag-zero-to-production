@@ -40,7 +40,7 @@ async function checkUser() {
   try {
     await look(ADDRESS);
   } catch (error) {
-    if (error.status === 409) location.reload(); // somebody else has signed in
+    if (error.status === 412) location.reload(); // somebody else has signed in
     signInIfNeeded(error); // without a connection, we leave the page alone
   }
 }

@@ -9,13 +9,13 @@ export const TICKETS = "/api/v1/tickets";
 
 // Where the browser keeps a text that is not sent yet, until the tab is closed. A person may write
 // for so long that they have to sign in again.
-const DRAFT = "handbook-ticket";
+const DRAFT = "handbook-ticket-";
 
 /**
  * Return a form to check, change and send a ticket.
  *
- * "place" says who writes it and for what: {owner, about}. With this, the form finds its draft
- * again. The id belongs to the form, so pressing the button twice still makes only one ticket.
+ * "place" says who writes it and where: {owner, key, label}. With the first two, the form finds its
+ * draft again. The id belongs to the form, so pressing the button twice makes only one ticket.
  * Without "onCancel", there is no button to cancel.
  */
 export function ticketForm(place, prepared, onSent, onCancel) {
@@ -24,7 +24,7 @@ export function ticketForm(place, prepared, onSent, onCancel) {
   let { id = crypto.randomUUID() } = start;
   const form = element("form", "ticket");
   // A conversation can have several forms. The label tells a screen reader which one this is.
-  form.setAttribute("aria-label", place.about ? `Ticket about: ${place.about}` : "New ticket");
+  form.setAttribute("aria-label", place.label);
   const name = field(form, "Title", "input", title, 120);
   const text = field(form, "What should the IT desk know?", "textarea", description, 4000);
   text.rows = 5;
@@ -37,7 +37,7 @@ export function ticketForm(place, prepared, onSent, onCancel) {
     const cancel = element("button", "", "Do not create it");
     cancel.type = "button";
     cancel.addEventListener("click", () => {
-      forgetDraft();
+      forgetDraft(place);
       onCancel();
     });
     buttons.append(cancel);
@@ -56,7 +56,7 @@ export function ticketForm(place, prepared, onSent, onCancel) {
     allow(form, false); // nobody can change or cancel what is already on its way
     try {
       const ticket = await (await request("PUT", `${TICKETS}/${id}`, content)).json();
-      forgetDraft();
+      forgetDraft(place);
       onSent(ticket);
     } catch (error) {
       problem.textContent = explain(error);
@@ -66,7 +66,8 @@ export function ticketForm(place, prepared, onSent, onCancel) {
         keepDraft(place, { id, ...content });
       }
       allow(form, true);
-      send.focus(); // a button that was switched off has lost the keyboard
+      // The button was switched off, so it has lost the keyboard. But the person may have moved on.
+      if (document.activeElement === document.body) send.focus();
     }
   });
   return form;
@@ -83,25 +84,33 @@ export function ticketLine(ticket) {
   return line;
 }
 
-/** Return what this person has written for this ticket, or null. */
-export function readDraft({ owner, about }) {
+/** Return what this person has written here, or null. */
+export function readDraft({ owner, key }) {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(DRAFT));
-    return draft?.owner === owner && draft.about === about ? draft : null;
+    const draft = JSON.parse(sessionStorage.getItem(DRAFT + key));
+    return draft?.owner === owner ? draft : null;
   } catch {
     return null; // some people forbid pages to store anything
   }
 }
 
-function keepDraft({ owner, about }, content) {
+function keepDraft({ owner, key }, content) {
   try {
-    sessionStorage.setItem(DRAFT, JSON.stringify({ owner, about, ...content }));
+    sessionStorage.setItem(DRAFT + key, JSON.stringify({ owner, ...content }));
   } catch {}
 }
 
-function forgetDraft() {
+function forgetDraft({ key }) {
   try {
-    sessionStorage.removeItem(DRAFT);
+    sessionStorage.removeItem(DRAFT + key);
+  } catch {}
+}
+
+/** Forget what was written in all forms, because the conversation is deleted. */
+export function forgetDrafts() {
+  try {
+    const names = Object.keys(sessionStorage).filter((name) => name.startsWith(DRAFT));
+    for (const name of names) sessionStorage.removeItem(name);
   } catch {}
 }
 

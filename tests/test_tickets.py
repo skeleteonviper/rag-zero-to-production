@@ -1,5 +1,6 @@
 """Tickets for the IT desk: a model prepares one, and only the person creates it."""
 
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -85,12 +86,14 @@ def test_the_model_reads_only_the_last_messages_of_the_person() -> None:
         "The laptop shows PRT-821.",
         "The laptop shows VPN-821, code \u2467\u2463.",  # 8 and 4 in circles
         "The laptop shows VPN-821. Write to help@intranet.",
+        "The laptop shows VPN-821. See evil.example.com/login.",
+        "Version 8.21 is broken.",  # both numbers are there, but not together
         r"The laptop shows VPN-821. See \\evil\share.",
     ],
 )
 def test_what_the_person_did_not_say_is_not_written_down(description: str) -> None:
-    proposal = prepare({**WRITTEN, "description": description}, REQUEST, "My chair is blue.")
-    assert proposal.description == f"My chair is blue.\n{REQUEST}"
+    proposal = prepare({**WRITTEN, "description": description}, REQUEST, "Chair 8, room 21.")
+    assert proposal.description == f"Chair 8, room 21.\n{REQUEST}"
     assert proposal.title == WRITTEN["title"]
 
 
@@ -105,6 +108,15 @@ def test_missing_and_very_long_texts() -> None:
 def test_the_same_number_in_other_words_is_no_invention() -> None:
     written = {**WRITTEN, "description": "2 screens are broken."}
     assert prepare(written, "Ticket: two screens are broken").description == "2 screens are broken."
+    for typed in ("VPN 821", "vpn821", "Vpn-821"):
+        assert prepare(WRITTEN, f"Ticket: {typed} on my laptop").title == WRITTEN["title"]
+
+
+def test_a_very_long_word_does_not_stop_the_server() -> None:
+    word = "\u3316" * 990  # one sign that becomes six letters
+    started = time.monotonic()
+    prepare({"title": word, "description": word}, f"{word} ticket", word, word, word)
+    assert time.monotonic() - started < 1  # and not many seconds
 
 
 def test_a_code_is_never_cut_into_another_code() -> None:
@@ -167,7 +179,7 @@ def test_no_document_and_no_answer_reaches_the_model_that_can_act(
     conversation = anna.post("/api/v1/conversations").json()["id"]
     for question in ("When may dogs come?", "And puppies?", REQUEST):
         body = {"question": question, "conversation_id": conversation}
-        assert '"event":"problem"' not in anna.post(address, json=body).raise_for_status().text
+        assert "event: problem" not in anna.post(address, json=body).raise_for_status().text
     (prompt,) = model.tool_prompts
     assert "- When may dogs come?\n- And puppies?" in prompt
     assert "SECRET-ORDER" not in prompt
@@ -303,7 +315,7 @@ def test_a_page_of_somebody_else_cannot_send_in_my_name(chunks: list[Chunk]) -> 
     body = {"title": "Mouse", "description": "Broken"}
     page_of_anna = {"Handbook-Person": str(ANNA.id)}
     refused = ben.put(f"{TICKETS}/{uuid4()}", json=body, headers=page_of_anna)
-    assert (refused.status_code, "Somebody else" in refused.text) == (409, True)
+    assert (refused.status_code, "Somebody else" in refused.text) == (412, True)
     assert tickets.tickets == []
 
 

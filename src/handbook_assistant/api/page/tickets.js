@@ -79,7 +79,7 @@ function day(time) {
 /** Offer an empty form. After sending, a new one takes its place. */
 function offerForm() {
   place.replaceChildren(
-    ticketForm({ owner: user.id, about: "" }, {}, async (ticket) => {
+    ticketForm({ owner: user.id, key: "new", label: "New ticket" }, {}, async (ticket) => {
       offerForm();
       notice.textContent = "";
       news.textContent = `Ticket ${ticket.number} is with the IT desk.`;

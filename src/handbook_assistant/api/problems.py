@@ -66,7 +66,7 @@ def describe(error: Exception) -> ProblemOut:
         return _problem(HTTPStatus.UNAUTHORIZED, detail)
     if isinstance(error, AnotherPersonError):
         detail = "Somebody else has signed in with this browser. Load this page again."
-        return _problem(HTTPStatus.CONFLICT, detail)
+        return _problem(HTTPStatus.PRECONDITION_FAILED, detail)
     if isinstance(error, TicketAlreadySentError):
         detail = (
             "This ticket is already with the IT desk, with the text before your last change. "

@@ -51,7 +51,8 @@ async function show() {
         "your groups while you are signed in. It is deleted, with everything that belongs to it, " +
         `${days(kept.account_days)} after your last sign-in.`,
       "A record of what you did: when you signed in, from which documents you got pages, and " +
-        "what you changed. For the IT desk, also when you looked at the open tickets. It has no questions and no answers. Each line is deleted after " +
+        "what you changed. For the IT desk, also when you looked at the open tickets. " +
+        "It has no questions and no answers. Each line is deleted after " +
         `${days(kept.record_days)}.`,
       ...(kept.ticket_days
         ? [

@@ -109,16 +109,24 @@ def _adds_something(text: str, typed: str) -> bool:
     """
     # The same sign can be written in several ways, such as the 8 in a circle.
     text, typed = (unicodedata.normalize("NFKC", one) for one in (text, typed))
-    known = {code.casefold() for code in WITH_DIGITS.findall(typed)}
-    new = [code for code in WITH_DIGITS.findall(text) if code.casefold() not in known]
-    # A number alone may be written in another way: "2 screens" for "two screens".
-    if any(not code.isdecimal() or unknown_numbers(code, typed) for code in new):
-        return True
-    return bool(new_contacts(text, typed) or _places(text) - _places(typed))
+    # unknown_numbers() knows that "2 screens" are "two screens". But it was made for answers, and
+    # leaves out the "846" in "846. Restart" and the letters in "VPN-846". So we look at codes too.
+    for code in WITH_DIGITS.findall(text):
+        if unknown_numbers(code, typed) or not (code.isdecimal() or _has_code(typed, code)):
+            return True
+    return bool(
+        unknown_numbers(text, typed) or new_contacts(text, typed) or _places(text) - _places(typed)
+    )
+
+
+def _has_code(typed: str, code: str) -> bool:
+    """Is this code in the text? People also write "VPN 821" or "vpn821" for "VPN-821"."""
+    parts = re.findall(r"\d+|[^\W\d]+", code)
+    return bool(re.search(rf"(?<!\w){r'[\s-]*'.join(parts)}(?!\w)", typed, re.IGNORECASE))
 
 
 def _places(text: str) -> set[str]:
-    r"""Return each "anna@example" or "\\computer\folder". No web address needs so little."""
+    r"""Return each "anna@example" or "\\computer\folder", which new_contacts() does not find."""
     words = (word.strip(".,;:!?()\"'").casefold() for word in text.split())
     return {word for word in words if "@" in word or "\\\\" in word}
 
