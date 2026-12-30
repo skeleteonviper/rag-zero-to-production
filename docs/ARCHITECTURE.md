@@ -65,7 +65,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
-| `data/evaluation/` | Questions with known answers, and the saved search score |
+| `data/evaluation/` | Questions with known answers, attacks, and the saved search score |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
@@ -78,7 +78,9 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 |---|---|
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `access.py` | Read the rules about who may read which folder, and say what a reader is |
-| `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
+| `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all. `reading_process.py` does it in a process that can be ended |
+| `visible.py` | Remove signs that a person cannot see, from everything that comes in |
+| `secret_keys.py` | Find secret keys that somebody left in a document |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
 | `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words, but only those that the reader may read. All SQL about them is here |
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
@@ -91,18 +93,21 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer |
 | `model_service.py` | Send a request to a model provider, and explain failures |
-| `answer_check.py` | Check what the model wrote. Hide answers without a real source, and point out unknown numbers |
+| `contacts.py` | Find web addresses, e-mail addresses and phone numbers in a text |
+| `answer_check.py` | Check what the model wrote. Hide answers without a real source or with an invented address, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
 | `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here |
 | `session_store.py` | Keep users, their groups and their sessions in the database. All SQL about them is here |
+| `usage_store.py` | Count how often people ask and upload, and stop at a limit. All SQL about it is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
+| `attacks.py` | Attack the assistant with known tricks, and count which ones work |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
 | `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
 | `api/guard.py` | Stand in front of every address: who is asking, and does it come from our own page? |
 | `api/login.py` | Sign people in with the login service of the company, and sign them out |
 | `api/application.py` | The addresses of the web API, and what happens at each one |
-| `api/service.py` | What all requests share, and how many questions run at once |
+| `api/service.py` | What all requests share, and how much one person and everybody may use |
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
 | `api/pages.py` | Deliver the pages, with rules for what the browser may load |
@@ -119,7 +124,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore` and `JobStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore` and `UsageStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -132,3 +137,5 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 12. **Everything needs a login, unless it is on the short list in `guard.py`.** The server decides what a person may do. A hidden button on a page is only friendly.
 13. **Whoever reads the handbook says for whom.** The only way is `store.read_as(reader)`, and there is no reader who may read everything. The check is inside the search, never after it, and never in the prompt.
 14. **What a person may not read looks as if it did not exist.** Every reply is the same as for something that is really not there. A folder without a rule is closed for everybody.
+15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
+16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.

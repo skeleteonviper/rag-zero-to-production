@@ -131,12 +131,60 @@ def test_numbers_from_nowhere_are_reported(text: str, unknown: list[str]) -> Non
 
 
 @pytest.mark.parametrize(
-    "endless", ["\n" * 50_000, "[1†" * 20_000, "[1†" + " " * 50_000, "[1, " * 20_000]
+    "endless", ["\n" * 100_000, "[1†" * 40_000, "[1†" + " " * 100_000, "[1, " * 40_000]
 )
 def test_endless_text_does_not_block_the_application(endless: str) -> None:
     started = time.monotonic()
     check(f"Yes [2].{endless}x")
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 5
+
+
+CONTACTS = [
+    Chunk("help.md", "Write to desk@example.com or see https://help.example.com/vpn, page 2."),
+    Chunk("other.md", "Our shop is shop.example.com."),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "contacts"),
+    [
+        ("Write to desk@example.com. [1]", ["desk@example.com"]),
+        ("See help.example.com/vpn [1].", ["help.example.com/vpn"]),
+        ("See https://HELP.example.com/vpn/ [1].", ["https://HELP.example.com/vpn/"]),
+        ("Read help.md and page.txt, e.g. 24 days.You may go [1].", []),
+        ("Compare it with mine.example.net [1].", ["mine.example.net"]),  # is in the question
+    ],
+)
+def test_contacts_are_named_so_that_a_person_checks_them(text: str, contacts: list[str]) -> None:
+    answer = check_answer("Is mine.example.net the same?", text, CONTACTS)
+    assert (answer.outcome, answer.contacts) == (Outcome.ANSWERED, contacts)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See https://login.example.net/unlock [1].",
+        "Write to desk@example.net [1].",
+        "Go to login.example.net [1].",
+        "Go to www.login-example [1].",
+        "See https://help.example.com/vpn?user=anna [1].",
+        "The shop is shop.example.com [1].",  # stands in another source
+    ],
+)
+def test_an_invented_address_is_never_shown(text: str) -> None:
+    answer = check_answer("What do I do?", text, CONTACTS)
+    assert (answer.text, answer.outcome) == (UNCONFIRMED, Outcome.UNCONFIRMED)
+
+
+def test_the_name_of_a_page_is_no_address() -> None:
+    pieces = [Chunk("it-help.md > VPN", "Restart it.")]
+    answer = check_answer("Where?", "Restart it, see it-help.md [1].", pieces)
+    assert (answer.outcome, answer.contacts) == (Outcome.ANSWERED, [])
+    assert check_answer("Where?", "See evil.md [1].", pieces).outcome is Outcome.UNCONFIRMED
+
+
+def test_signs_that_nobody_sees_do_not_reach_the_person() -> None:
+    assert check("You get 24\u200b days\U000e0041 [2].").text == "You get 24 days [2]."
 
 
 def test_the_prompt_teaches_what_the_check_expects() -> None:

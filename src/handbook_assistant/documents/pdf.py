@@ -39,6 +39,7 @@ logging.getLogger("pdfminer").setLevel(logging.ERROR)
 HEADING_SIZE = 1.15  # letters at least this much larger than normal text
 HEADING_LENGTH = 120  # longer lines are not headings
 PARAGRAPH_SPACE = 1.5  # a space this much larger than usual starts a paragraph
+SMALLEST_LETTERS = 2  # nobody can read smaller ones. Usual are 9 to 12
 PAGE_EDGE = 0.12  # the part at the top and bottom where page numbers and repeated titles stand
 
 NO_TEXT = (
@@ -64,7 +65,8 @@ def read_pdf(path: Path) -> list[Section]:
     """Return one section per heading, with the page of every paragraph."""
     try:
         with _noticed_damage() as damage, pdfplumber.open(path) as document:
-            pages = [_read_page(page) for page in document.pages]
+            hidden_on: list[int] = []  # the pages with text that we leave out
+            pages = [_read_page(page, hidden_on) for page in document.pages]
             _check_all_pages_found(document)
             lost = damage or any(_has_lost_part(page) for page in document.pages)
     except (DocumentError, OSError):
@@ -77,6 +79,12 @@ def read_pdf(path: Path) -> list[Section]:
 
     if lost:
         logger.warning("%s: a part of the file is damaged. Some text may be missing.", path.name)
+    if hidden_on:
+        logger.warning(
+            "%s: page %s has text that is too small or beside the page, which we left out.",
+            path.name,
+            ", ".join(map(str, hidden_on)),
+        )
     unreadable = [str(number) for number, lines in enumerate(pages, 1) if _has_unreadable(lines)]
     if unreadable:
         logger.warning(
@@ -86,6 +94,8 @@ def read_pdf(path: Path) -> list[Section]:
         )
     empty = [number for number, lines in enumerate(pages, 1) if not lines]
     if len(empty) == len(pages):
+        if hidden_on:
+            raise DocumentError("It has only text that is too small or beside the page.")
         raise DocumentError(NO_TEXT)
     if empty:
         # It may only be a picture on the cover, but it may also be a scanned contract.
@@ -144,8 +154,34 @@ def _has_unreadable(lines: list[Line]) -> bool:
     return any(pattern.search(text) for text in texts)
 
 
-def _read_page(page: Page) -> list[Line]:
+def _read_page(whole: Page, hidden_on: list[int]) -> list[Line]:
     """Return the lines and tables of a page, from top to bottom."""
+
+    areas = _shown_areas(whole)
+    unit = resolve1(whole.page_obj.attrs.get("UserUnit", 1))  # large plans count in larger steps
+
+    def is_visible(item: dict[str, Any]) -> bool:
+        """Somebody may have hidden an order to the model where no person sees it.
+
+        Invisible or white letters stay: a scan with recognised text is made that way, and white is
+        normal on a dark background.
+        """
+        if item["object_type"] != "char":
+            return True
+        inside = all(
+            item["x1"] > x0 and item["x0"] < x1 and item["bottom"] > top and item["top"] < bottom
+            for x0, top, x1, bottom in areas
+        )
+        # In a text that is turned, the height of a letter is in the other direction.
+        size = item["size"] if item["upright"] else max(item["width"], item["height"])
+        # Some old programs write size 1, and make the letters large in another place. Then a
+        # letter is wider than its size, which is rare otherwise.
+        is_small = size * unit < SMALLEST_LETTERS and item["width"] <= size * 1.2
+        return bool(inside and not is_small)
+
+    page = whole.filter(is_visible)
+    if any(not char["text"].isspace() and not is_visible(char) for char in whole.chars):
+        hidden_on.append(whole.page_number)
     found = []
     cells = []
     for table in page.find_tables():
@@ -170,8 +206,22 @@ def _read_page(page: Page) -> list[Line]:
         size = median(char["size"] for char in line["chars"])
         found.append(Line(page.page_number, line["top"], line["bottom"], text, size, edge))
 
-    page.close()  # frees memory, which matters for long documents
+    whole.close()  # frees memory, which matters for long documents
     return sorted(found, key=lambda line: line.top)
+
+
+def _shown_areas(page: Page) -> list[tuple[float, float, float, float]]:
+    """Return the page, and the part of it that is shown, where the letters of the library are.
+
+    On a page that is turned, the library turns the letters, but not the place of this part.
+    """
+    left, top, right, bottom = page.mediabox
+    x0, y0, x1, y1 = page.cropbox
+    if page.rotation in (180, 270):
+        x0, x1 = left + right - x1, left + right - x0
+    if page.rotation in (90, 180):
+        y0, y1 = top + bottom - y1, top + bottom - y0
+    return [(left, top, right, bottom), (x0, y0, x1, y1)]
 
 
 def _check_letters(text: str) -> None:

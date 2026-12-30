@@ -10,14 +10,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from handbook_assistant.chunk_store import ChunkStore, StoredDocument
-from handbook_assistant.documents import find_documents, read_document
+from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import EmbeddingModel
-from handbook_assistant.errors import DatabaseError, DocumentError, UnreadableFileError
+from handbook_assistant.errors import (
+    DatabaseError,
+    DocumentError,
+    SecretKeyError,
+    UnreadableFileError,
+)
+from handbook_assistant.secret_keys import has_secret_key
 from handbook_assistant.settings import Settings
 
 # Raise this number when the readers, the splitting or the stored words change. Then every
 # document is prepared again, although the files are the same.
-PREPARATION_VERSION = 1
+PREPARATION_VERSION = 2
 
 # Losing this many documents at once is more often a mistake than a wish.
 FEW_REMOVALS = 3
@@ -29,6 +35,15 @@ Progress = Callable[[str, str], None]
 
 # Called with how many pieces of a document are prepared, and how many it has.
 PieceProgress = Callable[[int, int], None]
+
+# Reads a file and cuts it into pieces. It gets the file, the name, the length of a piece, and
+# something to call while it is busy.
+ReadDocument = Callable[[Path, str, int, Callable[[], None]], list[Chunk]]
+
+
+def read_here(path: Path, name: str, limit: int, waiting: Callable[[], None]) -> list[Chunk]:
+    """Read in our own process. Good for tests, but nothing can stop a document that never ends."""
+    return read_document(path, name, limit)
 
 
 @dataclass
@@ -50,6 +65,7 @@ def ingest(
     everything: bool = False,
     remove_many: bool = False,
     progress: Progress = lambda what, name: None,
+    read: ReadDocument = read_here,
 ) -> IngestReport:
     """Update the stored handbook. Each document changes completely or not at all.
 
@@ -85,7 +101,7 @@ def ingest(
         for name, path in files.items():
             old = stored.get(name)
             try:
-                done(_update(name, path, settings, model, store, old), name)
+                done(_update(name, path, settings, model, store, old, read), name)
             except DocumentError as error:
                 # One broken file must not stop the others. Its old version stays, if there is
                 # one, because an old rule is better than no rule.
@@ -109,6 +125,7 @@ def update_document(
     *,
     may_remove: bool,
     progress: PieceProgress,
+    read: ReadDocument = read_here,
 ) -> str:
     """Make the stored handbook match one file. Returns what happened.
 
@@ -131,7 +148,8 @@ def update_document(
             "The handbook was prepared with another embedding model. First prepare all documents "
             "again with: uv run handbook ingest"
         )
-    return _update(name, path, settings, model, store, store.documents().get(name), progress)
+    old = store.documents().get(name)
+    return _update(name, path, settings, model, store, old, read, progress)
 
 
 def _update(
@@ -141,6 +159,7 @@ def _update(
     model: EmbeddingModel,
     store: ChunkStore,
     old: StoredDocument | None,
+    read: ReadDocument,
     progress: PieceProgress = lambda done, total: None,
 ) -> str:
     """Bring one document up to date, if needed. Returns what happened."""
@@ -155,13 +174,29 @@ def _update(
     new = StoredDocument(_fingerprint(path, settings), settings.embedding_model_name)
     if new == old:
         return "unchanged"
-    chunks = read_document(path, name, settings.chunk_characters)
+    chunks = read(path, name, settings.chunk_characters, lambda: progress(0, 0))
+    try:
+        _refuse_secret_keys(chunks)
+    except SecretKeyError:
+        # The old version may have the key too, from the time when we did not look for keys.
+        store.remove(name)
+        raise
     progress(0, len(chunks))
     embeddings = model.embed_documents(
         [chunk.text for chunk in chunks], lambda ready: progress(ready, len(chunks))
     )
     store.replace(name, new, chunks, embeddings, settings.handbook_language)
     return "changed" if old else "added"
+
+
+def _refuse_secret_keys(chunks: list[Chunk]) -> None:
+    for chunk in chunks:
+        if has_secret_key(chunk.text):
+            raise SecretKeyError(
+                f"It seems to contain a secret key, in {chunk.source}. So nobody can find this "
+                "document now. Remove the key and add the document again. If others could read "
+                "it, create a new key too."
+            )
 
 
 def _fingerprint(path: Path, settings: Settings) -> str:

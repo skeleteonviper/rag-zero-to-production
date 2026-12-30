@@ -5,6 +5,7 @@ Opening these takes seconds, so the server does it once. Each request then borro
 
 import logging
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -23,7 +24,12 @@ from handbook_assistant.conversation_store import (
 from handbook_assistant.database import open_pool
 from handbook_assistant.document_library import DocumentLibrary
 from handbook_assistant.embedding_model import EmbeddingModel, create_embedding_model
-from handbook_assistant.errors import BusyError, DatabaseError, UnknownConversationError
+from handbook_assistant.errors import (
+    BusyError,
+    DatabaseError,
+    LimitError,
+    UnknownConversationError,
+)
 from handbook_assistant.follow_up import EXCHANGES_TO_READ, Exchange, complete_question
 from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.model_service import open_client
@@ -31,8 +37,12 @@ from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
 from handbook_assistant.settings import Settings
+from handbook_assistant.usage_store import DAY, HOUR, Limit, UsageStore, borrow_usage_store
 
 log = logging.getLogger(__name__)
+
+# A person with too many questions at once waits for one of their own, which takes a moment.
+WAIT_FOR_OWN_QUESTION = 10
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,7 @@ class QuestionService:
         borrow_conversations: Callable[[], AbstractContextManager[ConversationStore]],
         borrow_jobs: Callable[[], AbstractContextManager[JobStore]],
         borrow_sessions: Callable[[], AbstractContextManager[SessionStore]],
+        borrow_usage: Callable[[], AbstractContextManager[UsageStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -63,25 +74,81 @@ class QuestionService:
         self._borrow_store = borrow_store
         self._borrow_conversations = borrow_conversations
         self._borrow_sessions = borrow_sessions
+        self._borrow_usage = borrow_usage
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
         self._embedding_model = embedding_model
         self._reranker = reranker
         self._chat_model = chat_model
         self._free_places = threading.BoundedSemaphore(settings.questions_at_once)
+        self._asking: Counter[UUID] = Counter()  # how many questions each person has right now
+        self._one_change = threading.Lock()
 
     @contextmanager
-    def place(self) -> Iterator[None]:
-        """Take one of the places for a question, or refuse at once when all are taken.
+    def place(self, user: User) -> Iterator[None]:
+        """Take one of the places for a question, or refuse at once.
 
         Without this limit, a hundred questions would wait for the same model, and nobody would
-        get an answer in time.
+        get an answer in time. And one person alone must not take all the places.
         """
+        with self._own_place(user), self._shared_place():
+            # Only now, so that a refused question does not count.
+            self.count_question(user)
+            yield
+
+    @contextmanager
+    def _own_place(self, user: User) -> Iterator[None]:
+        with self._one_change:
+            if self._asking[user.id] >= self._settings.questions_per_person_at_once:
+                raise LimitError(
+                    "Your earlier questions are still being answered.", WAIT_FOR_OWN_QUESTION
+                )
+            self._asking[user.id] += 1
+        try:
+            yield
+        finally:
+            with self._one_change:
+                self._asking[user.id] -= 1
+                if not self._asking[user.id]:
+                    del self._asking[user.id]  # or the list would grow with every new person
+
+    @contextmanager
+    def _shared_place(self) -> Iterator[None]:
         if not self._free_places.acquire(blocking=False):
             raise BusyError("All places are taken. Raise QUESTIONS_AT_ONCE if the model allows it.")
         try:
             yield
         finally:
             self._free_places.release()
+
+    def count_question(self, user: User) -> None:
+        """Count a question. Raise LimitError when this person, or everybody, has asked enough."""
+        settings = self._settings
+        hour, day = settings.questions_per_person_per_hour, settings.questions_per_person_per_day
+        asked = "You have asked {} questions in {}, and more are not possible."
+        limits = [
+            Limit("question", user.id, hour, HOUR, asked.format(hour, "an hour")),
+            Limit("question in a day", user.id, day, DAY, asked.format(day, "a day")),
+        ]
+        if settings.questions_per_day:
+            reason = "Today, the assistant has answered as many questions as it may."
+            limits.append(Limit("question in a day", None, settings.questions_per_day, DAY, reason))
+        self._count(limits)
+
+    def count_conversation(self, user: User) -> None:
+        """Count a new conversation. One without a question has no use, so the limit is the same."""
+        most = self._settings.questions_per_person_per_hour
+        reason = f"You have started {most} conversations in an hour, and more are not possible."
+        self._count([Limit("conversation", user.id, most, HOUR, reason)])
+
+    def count_upload(self, user: User) -> None:
+        """Count an upload, also one that fails later."""
+        most = self._settings.uploads_per_person_per_hour
+        reason = f"You have uploaded {most} documents in an hour, and more are not possible."
+        self._count([Limit("upload", user.id, most, HOUR, reason)])
+
+    def _count(self, limits: list[Limit]) -> None:
+        with self._borrow_usage() as store:
+            store.use(limits)
 
     def sign_in(self, person: Person, old_token: str | None) -> str:
         """Start a new session, and return its token. The old one of this browser ends."""
@@ -168,6 +235,8 @@ class QuestionService:
             store.check_ready()
         with self._borrow_sessions() as sessions:
             sessions.check_ready()
+        with self._borrow_usage() as usage:
+            usage.check_ready()
         self.library.check_ready()
 
 
@@ -187,6 +256,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_conversation_store(pool, settings),
             lambda: borrow_job_store(pool, settings),
             lambda: borrow_session_store(pool, settings),
+            lambda: borrow_usage_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

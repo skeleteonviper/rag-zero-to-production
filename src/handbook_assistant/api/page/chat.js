@@ -226,7 +226,8 @@ function warning(text) {
 
 /** Return the parts of a checked answer: text, warnings and pages. */
 function answerParts(checked, question) {
-  const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page } = checked;
+  const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page, contacts } =
+    checked;
   const found = outcome === "answered";
   const list = pageList(found ? "Pages" : "Closest pages", pages);
   const openPage = new Map(pages.map((page, place) => [page.number, list[place + 1]]));
@@ -242,6 +243,11 @@ function answerParts(checked, question) {
   }
   if (names_missing_page) {
     parts.push(warning("Please check: a part of this names a page that we do not have."));
+  }
+  if (contacts.length) {
+    // Most of all, a false page wants a password. The person may not think of that at this moment.
+    const advice = "Check this contact before you use it, and never send your password to anybody";
+    parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
   return [...parts, ...list];
 }

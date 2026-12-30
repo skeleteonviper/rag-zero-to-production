@@ -12,7 +12,13 @@ permissions:
   contents: read
 
 jobs:
-  answers:
+  exam:
+    name: ${{ matrix.exam }}
+    # Three exams, each on its own computer. When one fails, the others still finish.
+    strategy:
+      fail-fast: false
+      matrix:
+        exam: [answers, follow-ups, attacks]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -34,6 +40,17 @@ jobs:
 
       - name: Install exactly the packages in uv.lock
         run: uv sync --locked
+      # GitHub gives us a different processor each time. Ollama has a version of its calculations for
+      # each kind, and they round a little differently, so the model can choose other words. We keep
+      # only the one that runs on all of them. Then two scores differ because of our change.
+      - name: Calculate in the same way on every processor
+        env:
+          OLLAMA: ${{ job.services.ollama.id }}
+        run: |
+          docker exec "$OLLAMA" sh -c '
+            cd /usr/lib/ollama && test -f libggml-cpu-haswell.so &&
+            find . -maxdepth 1 -name "libggml-cpu-*.so" ! -name "libggml-cpu-haswell.so" -delete &&
+            ls libggml-cpu-*'
       - name: Download the models
         run: |
           for model in embeddinggemma-2:270m qwen3.5:4b; do
@@ -46,16 +63,11 @@ jobs:
           uv run alembic upgrade head
           uv run handbook ingest
       # The report stays visible on the page of this run, also when something goes wrong.
-      - name: Ask every question
+      - name: Ask every question of this exam
+        env:
+          EXAM: ${{ matrix.exam }}
         run: |
           set -o pipefail
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          uv run handbook evaluate --answers | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - name: Ask every follow-up question
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          uv run handbook evaluate --follow-ups | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run handbook evaluate "--$EXAM" | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

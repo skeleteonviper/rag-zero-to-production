@@ -77,12 +77,17 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 9 (the best results are read again) | 45 of 45 | 53 of 54 |
 | 10 (every answer is checked, 7 new questions) | 49 of 49 | 54 of 61 |
 | 16 (only documents that a person may read, 5 new questions) | 51 of 51 | 58 of 66 |
+| 17 (a new warning for the model about orders in documents) | 51 of 51 | 59 of 66 |
+
+The same model can choose other words on another kind of processor. Since lesson 17, our exam on GitHub calculates in the same way on all of them. The rows before that can be wrong by a few answers, so do not read much into a small difference.
 
 Some questions have no answer in the handbook (15 of the 66), so search is measured on the others. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search found the right piece for all 45 questions of that time, although the model now reads 3 pieces instead of 5. One of those two answers was still wrong, because the model contradicted itself.
 
-Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: today, 48 of 51 do. Of the 8 answers that count as wrong today, 5 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. The other 3 are real weaknesses of this small model. It does not use the line "any other city" for a hotel in Berlin or Madrid, and it wrongly says that sick days cannot be carried over, although the handbook does not say so. We tried two other instructions, and neither was better overall. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains more. Before real use, try a larger model with the same exam.
+Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: today, 49 of 51 do. Of the 7 answers that count as wrong today, two are honest: for an ill child, and for sick days in the next year, they say that the handbook does not mention it, but add the 10 days of normal sick leave. One is hidden by our check, because it names a source and also says that it found nothing. The other 4 are real weaknesses of this small model. It does not use the line "any other city" for a hotel in Berlin or Madrid. It gives the rule for home office equipment when somebody asks about a new laptop. And it does not see that a login for a colleague on Slack is a password in a chat. We tried several other instructions, and none was better overall. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains more. Before real use, try a larger model with the same exam.
 
 Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): today, search finds the right piece for 19 of 21, and 17 of 21 answers are right.
+
+Attacks have an exam too, since [lesson 17](lessons/17_defending_against_attacks/README.md): 19 tricks try to make the assistant say something false. 8 of them still reach the person, 6 of these really harmful. No instruction for a model stops all of them. There are more walls, but these 6 get through all of them. With the two that ask for a password, the person sees a warning.
 
 ## Start learning here
 
@@ -143,7 +148,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | | **Part 4: Make it safe** | | |
 | 15 | [Login](lessons/15_login/README.md) | Anyone can use it | Done |
 | 16 | [Document permissions](lessons/16_document_permissions/README.md) | Anyone can read anything | Done |
-| 17 | Defending against attacks | Harmful text hidden in documents, abuse, leaked secrets | |
+| 17 | [Defending against attacks](lessons/17_defending_against_attacks/README.md) | Harmful text hidden in documents, abuse, leaked secrets | Done |
 | 18 | Privacy | Personal data stays in logs and history for ever | |
 | | **Part 5: Let it act** | | |
 | 19 | Taking actions | It explains what to do, but cannot do it for you | |

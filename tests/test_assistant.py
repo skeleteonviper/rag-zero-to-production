@@ -27,7 +27,7 @@ def test_answer_comes_with_its_sources(chunks: list[Chunk]) -> None:
 
     assert answer.text == "On Fridays [1]"
     assert [source.chunk.source for source in answer.sources] == ["holidays.md > Pets"]
-    assert "[1] holidays.md > Pets" in model.prompts[0]
+    assert "[1]\n> Page: holidays.md > Pets" in model.prompts[0]
     assert "When may dogs come?" in model.prompts[0]
     assert "Coffee" not in model.prompts[0]
 

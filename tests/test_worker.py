@@ -1,13 +1,13 @@
 """Preparing documents in the background, and what happens when something goes wrong."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 from handbook_assistant import worker
-from handbook_assistant.documents import READERS
+from handbook_assistant.documents import READERS, Chunk
 from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import DatabaseError, ModelError, OtherWriterError
 from handbook_assistant.settings import Settings
@@ -238,3 +238,21 @@ def stop_after(times: int, monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
     monkeypatch.setattr("handbook_assistant.worker.time.sleep", sleep)
     return pauses
+
+
+def test_rules_and_newer_work_are_noticed_while_a_document_is_read(
+    settings: Settings, store: FakeChunkStore, jobs: FakeJobStore
+) -> None:
+    looked: list[bool] = []
+
+    def slow_reader(path: Path, name: str, limit: int, waiting: Callable[[], None]) -> list[Chunk]:
+        waiting()
+        jobs.add("pets.md", is_removal=False)  # somebody uploads it again
+        waiting()
+        raise AssertionError("This went on with a document that nobody needs.")
+
+    assert work_once(
+        settings, FakeEmbeddingModel(), store, jobs, lambda: looked.append(True), slow_reader
+    )
+    assert looked == [True, True]
+    assert jobs.jobs()["pets.md"].status == "waiting"

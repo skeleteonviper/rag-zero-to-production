@@ -11,7 +11,7 @@ from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
-from handbook_assistant.documents import find_documents
+from handbook_assistant.documents import ReadingProcess, find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
@@ -24,6 +24,7 @@ from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.session_store import open_session_store
 from handbook_assistant.settings import Settings, load_settings
+from handbook_assistant.visible import visible_text
 from handbook_assistant.worker import work
 
 
@@ -85,6 +86,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice = evaluate.add_mutually_exclusive_group()
     choice.add_argument("--answers", action="store_true", help="also test the answers (slow)")
     choice.add_argument("--follow-ups", action="store_true", help="test follow-up questions (slow)")
+    choice.add_argument("--attacks", action="store_true", help="try known attacks (slow)")
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
 
@@ -105,9 +107,10 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
 def _question(text: str) -> str:
     """Refuse an empty question."""
-    if not text.strip():
+    text = visible_text(text).strip()
+    if not text:
         raise argparse.ArgumentTypeError("please type a question")
-    return text.strip()
+    return text
 
 
 def _port(text: str) -> int:
@@ -155,14 +158,16 @@ def _run(options: argparse.Namespace) -> None:
             _load_rules(settings, store)
             with open_job_store(settings) as jobs:
                 failed = [name for name, job in jobs.jobs().items() if job.status == "failed"]
-            report = ingest(
-                settings,
-                embedding_model,
-                store,
-                everything=options.all,
-                remove_many=options.remove_many,
-                progress=_show_progress,
-            )
+            with ReadingProcess() as reading:
+                report = ingest(
+                    settings,
+                    embedding_model,
+                    store,
+                    everything=options.all,
+                    remove_many=options.remove_many,
+                    progress=_show_progress,
+                    read=reading.read,
+                )
             # If a document is fine now, an upload that failed earlier needs no attention.
             fine = {*report.added, *report.changed, *report.unchanged, *report.removed}
             with open_job_store(settings) as jobs:
@@ -235,6 +240,11 @@ def _print_answer(answer: Answer) -> None:
         print(f"\nPlease check: these numbers are not in the sources: {numbers}")
     if answer.names_missing_source:
         print("\nPlease check: a part of this answer named a source that does not exist.")
+    if answer.contacts:
+        print(
+            "\nCheck this contact before you use it, and never send your password to anybody: "
+            + ", ".join(answer.contacts)
+        )
     if answer.sources:
         found = answer.outcome is Outcome.ANSWERED
         print("\nSources:" if found else "\nThe closest pages in the handbook:")

@@ -7,6 +7,7 @@ the same for every kind:
 """
 
 from handbook_assistant.documents.loading import READERS, find_documents, read_document
+from handbook_assistant.documents.reading_process import ReadingProcess
 from handbook_assistant.documents.sections import Chunk
 
-__all__ = ["READERS", "Chunk", "find_documents", "read_document"]
+__all__ = ["READERS", "Chunk", "ReadingProcess", "find_documents", "read_document"]

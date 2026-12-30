@@ -105,6 +105,18 @@ class Settings(BaseSettings):
     # The server has 40 threads, and some must stay free to say that we are ready.
     questions_at_once: int = Field(default=4, ge=1, le=32)
 
+    # How many of them one person can have at the same moment. Two and not one: after "Stop", the
+    # model still finishes the old question, and the person can already ask the next one.
+    questions_per_person_at_once: int = Field(default=2, ge=1, le=32)
+
+    # How often one person may ask or upload, and how often everybody together may ask in a day. A
+    # question to a hosted model costs money, so the last one limits your bill. Keep it much larger
+    # than the one for a person, or a few people can use up the day of everybody.
+    questions_per_person_per_hour: int = Field(default=60, ge=1)
+    questions_per_person_per_day: int = Field(default=200, ge=1)
+    questions_per_day: int = Field(default=2000, ge=0)  # 0 means no limit
+    uploads_per_person_per_hour: int = Field(default=200, ge=1)
+
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
 

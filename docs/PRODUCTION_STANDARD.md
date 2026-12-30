@@ -67,9 +67,10 @@ A box is ticked only when the feature exists and is tested.
 - [x] Permissions applied inside the search itself, with tests that try to leak data (16)
 - [x] Old answers disappear when a person may no longer read the documents behind them (16)
 - [ ] A second lock inside the database, for the case of a mistake in our own code (23)
-- [ ] Defences against hidden instructions in documents, tested with real attempts (17)
-- [ ] Limits on request size, rate and usage (17)
-- [ ] Reviewed against the OWASP Top 10 for LLM applications (17)
+- [x] Defences against hidden instructions in documents, measured with real attempts. None is complete, and we say which attacks still work (17)
+- [x] Limits on the size of requests and documents, and on how often a person and everybody together may ask (17)
+- [x] A document that never ends cannot stop the work on the others: it is read in a process of its own (17). A limit for memory follows (23)
+- [x] [Reviewed](SECURITY_REVIEW.md) against the OWASP Top 10 for LLM applications (17)
 - [ ] Users can delete their data, old data expires, and logs hide personal data (18)
 - [ ] Record of who accessed or changed what (18)
 

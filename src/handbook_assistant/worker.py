@@ -14,6 +14,7 @@ from functools import partial
 from handbook_assistant.access import read_rules
 from handbook_assistant.chunk_store import ChunkStore, PostgresChunkStore
 from handbook_assistant.database import connect
+from handbook_assistant.documents import ReadingProcess
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import (
     AccessRulesError,
@@ -23,7 +24,7 @@ from handbook_assistant.errors import (
     OtherWriterError,
     UnreadableFileError,
 )
-from handbook_assistant.ingestion import update_document
+from handbook_assistant.ingestion import ReadDocument, read_here, update_document
 from handbook_assistant.job_store import Job, JobStore, PostgresJobStore
 from handbook_assistant.settings import Settings
 
@@ -55,12 +56,13 @@ def work(settings: Settings, model: EmbeddingModel) -> None:
     rules = RulesKeeper(settings)
     while True:
         try:
-            with closing(connect(settings)) as connection:
+            with closing(connect(settings)) as connection, ReadingProcess() as reading:
                 store, jobs = PostgresChunkStore(connection), PostgresJobStore(connection)
                 jobs.announce_worker()
                 while True:
                     rules.update(store)
-                    if not work_once(settings, model, store, jobs, partial(rules.update, store)):
+                    update = partial(rules.update, store)
+                    if not work_once(settings, model, store, jobs, update, reading.read):
                         time.sleep(LOOK_AGAIN_SECONDS)
         except DatabaseError as error:
             log.warning("%s Trying again in %s seconds.", error, DATABASE_SECONDS)
@@ -99,6 +101,7 @@ def work_once(
     store: ChunkStore,
     jobs: JobStore,
     in_between: Callable[[], None] = lambda: None,
+    read: ReadDocument = read_here,
 ) -> bool:
     """Do the next job. Returns False when there was nothing to do.
 
@@ -112,7 +115,7 @@ def work_once(
         with store.only_writer():
             job = jobs.take()
             if job:
-                _do(job, settings, model, store, jobs, in_between)
+                _do(job, settings, model, store, jobs, in_between, read)
             return job is not None
     except OtherWriterError:
         return False  # another worker or "handbook ingest" is busy
@@ -125,6 +128,7 @@ def _do(
     store: ChunkStore,
     jobs: JobStore,
     in_between: Callable[[], None],
+    read: ReadDocument,
 ) -> None:
     """Do one job, and write down how it ended."""
     name = job.document
@@ -149,6 +153,7 @@ def _do(
             name,
             may_remove=job.is_removal,
             progress=show_progress,
+            read=read,
         )
     except _NewerJobError:
         # The document was replaced or deleted. Finishing the old one would waste time.

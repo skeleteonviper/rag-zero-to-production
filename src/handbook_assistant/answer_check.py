@@ -2,15 +2,18 @@
 
 A model can sound sure and still be wrong. These checks need no second model, always give the
 same result, and take no time. They cannot prove that an answer is right. They hide answers that
-name no real source or contradict themselves, and they point out numbers from nowhere.
+name no real source, contradict themselves or invent an address, and they point out numbers from
+nowhere.
 """
 
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from handbook_assistant.contacts import new_contacts
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND
+from handbook_assistant.visible import visible_text
 
 # What we say when we do not show the answer. It must be true for every possible reason.
 UNCONFIRMED = (
@@ -65,12 +68,16 @@ class Answer:
     unknown_numbers: list[str] = field(default_factory=list)
     # True when the model also named a source that does not exist.
     names_missing_source: bool = False
+    # Every web address, e-mail address and phone number in the answer. A document can hold a
+    # false one.
+    contacts: list[str] = field(default_factory=list)
     # What the model really wrote. For finding mistakes, not for the person.
     model_text: str = ""
 
 
 def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
     """Turn the text of the model into an answer that we can stand behind."""
+    model_text = visible_text(model_text)
     sources = [Source(number, chunk) for number, chunk in enumerate(chunks, 1)]
     named = {number for found in CITATION.finditer(model_text) for number in _numbers_in(found)}
     cited = [source for source in sources if source.number in named]
@@ -87,15 +94,24 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
     if says_not_found or not cited or not has_words:
         return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
 
+    # An invented address or phone number may belong to anybody, also to a thief. So here we are
+    # strict.
+    shown = remove_citations(model_text)
+    read = "\n".join([question, *(source.chunk.text for source in cited)])
+    pages = "\n".join(source.chunk.source for source in cited)
+    if new_contacts(shown, f"{read}\n{pages}"):
+        return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
+
     # Repeating a number from the question is fine: "Yes, 45 hours are too many."
-    known = _known_numbers("\n".join([question, *(source.chunk.text for source in cited)]))
-    used = NUMBER.findall(LIST_NUMBER.sub("", remove_citations(model_text)))
+    known = _known_numbers(read)
+    used = NUMBER.findall(LIST_NUMBER.sub("", shown))
     return Answer(
         CITATION.sub(lambda found: _keep_real_sources(found, len(sources)), model_text).strip(),
         Outcome.ANSWERED,
         cited,
         [number for number in dict.fromkeys(used) if _plain(number) not in known],
         names_missing_source=len(cited) < len(named),
+        contacts=new_contacts(shown, pages),  # "it-help.md" is only the name of a page
         model_text=model_text,
     )
 

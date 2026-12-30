@@ -81,6 +81,7 @@ def test_list_also_says_what_can_be_uploaded(client: TestClient) -> None:
         ("..%2fsecret.txt", b"x", 422, "signs"),
         ("empty.txt", b"", 422, "empty"),
         ("large.txt", b"x" * 1_000_001, 413, "limit is 1 MB"),
+        ("huge.txt", b"x" * 9_000_000, 413, "limit is 1 MB"),
         ("A.MD", b"x", 409, '"a.md"'),  # the test store holds "a.md"
     ],
 )
@@ -98,6 +99,13 @@ def test_size_is_also_checked_without_an_announcement(client: TestClient, folder
     parts = (b"x" * 100_000 for _ in range(11))  # then nobody says the size first
     assert client.put(f"{DOCUMENTS}/large.txt", content=parts).status_code == 413
     assert list(folder.iterdir()) == []
+
+
+def test_nobody_can_upload_without_end(folder: Path) -> None:
+    client = visit(make_service([], handbook_folder=folder, uploads_per_person_per_hour=2))
+    codes = [client.put(f"{DOCUMENTS}/{name}.txt", content=b"x").status_code for name in "bcd"]
+    assert codes == [202, 202, 429]
+    assert sorted(path.name for path in folder.iterdir()) == ["b.txt", "c.txt"]
 
 
 def test_old_version_stays_in_the_search_during_a_replacement(client: TestClient) -> None:

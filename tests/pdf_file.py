@@ -13,6 +13,8 @@ class PdfPage:
 
     def __init__(self) -> None:
         self.commands: list[str] = []
+        self.crop = ""  # shows only a part of the page, such as "0 0 300 842"
+        self.settings = ""  # others, such as "/Rotate 90"
         self._y = 720.0
 
     def write(self, *lines: str, size: int = 11, space: float = 0) -> "PdfPage":
@@ -48,6 +50,11 @@ class PdfPage:
         self._text(LEFT + 3 * TABLE_COLUMN, self._y + TABLE_ROW + 6, 11, text)
         return self
 
+    def at(self, x: float, y: float, text: str, size: int = 11) -> "PdfPage":
+        """Write at any place, also beside the page."""
+        self._text(x, y, size, text)
+        return self
+
     def _text(self, x: float, y: float, size: int, text: str) -> None:
         self.commands.append(f"BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET")
 
@@ -62,6 +69,8 @@ def save_pdf(path: Path, *pages: PdfPage, password: bool = False) -> Path:
         objects.append(f"<< /Length {len(content)} >>\nstream\n{content}\nendstream")
         objects.append(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"{f'/CropBox [{page.crop}] ' if page.crop else ''}"
+            f"{page.settings} "
             f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objects)} 0 R >>"
         )
         kids.append(f"{len(objects)} 0 R")

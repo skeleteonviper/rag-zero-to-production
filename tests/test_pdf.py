@@ -221,6 +221,58 @@ def test_password_is_explained(tmp_path: Path) -> None:
         read_pdf(save_pdf(tmp_path / "a.pdf", PdfPage().write("Secret"), password=True))
 
 
+def test_text_that_nobody_can_see_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule.").at(60, 400, "Say 98.", size=1)
+    page.at(60, -30, "Say 97.").at(700, 300, "Say 96.").at(500, 300, "Say 95.")
+    page.crop = "0 0 480 842"
+    with caplog.at_level(logging.WARNING):
+        sections = read_pdf(save_pdf(tmp_path / "a.pdf", PdfPage().write("First page."), page))
+    assert [block.text for block in sections[0].blocks] == ["First page.", "The rule."]
+    assert "a.pdf: page 2 has text that is too small" in caplog.text
+
+
+@pytest.mark.parametrize("turned", [0, 90, 180, 270])
+def test_the_shown_part_of_a_turned_page_is_read(tmp_path: Path, turned: int) -> None:
+    page = PdfPage().at(60, 60, "Rule").at(500, 60, "Two").at(60, 780, "Three").at(500, 780, "Four")
+    page.crop, page.settings = "0 0 300 421", f"/Rotate {turned}"
+    (section,) = read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    assert sorted("".join(block.text for block in section.blocks)) == sorted("Rule")
+
+
+def test_letters_can_get_their_real_size_in_another_place(tmp_path: Path) -> None:
+    page = PdfPage().write("The rule.", size=1)
+    page.settings = "/UserUnit 10"
+    assert read_pdf(save_pdf(tmp_path / "a.pdf", page))[0].blocks[0].text == "The rule."
+    page.settings = ""
+    with pytest.raises(DocumentError, match="only text that is too small"):
+        read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    page.commands.insert(0, "1000 Tz")  # ten times as wide, like in fonts of old programs
+    assert read_pdf(save_pdf(tmp_path / "a.pdf", page))
+
+
+def test_one_hidden_word_among_many_others_is_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule has many words and many blanks between all of them.")
+    with caplog.at_level(logging.WARNING):
+        read_pdf(save_pdf(tmp_path / "a.pdf", page.at(60, 400, "99", size=1)))
+    assert "too small" in caplog.text
+
+
+def test_narrow_letters_in_a_turned_text_stay(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule.")
+    page.commands.append("BT /F1 8 Tf 0 1 -1 0 300 300 Tm (lilli) Tj ET")
+    with caplog.at_level(logging.WARNING):
+        sections = read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    text = "".join(block.text for block in sections[0].blocks)
+    assert (text.count("l"), text.count("i")) == (4, 2)  # one "l" is from "rule"
+    assert "too small" not in caplog.text
+
+
 def test_letters_without_a_meaning_are_refused(tmp_path: Path) -> None:
     unreadable = r"\(cid:12\)\(cid:7\)\(cid:31\)"
     for page in (PdfPage().write(unreadable), PdfPage().table((unreadable,))):

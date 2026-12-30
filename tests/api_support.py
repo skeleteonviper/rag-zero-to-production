@@ -4,7 +4,8 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from typing import Any
 from uuid import UUID, uuid4
@@ -18,9 +19,10 @@ from handbook_assistant.api.service import QuestionService
 from handbook_assistant.chat_model import ChatModel
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import BlockedUserError, UnknownConversationError
+from handbook_assistant.errors import BlockedUserError, LimitError, UnknownConversationError
 from handbook_assistant.session_store import Person, User
 from handbook_assistant.settings import Settings
+from handbook_assistant.usage_store import Limit
 from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
 
 # Two people, and the tokens of their sessions. Anna is a manager, and may change documents.
@@ -98,12 +100,29 @@ class FakeConversationStore:
         return self.conversations[conversation_id]
 
 
+class FakeUsageStore:
+    """Counts in memory. The time never ends."""
+
+    def __init__(self) -> None:
+        self.used: Counter[tuple[UUID | None, str]] = Counter()
+
+    def check_ready(self) -> None:
+        """Memory is always ready."""
+
+    def use(self, limits: Sequence[Limit]) -> None:
+        for limit in limits:
+            if self.used[limit.user_id, limit.kind] >= limit.most:
+                raise LimitError(limit.reason, 700)
+        self.used.update((limit.user_id, limit.kind) for limit in limits)
+
+
 def make_service(
     chunks: list[Chunk],
     answer: str | Exception | ChatModel = "On Fridays [1]",
     store: FakeChunkStore | None = None,
     jobs: FakeJobStore | None = None,
     sessions: FakeSessionStore | None = None,
+    usage: FakeUsageStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -113,12 +132,14 @@ def make_service(
     conversations = FakeConversationStore(ready)
     open_jobs = jobs or FakeJobStore()
     open_sessions = sessions or FakeSessionStore()
+    open_usage = usage or FakeUsageStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
         lambda: nullcontext(conversations),
         lambda: nullcontext(open_jobs),
         lambda: nullcontext(open_sessions),
+        lambda: nullcontext(open_usage),
         FakeEmbeddingModel(),
         None,
         model,

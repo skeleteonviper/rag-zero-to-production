@@ -16,6 +16,9 @@ from handbook_assistant.errors import DocumentError, UnreadableFileError
 
 logger = logging.getLogger(__name__)
 
+# About 2,000 pages. One worker prepares the documents of everybody, so none may keep it for days.
+MOST_PIECES = 5_000
+
 # To support another kind of file, write a reader and add it here.
 READERS: dict[str, Callable[[Path], list[Section]]] = {
     ".md": read_markdown,
@@ -66,4 +69,9 @@ def read_document(path: Path, name: str, limit: int) -> list[Chunk]:
     chunks = [chunk for section in sections for chunk in split_section(name, section, limit)]
     if not chunks:
         logger.warning("%s: this document has no text.", name)
+    if len(chunks) > MOST_PIECES:
+        raise DocumentError(
+            f"It is too long: {len(chunks)} pieces, and the limit is {MOST_PIECES}. "
+            "Cut it into several documents."
+        )
     return chunks

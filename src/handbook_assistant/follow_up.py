@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 from handbook_assistant.answer_check import remove_citations
 from handbook_assistant.chat_model import ChatModel
+from handbook_assistant.contacts import new_contacts
+from handbook_assistant.prompt import one_line
 
 # How many earlier exchanges the model reads. People rarely refer to something older, and a
 # longer text makes a small model slower and less exact.
@@ -38,8 +40,7 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     if not earlier:
         return question
     reply = model.reply(_build_prompt(earlier[-EXCHANGES_TO_READ:], question))
-    # One line, without the one character that the database refuses.
-    completed = " ".join(reply.replace("\0", " ").split())
+    completed = one_line(reply)
     # Some models put quotation marks around it.
     if completed[:1] in QUOTATION_MARKS and completed[-1:] in QUOTATION_MARKS:
         completed = completed[1:-1].strip()
@@ -47,6 +48,11 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     # to search for what the person typed.
     lost = [part for part in WITH_DIGITS.findall(question) if not _contains(completed, part)]
     if lost or completed.split() == question.split() or len(completed) > LONGEST_QUESTION:
+        return question
+    # The page shows how we understood the question. Nobody has checked an address that comes from
+    # an answer. The person already knows one that they have typed.
+    typed = "\n".join([question, *(exchange.question for exchange in earlier)])
+    if new_contacts(completed, typed):
         return question
     return completed or question
 
@@ -59,7 +65,8 @@ def _contains(text: str, part: str) -> bool:
 def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:
     """Write the message for the model."""
     conversation = "\n".join(
-        f"Employee: {exchange.question}\nAssistant: {remove_citations(exchange.answer)}"
+        f"Employee: {one_line(exchange.question)}\n"
+        f"Assistant: {one_line(remove_citations(exchange.answer))}"
         for exchange in earlier
     )
     # After a change, measure: uv run handbook evaluate --follow-ups
@@ -72,5 +79,5 @@ def _build_prompt(earlier: Sequence[Exchange], question: str) -> str:
         "copy it without any change.\n"
         "- Do not answer it, and add nothing that the employee did not mean. Reply only with "
         "the question.\n\n"
-        f"CONVERSATION\n{conversation}\n\nLAST QUESTION\n{question}"
+        f"CONVERSATION\n{conversation}\n\nLAST QUESTION\n{one_line(question)}"
     )
