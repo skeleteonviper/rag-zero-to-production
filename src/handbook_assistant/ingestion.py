@@ -17,7 +17,7 @@ from handbook_assistant.settings import Settings
 
 # Raise this number when the readers, the splitting or the stored words change. Then every
 # document is prepared again, although the files are the same.
-PREPARATION_VERSION = 1
+PREPARATION_VERSION = 2
 
 # Losing this many documents at once is more often a mistake than a wish.
 FEW_REMOVALS = 3

@@ -12,12 +12,14 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from handbook_assistant.answer_check import Answer, Outcome, Source
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.job_store import Job
+from handbook_assistant.visible import visible_text
 
 
-def _without_null(text: str) -> str:
-    """Refuse the one character that PostgreSQL cannot read. No keyboard can type it."""
-    if "\0" in text:
-        raise ValueError("contains a character that is not text")
+def _visible(text: str) -> str:
+    """Remove signs that the person cannot see, such as those copied from a web page."""
+    text = visible_text(text).strip()
+    if not text:
+        raise ValueError("contains no text")
     return text
 
 
@@ -27,7 +29,7 @@ class QuestionIn(BaseModel):
     question: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
-        AfterValidator(_without_null),
+        AfterValidator(_visible),
         Field(examples=["How many days of annual leave do I get?"]),
     ]
     conversation_id: UUID | None = Field(
@@ -80,6 +82,10 @@ class AnswerOut(BaseModel):
     names_missing_page: bool = Field(
         description="True when the model also named a page that does not exist"
     )
+    addresses: list[str] = Field(
+        description="Web and e-mail addresses in the answer. They are in the pages too, but a "
+        "person should check them before using them"
+    )
 
     @classmethod
     def from_answer(cls, understood_as: str, answer: Answer) -> Self:
@@ -91,6 +97,7 @@ class AnswerOut(BaseModel):
             pages=[PageOut.from_source(source) for source in answer.sources],
             unknown_numbers=answer.unknown_numbers,
             names_missing_page=answer.names_missing_source,
+            addresses=answer.addresses,
         )
 
 

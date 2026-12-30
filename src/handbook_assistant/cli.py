@@ -24,6 +24,7 @@ from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.session_store import open_session_store
 from handbook_assistant.settings import Settings, load_settings
+from handbook_assistant.visible import visible_text
 from handbook_assistant.worker import work
 
 
@@ -106,9 +107,10 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
 def _question(text: str) -> str:
     """Refuse an empty question."""
-    if not text.strip():
+    text = visible_text(text).strip()
+    if not text:
         raise argparse.ArgumentTypeError("please type a question")
-    return text.strip()
+    return text
 
 
 def _port(text: str) -> int:
@@ -236,6 +238,8 @@ def _print_answer(answer: Answer) -> None:
         print(f"\nPlease check: these numbers are not in the sources: {numbers}")
     if answer.names_missing_source:
         print("\nPlease check: a part of this answer named a source that does not exist.")
+    if answer.addresses:
+        print(f"\nDo you know this address? Check it first: {', '.join(answer.addresses)}")
     if answer.sources:
         found = answer.outcome is Outcome.ANSWERED
         print("\nSources:" if found else "\nThe closest pages in the handbook:")

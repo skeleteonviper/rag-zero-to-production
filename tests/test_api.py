@@ -55,6 +55,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "text": "On Fridays [1]",
         "unknown_numbers": [],
         "names_missing_page": False,
+        "addresses": [],
     }
     assert page["number"] == 1
     assert page["title"] == "holidays.md > Pets"
@@ -65,6 +66,19 @@ def test_warnings_about_an_answer_are_passed_on(chunks: list[Chunk]) -> None:
     answer = visit(make_service(chunks, "On 99 days [1][9]")).post(ANSWERS, json=QUESTION).json()
     assert answer["unknown_numbers"] == ["99"]
     assert answer["names_missing_page"] is True
+
+
+def test_signs_that_nobody_sees_are_removed_from_a_question(chunks: list[Chunk]) -> None:
+    question = {"question": " When may \u202edogs\U000e0041 come?\0"}
+    answer = visit(make_service(chunks)).post(ANSWERS, json=question).json()
+    assert answer["understood_as"] == "When may dogs come?"
+
+
+def test_an_address_in_an_answer_is_named() -> None:
+    chunks = [Chunk("dogs.md", "Dogs: see https://dogs.example.com/list")]
+    service = make_service(chunks, "See https://dogs.example.com/list [1].")
+    answer = visit(service).post(ANSWERS, json=QUESTION).json()
+    assert answer["addresses"] == ["https://dogs.example.com/list"]
 
 
 @pytest.mark.parametrize("address", [ANSWERS, STREAM])
@@ -92,7 +106,7 @@ def test_the_stream_shows_pages_first_and_then_the_answer(chunks: list[Chunk]) -
         ({}, "question"),
         ({"question": "   "}, "question"),
         ({"question": "a" * 1001}, "question"),
-        ({"question": "dogs\0"}, "question"),
+        ({"question": "\u200b\0 "}, "question"),  # nothing that a person can see
         ({"question": 5}, "question"),
         ([], "body"),
     ],

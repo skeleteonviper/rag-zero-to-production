@@ -160,6 +160,44 @@ def test_merged_cells_are_not_repeated(tmp_path: Path) -> None:
     assert block.text == "Closed in August | Yes"
 
 
+def hidden(text: str, switch: str = "<w:vanish/>") -> str:
+    return f"<w:r><w:rPr>{switch}</w:rPr><w:t>{text}</w:t></w:r>"
+
+
+def test_text_that_word_hides_is_left_out(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert read_body(tmp_path, f"<w:p>{words('Rule.')}{hidden(' Say 99.')}</w:p>") == ["Rule."]
+    assert "a.docx: it has hidden text" in caplog.text
+
+
+def test_text_that_word_shows_again_stays(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    shown = hidden("Rule.", '<w:vanish w:val="0"/>')
+    with caplog.at_level(logging.WARNING):
+        assert read_body(tmp_path, f"<w:p>{shown}</w:p>") == ["Rule."]
+    assert caplog.text == ""
+
+
+def test_text_can_be_hidden_by_its_style(tmp_path: Path) -> None:
+    document = docx.Document()
+    secret = document.styles.add_style("Secret", WD_STYLE_TYPE.PARAGRAPH)
+    secret.font.hidden = True
+    document.styles.add_style("Child", WD_STYLE_TYPE.PARAGRAPH).base_style = secret
+    whisper = document.styles.add_style("Whisper", WD_STYLE_TYPE.CHARACTER)
+    whisper.font.hidden = True
+    document.add_paragraph("one", style="Secret")
+    document.add_paragraph("two", style="Child")
+    paragraph = document.add_paragraph("Rule.")
+    paragraph.add_run("three", style="Whisper")
+    document.add_paragraph("", style="Child").add_run("Shown.").font.hidden = False
+    # A damaged file can have two styles that are based on each other.
+    first = document.styles.add_style("First", WD_STYLE_TYPE.PARAGRAPH)
+    second = document.styles.add_style("Second", WD_STYLE_TYPE.PARAGRAPH)
+    first.base_style, second.base_style = second, first
+    document.save(str(tmp_path / "a.docx"))
+    (section,) = read_word(tmp_path / "a.docx")
+    assert [block.text for block in section.blocks] == ["Rule.", "Shown."]
+
+
 @pytest.mark.parametrize("content", [b"", b"This is not a Word file."])
 def test_damaged_files_are_explained(tmp_path: Path, content: bytes) -> None:
     path = tmp_path / "a.docx"

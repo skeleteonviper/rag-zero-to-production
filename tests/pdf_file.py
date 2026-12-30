@@ -48,6 +48,11 @@ class PdfPage:
         self._text(LEFT + 3 * TABLE_COLUMN, self._y + TABLE_ROW + 6, 11, text)
         return self
 
+    def at(self, x: float, y: float, text: str, size: int = 11) -> "PdfPage":
+        """Write at any place, also beside the page."""
+        self._text(x, y, size, text)
+        return self
+
     def _text(self, x: float, y: float, size: int, text: str) -> None:
         self.commands.append(f"BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET")
 

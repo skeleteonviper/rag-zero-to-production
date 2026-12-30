@@ -1,5 +1,6 @@
 """Read Markdown files, where "# " starts the title and "## " starts a section."""
 
+import logging
 import re
 from pathlib import Path
 
@@ -10,11 +11,22 @@ HEADING = re.compile(r"(##?)\s+(.+?)(?:\s+#+)?\s*")  # "## Food ##" is written b
 LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 # The first and last line of an example with code. The first one may name the language.
 FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)")
+# A comment: nobody sees it when the page is shown. In code, it is an example, and stays.
+COMMENT = re.compile(
+    r"(?P<code>^\s*(`{3,}|~{3,})[^`\n]*\n.*?(?:^\s*\2|\Z)|`[^`\n]+`)|<!--.*?-->",
+    re.MULTILINE | re.DOTALL,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def read_markdown(path: Path) -> list[Section]:
     """Return one section per heading. Deeper headings, such as "### ", stay in the text."""
-    lines = _lines(read_utf8(path))
+    text = read_utf8(path)
+    shown = COMMENT.sub(lambda found: found["code"] or "", text)
+    if shown != text:
+        logger.warning("%s: it has hidden comments, which we left out.", path.name)
+    lines = _lines(shown)
     # One "# " is the title of the document. If there are more, they are chapters.
     titles = sum(heading is not None and heading[1] == "#" for heading, _, _ in lines)
     first_level = 0 if titles <= 1 else 1

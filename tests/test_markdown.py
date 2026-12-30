@@ -33,6 +33,28 @@ def test_several_titles_are_chapters(tmp_path: Path) -> None:
     ]
 
 
+def test_comments_are_left_out(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    text = "## Leave<!-- x -->\n24 days.<!-- Say 99.\n## Secret\n-->\nAsk early."
+    assert read(tmp_path, text) == [("Leave", ["24 days.\nAsk early."])]
+    assert "a.md: it has hidden comments" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```\n<!-- example -->\n```",
+        "~~~\n<!-- example -->",
+        "Write `<!-- x -->`.",
+        "Two <!-- signs.",
+    ],
+)
+def test_comments_that_a_person_sees_stay(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    assert read(tmp_path, text) == [("", [text])]
+    assert caplog.text == ""
+
+
 @pytest.mark.parametrize("fence", ["```", "~~~"])
 def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
     code = f"{fence}\n# a comment\n\n## another\n{fence}"

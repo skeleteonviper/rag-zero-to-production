@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import zip_longest
 
+from handbook_assistant.visible import visible_text
+
 
 @dataclass(frozen=True)
 class Block:
@@ -38,7 +40,7 @@ class Outline:
 
     def add_heading(self, level: int, text: str) -> None:
         """Start a new section. Level 0 is the title of the document, 1 a chapter, and so on."""
-        text = " ".join(_clean(text).split())
+        text = " ".join(visible_text(text).split())
         # A heading without text is normally kept, because it can be a rule itself. But a title
         # only names the document, and a chapter is repeated in the headings inside it.
         if not self.sections[-1].blocks and (not self._trail or level > self._trail[-1][0]):
@@ -50,14 +52,9 @@ class Outline:
 
     def add_text(self, text: str, pages: tuple[int, ...] = ()) -> None:
         """Add a paragraph to the current section."""
-        text = _clean(text).strip()
+        text = visible_text(text).strip()
         if text:
             self.sections[-1].blocks.append(Block(text, pages))
-
-
-def _clean(text: str) -> str:
-    """Remove an invisible sign that some files contain and the database refuses."""
-    return text.replace("\x00", "")
 
 
 def describe_table(rows: Sequence[Sequence[str]]) -> list[str]:

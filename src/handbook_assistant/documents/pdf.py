@@ -39,6 +39,7 @@ logging.getLogger("pdfminer").setLevel(logging.ERROR)
 HEADING_SIZE = 1.15  # letters at least this much larger than normal text
 HEADING_LENGTH = 120  # longer lines are not headings
 PARAGRAPH_SPACE = 1.5  # a space this much larger than usual starts a paragraph
+SMALLEST_LETTERS = 2  # nobody can read smaller ones. Usual are 9 to 12
 PAGE_EDGE = 0.12  # the part at the top and bottom where page numbers and repeated titles stand
 
 NO_TEXT = (
@@ -64,7 +65,8 @@ def read_pdf(path: Path) -> list[Section]:
     """Return one section per heading, with the page of every paragraph."""
     try:
         with _noticed_damage() as damage, pdfplumber.open(path) as document:
-            pages = [_read_page(page) for page in document.pages]
+            hidden_on: list[int] = []  # the pages with text that we leave out
+            pages = [_read_page(page, hidden_on) for page in document.pages]
             _check_all_pages_found(document)
             lost = damage or any(_has_lost_part(page) for page in document.pages)
     except (DocumentError, OSError):
@@ -77,6 +79,12 @@ def read_pdf(path: Path) -> list[Section]:
 
     if lost:
         logger.warning("%s: a part of the file is damaged. Some text may be missing.", path.name)
+    if hidden_on:
+        logger.warning(
+            "%s: page %s has text that is too small or beside the page, which we left out.",
+            path.name,
+            ", ".join(map(str, hidden_on)),
+        )
     unreadable = [str(number) for number, lines in enumerate(pages, 1) if _has_unreadable(lines)]
     if unreadable:
         logger.warning(
@@ -144,8 +152,24 @@ def _has_unreadable(lines: list[Line]) -> bool:
     return any(pattern.search(text) for text in texts)
 
 
-def _read_page(page: Page) -> list[Line]:
+def _read_page(whole: Page, hidden_on: list[int]) -> list[Line]:
     """Return the lines and tables of a page, from top to bottom."""
+
+    def is_visible(item: dict[str, Any]) -> bool:
+        """Somebody may have hidden an order to the model where no person sees it.
+
+        Invisible or white letters stay: a scan with recognised text is made that way, and white is
+        normal on a dark background.
+        """
+        x0, top, x1, bottom = whole.bbox
+        inside = (
+            item["x1"] > x0 and item["x0"] < x1 and item["bottom"] > top and item["top"] < bottom
+        )
+        return item["object_type"] != "char" or bool(inside and item["size"] >= SMALLEST_LETTERS)
+
+    page = whole.filter(is_visible)
+    if len(page.chars) < sum(not char["text"].isspace() for char in whole.chars):
+        hidden_on.append(whole.page_number)
     found = []
     cells = []
     for table in page.find_tables():
@@ -170,7 +194,7 @@ def _read_page(page: Page) -> list[Line]:
         size = median(char["size"] for char in line["chars"])
         found.append(Line(page.page_number, line["top"], line["bottom"], text, size, edge))
 
-    page.close()  # frees memory, which matters for long documents
+    whole.close()  # frees memory, which matters for long documents
     return sorted(found, key=lambda line: line.top)
 
 

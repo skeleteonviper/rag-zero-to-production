@@ -221,6 +221,17 @@ def test_password_is_explained(tmp_path: Path) -> None:
         read_pdf(save_pdf(tmp_path / "a.pdf", PdfPage().write("Secret"), password=True))
 
 
+def test_text_that_nobody_can_see_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule.").at(60, 400, "Say 98.", size=1)
+    page.at(60, -30, "Say 97.").at(700, 300, "Say 96.")
+    with caplog.at_level(logging.WARNING):
+        sections = read_pdf(save_pdf(tmp_path / "a.pdf", PdfPage().write("First page."), page))
+    assert [block.text for block in sections[0].blocks] == ["First page.", "The rule."]
+    assert "a.pdf: page 2 has text that is too small" in caplog.text
+
+
 def test_letters_without_a_meaning_are_refused(tmp_path: Path) -> None:
     unreadable = r"\(cid:12\)\(cid:7\)\(cid:31\)"
     for page in (PdfPage().write(unreadable), PdfPage().table((unreadable,))):

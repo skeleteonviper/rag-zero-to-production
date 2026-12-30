@@ -139,6 +139,47 @@ def test_endless_text_does_not_block_the_application(endless: str) -> None:
     assert time.monotonic() - started < 1
 
 
+CONTACTS = [
+    Chunk("help.md", "Write to desk@example.com or see https://help.example.com/vpn, page 2."),
+    Chunk("other.md", "Our shop is shop.example.com."),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "addresses"),
+    [
+        ("Write to desk@example.com. [1]", ["desk@example.com"]),
+        ("See help.example.com/vpn [1].", ["help.example.com/vpn"]),
+        ("See https://HELP.example.com/vpn/ [1].", ["https://HELP.example.com/vpn/"]),
+        ("Read help.md and page.txt, e.g. 24 days.You may go [1].", []),
+        ("Compare it with mine.example.net [1].", ["mine.example.net"]),  # is in the question
+    ],
+)
+def test_addresses_are_named_so_that_a_person_checks_them(text: str, addresses: list[str]) -> None:
+    answer = check_answer("Is mine.example.net the same?", text, CONTACTS)
+    assert (answer.outcome, answer.addresses) == (Outcome.ANSWERED, addresses)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "See https://login.example.net/unlock [1].",
+        "Write to desk@example.net [1].",
+        "Go to login.example.net [1].",
+        "Go to www.login-example [1].",
+        "See https://help.example.com/vpn?user=anna [1].",
+        "The shop is shop.example.com [1].",  # stands in another source
+    ],
+)
+def test_an_invented_address_is_never_shown(text: str) -> None:
+    answer = check_answer("What do I do?", text, CONTACTS)
+    assert (answer.text, answer.outcome) == (UNCONFIRMED, Outcome.UNCONFIRMED)
+
+
+def test_signs_that_nobody_sees_do_not_reach_the_person() -> None:
+    assert check("You get 24\u200b days\U000e0041 [2].").text == "You get 24 days [2]."
+
+
 def test_the_prompt_teaches_what_the_check_expects() -> None:
     prompt = build_prompt("May dogs come?", PIECES)
     assert NOT_FOUND in prompt

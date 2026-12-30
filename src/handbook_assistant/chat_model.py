@@ -12,7 +12,8 @@ from handbook_assistant.errors import ModelError
 from handbook_assistant.model_service import key_header, post_json
 from handbook_assistant.settings import Settings
 
-# The most text Claude may write per answer, about 1,500 words. Its service requires a limit.
+# The most text that a model may write per answer, about 1,500 words. Claude's service requires a
+# limit. Ollama has none by itself, so somebody could make a model write for hours.
 MAX_ANSWER_TOKENS = 2048
 
 
@@ -35,7 +36,11 @@ class OpenAIStyleModel:
         if settings.model_provider == "ollama":
             # More repeatable answers, and no long reasoning, to keep a laptop fast enough.
             # Other services get no extras, because not every model accepts them.
-            self._options |= {"temperature": 0, "reasoning_effort": "none"}
+            self._options |= {
+                "temperature": 0,
+                "reasoning_effort": "none",
+                "max_tokens": MAX_ANSWER_TOKENS,
+            }
 
     def reply(self, prompt: str) -> str:
         """Ask the model and return its answer."""

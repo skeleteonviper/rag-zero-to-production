@@ -327,6 +327,17 @@ def test_nothing_in_a_document_or_an_answer_can_run(open_page: OpenPage) -> None
 
 
 @pytest.mark.browser
+def test_an_address_in_an_answer_needs_a_look(open_page: OpenPage) -> None:
+    address = "https://dogs.example.com/list"
+    page = open_page(make_service([Chunk("dogs.md", f"Dogs: {address}")], f"See {address} [1]"))
+    ask(page)
+    expect(page.locator(".reply .warning")).to_contain_text(
+        f"Check it before you use it: {address}"
+    )
+    expect(page.locator("main a")).to_have_count(0)  # one careless click is not enough
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize("colours", ["light", "dark"])
 def test_everybody_can_use_it(chunks: list[Chunk], open_page: OpenPage, colours: str) -> None:
     page = open_page(make_service(chunks, "On 99 days [1]"))
