@@ -185,6 +185,16 @@ def test_asking_for_leave_sends_nothing(chunks: list[Chunk], address: str) -> No
     assert data["questions"][1]["prepared_leave"] == kept["leave"]
 
 
+def test_the_same_message_again_does_not_look_done(chunks: list[Chunk]) -> None:
+    model = FakeChatModel("", {"first_day": str(MONDAY), "last_day": str(FRIDAY)})
+    ben = visit(make_service(chunks, model), "ben")
+    conversation = ben.post("/api/v1/conversations").json()["id"]
+    for question in (REQUEST, f"{REQUEST}\n"):
+        body = {"question": question, "conversation_id": conversation}
+        assert ben.post("/api/v1/answers", json=body).json()["outcome"] == "proposed"
+    assert model.tool_prompts[0] == model.tool_prompts[1]
+
+
 def test_a_model_without_tools_does_not_stop_the_answer(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", ModelError("This model has no tools."))
     question = {"question": "May dogs come when I am on leave on Friday?"}

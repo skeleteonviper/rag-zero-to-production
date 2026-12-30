@@ -46,6 +46,7 @@ from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.leave_proposal import show_leave
 from handbook_assistant.leave_store import LeaveRequest, LeaveStore, borrow_leave_store
 from handbook_assistant.model_service import open_client
+from handbook_assistant.prompt import one_line
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
@@ -314,6 +315,9 @@ class QuestionService:
             # Only what the person has typed. "understood_as" may hold words from an answer, and so
             # from a document.
             earlier = [one.question for one in stored]
+            # Somebody who sends the same again still wants it. With both in front of it, a small
+            # model believes that it is done already, and says no.
+            earlier = [one for one in earlier if one_line(one) != one_line(message)]
         # One after the other, each with its own short prompt. A message seldom has the words of
         # both, so the model is seldom asked twice. In most cases, it is not asked at all.
         if self.has_help_desk:
