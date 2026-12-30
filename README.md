@@ -59,6 +59,8 @@ uv run handbook serve
 uv run handbook work
 ```
 
+**To get help from the IT desk,** ask for it: "My laptop shows VPN-821. Please open a ticket." The assistant prepares a ticket, and you decide if it is sent. Then sign in as `dana@example.com`, with the same password, and open **Tickets**. Dana works at the IT desk ([lesson 19](lessons/19_taking_actions/README.md)).
+
 http://localhost:8000/docs describes the web API behind the pages.
 
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).

@@ -51,7 +51,7 @@ async function show() {
         "your groups while you are signed in. It is deleted, with everything that belongs to it, " +
         `${days(kept.account_days)} after your last sign-in.`,
       "A record of what you did: when you signed in, from which documents you got pages, and " +
-        "what you changed. It has no questions and no answers. Each line is deleted after " +
+        "what you changed. For the IT desk, also when you looked at the open tickets. It has no questions and no answers. Each line is deleted after " +
         `${days(kept.record_days)}.`,
       ...(kept.ticket_days
         ? [
@@ -66,7 +66,8 @@ async function show() {
     kept.sent_to.length === 0
       ? "Your questions are only read by models on the same computer as the assistant."
       : `To find an answer, your question is sent to: ${kept.sent_to.join(", ")}. For a question ` +
-        "such as \"And in August?\", the last questions and answers are sent along. " +
+        "such as \"And in August?\", the last questions and answers are sent along, and for a " +
+        "ticket the last questions. " +
         "The people who run it decide how long they keep it.";
   button.disabled = kept.conversations === 0;
 }

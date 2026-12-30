@@ -29,10 +29,12 @@
     <main>
       <!-- "status" tells a screen reader to read out a new text here. -->
       <p id="notice" class="warning" role="status"></p>
+      <p id="news" role="status" tabindex="-1"></p>
 
       <!-- Only for the people of the IT desk. -->
       <section id="desk" aria-labelledby="to-do-title" hidden>
-        <h2 id="to-do-title">Open tickets of everybody</h2>
+        <h2 id="to-do-title" tabindex="-1">Open tickets of everybody</h2>
+        <p class="status">The oldest come first. After 500, the others follow when these are done.</p>
         <ul id="to-do" class="list"></ul>
       </section>
 

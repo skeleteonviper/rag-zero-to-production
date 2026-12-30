@@ -25,5 +25,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Undo the change. This deletes all tickets."""
+    """Undo the change. This deletes all tickets, and the questions that prepared one.
+
+    The version before does not know such an answer, so it could not show the conversation.
+    """
+    op.execute("DELETE FROM exchanges WHERE answer->>'outcome' = 'proposed'")
     op.execute("DROP TABLE tickets")

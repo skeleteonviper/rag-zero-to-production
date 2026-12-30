@@ -13,7 +13,7 @@ import {
   rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
-import { TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
+import { readDraft, TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -122,8 +122,14 @@ async function showEarlier() {
 /** Return the tickets that came out of this conversation, by their id. */
 async function sentTickets(exchanges) {
   if (!user.has_tickets || !exchanges.some((one) => one.answer.proposal)) return new Map();
-  const { own } = await (await request("GET", TICKETS)).json();
-  return new Map(own.map((ticket) => [ticket.id, ticket]));
+  try {
+    const { own } = await (await request("GET", TICKETS)).json();
+    return new Map(own.map((ticket) => [ticket.id, ticket]));
+  } catch (error) {
+    // The conversation is more important. Sending a ticket again would not make a second one.
+    notice.textContent = `We cannot see which tickets you have already sent. ${explain(error)}`;
+    return new Map();
+  }
 }
 
 /** Before the first question there are examples, and after it something to delete. */
@@ -183,7 +189,7 @@ async function answer(question) {
     // Keep the pages if we already have them. They may be all that the person needs.
     const reason = stopped ? element("p", "status", "Stopped.") : warning(explain(error));
     const rest = [...reply.children].filter((part) => part !== status);
-    show(reply, [reason, ...rest, again]);
+    show(reply, [reason, ...rest, again, ...ticketParts(null, question)]);
   } finally {
     clearInterval(clock);
     running = null;
@@ -266,13 +272,16 @@ function answerParts(checked, question, sent = new Map()) {
 }
 
 /** Show a prepared ticket, or a button for people who still need help after the answer. */
-function ticketParts(proposal, question, sent) {
-  if (!user.has_tickets) return [];
+function ticketParts(proposal, question, sent = new Map()) {
+  if (!user?.has_tickets) return [];
   if (proposal && sent.has(proposal.id)) return [ticketLine(sent.get(proposal.id))];
 
   const button = element("button", "", "Write to the IT desk");
   button.type = "button";
+  button.setAttribute("aria-label", `Write to the IT desk about: ${question}`);
+  const place = { owner: user.id, about: question };
   const form = ticketForm(
+    place,
     proposal ?? { description: question },
     (ticket) => {
       const line = ticketLine(ticket);
@@ -288,7 +297,7 @@ function ticketParts(proposal, question, sent) {
     button.replaceWith(form);
     form.querySelector("input").focus();
   });
-  return [proposal ? form : button];
+  return [proposal || readDraft(place) ? form : button];
 }
 
 /** Make the [1] in an answer open its page. */

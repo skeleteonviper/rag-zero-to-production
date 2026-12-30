@@ -59,7 +59,7 @@ Two more things happen on the way, because documents and people both need protec
 
 ```
 api/service.py  ->  audit_store.py    who saw pages of which document? If this fails, nothing is shown
-worker.py       ->  retention.py      once an hour: old conversations, accounts and records
+worker.py       ->  retention.py      once an hour: old conversations, accounts, records and closed tickets
 ```
 
 A person can also ask for something to be done. Today that is one thing, a ticket for the IT desk. The model that chooses this action never sees a document, and the action itself is a second request, from the person:
@@ -162,5 +162,5 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
 16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.
 17. **Keep about people only what we need, and only as long as we need it.** A new table with something about a person needs a link to `users`, so that it goes with the account, a time in `retention.py` if it can go earlier, and a line on the page "Your data". Only the record has no link, on purpose: it stays, but without the account nobody knows whose number it was.
-18. **First write down who sees or changes something, then do it.** The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
+18. **First write down who sees or changes something, then do it.** This is also true for the IT desk, when it looks at the tickets of others. The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
 19. **A model may prepare an action, but only a person starts it.** The model that chooses an action reads only what this person has typed, never a document or an earlier answer. The model that reads documents has no tools. The action is an ordinary request with the rights of the person, and with an id, so that sending it twice does it only once.

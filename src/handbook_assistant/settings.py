@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     model_name: str = ""
     model_api_key: SecretStr = SecretStr("")  # SecretStr prints as ****, never as the key
     model_url: str = ""
+    model_reasoning_effort: Literal["", "none", "minimal", "low", "medium", "high"] = ""
     model_timeout_seconds: float = Field(default=300, gt=0)  # for all models
 
     # The model that search uses to understand meaning. It may run somewhere else.
@@ -151,7 +152,9 @@ class Settings(BaseSettings):
 
     # A message with one of these words may ask for a ticket, so the model looks at it. This takes
     # time, and other messages do without.
-    ticket_words: str = "ticket, report, IT desk, help desk, tell IT"
+    ticket_words: str = (
+        "ticket, report, IT desk, help desk, helpdesk, tell IT, inform IT, contact IT, write to IT"
+    )
 
     # A session ends when the person does nothing for a time, and in any case after some hours.
     session_idle_minutes: int = Field(default=30, ge=1, le=1440)
@@ -162,6 +165,9 @@ class Settings(BaseSettings):
         """A person can read old answers again. Until then, the record must say who that is."""
         if self.keep_audit_days < self.keep_conversations_days:
             raise ValueError("KEEP_AUDIT_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
+        # Else an old conversation would offer to send a ticket that is done and deleted.
+        if self.keep_tickets_days < self.keep_conversations_days:
+            raise ValueError("KEEP_TICKETS_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
         return self
 
     @model_validator(mode="after")

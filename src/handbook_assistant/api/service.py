@@ -35,6 +35,7 @@ from handbook_assistant.embedding_model import EmbeddingModel, create_embedding_
 from handbook_assistant.errors import (
     BusyError,
     DatabaseError,
+    HelpDeskOnlyError,
     LimitError,
     NoHelpDeskError,
     UnknownConversationError,
@@ -47,7 +48,7 @@ from handbook_assistant.search import HandbookSearch, Match, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
 from handbook_assistant.settings import Settings, split_names
 from handbook_assistant.ticket_proposal import MESSAGES_TO_READ, propose_ticket, show_proposal
-from handbook_assistant.ticket_store import Ticket, TicketStore, borrow_ticket_store
+from handbook_assistant.ticket_store import OpenTicket, Ticket, TicketStore, borrow_ticket_store
 from handbook_assistant.usage_store import DAY, HOUR, Limit, UsageStore, borrow_usage_store
 
 log = logging.getLogger(__name__)
@@ -70,6 +71,8 @@ class Understood:
     # The folders of the earlier answers that helped to complete it. Something from them may be in
     # the question now.
     folders: frozenset[str] = frozenset()
+    # Or it was no question, but a request for a ticket. Then this one waits for the person.
+    proposal: Proposal | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +187,7 @@ class QuestionService:
         reason = f"You have downloaded your data {DOWNLOADS_PER_DAY} times in a day."
         self._count([Limit("download", user.id, DOWNLOADS_PER_DAY, DAY, reason)])
 
-    def count_ticket(self, user: User) -> None:
+    def _count_ticket(self, user: User) -> None:
         """Count a new ticket. A person has to read each one."""
         reason = f"You have sent {TICKETS_PER_DAY} tickets in a day, and more are not possible."
         self._count([Limit("ticket", user.id, TICKETS_PER_DAY, DAY, reason)])
@@ -245,14 +248,46 @@ class QuestionService:
         """Does this person handle the tickets of others?"""
         return bool(self._help_desk & user.reader.groups)
 
-    def tickets(self) -> AbstractContextManager[TicketStore]:
-        """Borrow a connection to create, read or close tickets."""
+    def read_tickets(self, user: User) -> tuple[list[Ticket], list[OpenTicket]]:
+        """Return the tickets of this person. The IT desk also gets the open ones of everybody."""
+        with self._tickets() as store:
+            own = store.of_user(user.id)
+            to_do = store.open_tickets() if self.is_help_desk(user) else []
+        if to_do:
+            self.record(user, Action.SAW_TICKETS)
+        return own, to_do
+
+    def send_ticket(self, user: User, ticket_id: UUID, title: str, description: str) -> Ticket:
+        """Create a ticket. Sending the same one again is possible at any time, and does not count.
+
+        A person whose connection broke must be able to find out that their ticket has arrived.
+        """
+        with self._tickets() as store:
+            is_new = not store.exists(user.id, ticket_id)
+        if is_new:
+            self._count_ticket(user)
+        with self._tickets() as store:
+            return store.create(user.id, ticket_id, title, description)
+
+    def close_ticket(self, user: User, ticket_id: UUID) -> None:
+        """Mark a ticket as done. Only the IT desk may do this."""
+        if not self.is_help_desk(user):
+            raise HelpDeskOnlyError(f"User {user.id} does not handle tickets.")
+        with self._tickets() as store:
+            store.close(ticket_id, user.id)
+
+    def keeps_tickets_of(self, user: User) -> bool:
+        """Are there tickets of this person, also from a time when there was still an IT desk?"""
+        with self._borrow_tickets() as store:
+            return bool(store.of_user(user.id))
+
+    def _tickets(self) -> AbstractContextManager[TicketStore]:
         if not self.has_help_desk:
             raise NoHelpDeskError("LOGIN_HELP_DESK is empty.")
         return self._borrow_tickets()
 
-    def propose(self, user: User, conversation_id: UUID | None, message: str) -> Proposal | None:
-        """At the start: prepare a ticket, if the person asks for one."""
+    def _propose(self, user: User, conversation_id: UUID | None, message: str) -> Proposal | None:
+        """Prepare a ticket, if the person asks for one."""
         if not self.has_help_desk:
             return None
         earlier: list[str] = []
@@ -267,7 +302,12 @@ class QuestionService:
         return propose_ticket(self._chat_model, self._ticket_words, message, earlier)
 
     def understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
-        """Before step 2: complete a follow-up question with the help of its conversation."""
+        """Before step 2: prepare a ticket, or complete a follow-up question.
+
+        A request for a ticket is no question, so there is nothing to complete.
+        """
+        if proposal := self._propose(user, conversation_id, question):
+            return Understood(question, proposal=proposal)
         if conversation_id is None:
             return Understood(question)
         with self._borrow_conversations() as store:
@@ -304,9 +344,10 @@ class QuestionService:
             # load the page again.
             log.error("An answer could not be kept in its conversation: %s", error)
 
-    def search(self, user: User, question: str) -> list[Match]:
+    def search(self, user: User, understood: Understood) -> list[Match]:
         """Step 2: find the pieces that fit the question best, among those that they may read.
 
+        For a ticket we search for its title, because "Please open a ticket for it" finds nothing.
         The person sees them, so we write down from which documents they are.
         """
         # We check the store each time, because somebody may store the handbook again while we are
@@ -315,22 +356,22 @@ class QuestionService:
             search = HandbookSearch(
                 store, user.reader, self._embedding_model, self._reranker, self._settings
             )
-            matches = search.search(question, self._settings.search_limit)
+            proposal = understood.proposal
+            wanted = proposal.title if proposal else understood.question
+            matches = search.search(wanted, self._settings.search_limit)
         if matches:
             self.record(user, Action.SAW, *sorted({match.document for match in matches}))
         return matches
 
-    def answer(
-        self, question: str, matches: list[Match], typed: str, proposal: Proposal | None = None
-    ) -> Answer:
+    def answer(self, understood: Understood, matches: list[Match], typed: str) -> Answer:
         """Steps 3 and 4: let the model answer, then check it. A prepared ticket needs no answer.
 
         This takes much longer than the search and needs no database. So the connection is
         already free again, and others can search in the meantime.
         """
-        if proposal:
-            return show_proposal(proposal, [match.chunk for match in matches])
-        return write_answer(self._chat_model, question, matches, typed)
+        if understood.proposal:
+            return show_proposal(understood.proposal, [match.chunk for match in matches])
+        return write_answer(self._chat_model, understood.question, matches, typed)
 
     def check_ready(self) -> None:
         """Raise an error when we could not do everything that needs the database."""

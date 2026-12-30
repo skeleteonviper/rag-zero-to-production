@@ -25,7 +25,7 @@ from pydantic import SecretStr
 from api_support import visit, wait_until
 from handbook_assistant import cli
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
-from handbook_assistant.answer_check import check_answer
+from handbook_assistant.answer_check import Proposal, check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.audit_store import Action, PostgresAuditStore
 from handbook_assistant.chunk_store import (
@@ -44,6 +44,7 @@ from handbook_assistant.errors import (
     DocumentError,
     LimitError,
     ModelError,
+    TicketAlreadySentError,
     UnknownConversationError,
     UnknownTicketError,
 )
@@ -51,6 +52,7 @@ from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.retention import AT_ONCE, Cleaner
 from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
+from handbook_assistant.ticket_proposal import show_proposal
 from handbook_assistant.ticket_store import PostgresTicketStore
 from handbook_assistant.usage_store import HOUR, Limit, PostgresUsageStore, borrow_usage_store
 from handbook_assistant.worker import work, work_once
@@ -1102,7 +1104,12 @@ def test_tickets_are_kept_and_closed(connection: psycopg.Connection, settings: S
     first, second, of_ben = uuid4(), uuid4(), uuid4()
     created = store.create(anna, first, "Mouse", "Broken '); DROP TABLE tickets; --")
     assert (created.id, created.closed_at) == (first, None)
-    assert store.create(anna, first, "Again", "Again") == created
+    assert not store.exists(anna, second)
+    assert store.exists(anna, first)
+    assert not store.exists(ben, first)
+    assert store.create(anna, first, created.title, created.description) == created
+    with pytest.raises(TicketAlreadySentError):
+        store.create(anna, first, created.title, "Another text")
     later = store.create(anna, second, "Screen", "Black")
     assert later.number > created.number
     store.create(ben, of_ben, "Phone", "Lost")
@@ -1134,7 +1141,7 @@ def test_two_clicks_at_the_same_moment_make_one_ticket(
 
     def click(number: int) -> int:
         with connect(settings) as own:
-            return PostgresTicketStore(own).create(anna, ticket_id, "Mouse", str(number)).number
+            return PostgresTicketStore(own).create(anna, ticket_id, "Mouse", "Broken").number
 
     with ThreadPoolExecutor(4) as people:
         assert len(set(people.map(click, range(4)))) == 1
@@ -1313,6 +1320,27 @@ def test_an_update_knows_when_old_conversations_were_used(
         "SELECT id, extract(day FROM now() - last_used_at)::int FROM conversations"
     ).fetchall()
     assert dict(rows) == {asked: 4, empty: 9}
+
+
+def test_the_version_before_tickets_can_still_read_a_conversation(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    store.add(anna, conversation, exchange_about("dogs?"))
+    ticket = Proposal(uuid4(), "Mouse", "Broken")
+    prepared = replace(exchange_about("Open a ticket"), answer=show_proposal(ticket, []))
+    store.add(anna, conversation, prepared)
+    (_, with_ticket), _ = store.everything(anna, GUEST)
+    assert with_ticket.proposal
+    assert with_ticket.proposal["title"] == "Mouse"
+    connection.commit()
+    command.downgrade(alembic_config(), "0009")
+    left = connection.execute("SELECT question FROM exchanges").fetchall()
+    connection.commit()
+    command.upgrade(alembic_config(), "head")
+    assert left == [("dogs?",)]
 
 
 def test_a_conversation_over_the_real_web_api(

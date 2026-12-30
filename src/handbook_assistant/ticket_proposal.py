@@ -10,6 +10,7 @@ A model that can act is more dangerous than one that only talks. Two rules keep 
 
 import logging
 import re
+import unicodedata
 from collections.abc import Collection, Sequence
 from uuid import uuid4
 
@@ -17,7 +18,8 @@ from handbook_assistant.answer_check import Answer, Outcome, Proposal, Source, u
 from handbook_assistant.chat_model import ChatModel, Tool
 from handbook_assistant.contacts import new_contacts
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import ModelError
+from handbook_assistant.errors import ModelError, ModelUnavailableError
+from handbook_assistant.follow_up import WITH_DIGITS
 from handbook_assistant.prompt import one_line
 from handbook_assistant.visible import visible_text
 
@@ -49,15 +51,21 @@ def propose_ticket(
 
     "Earlier" holds the messages that this person has typed before, oldest first.
     """
-    # Asking the model takes time. A message without any of these words is an ordinary question.
-    if not _has_one(words, message):
+    # Asking the model takes time, so ordinary questions do not wait for it.
+    if not may_want_ticket(words, message):
         return None
     earlier = earlier[-MESSAGES_TO_READ:]
     try:
         written = model.use_tool(_build_prompt(message, earlier), TICKET)
+    except ModelUnavailableError:
+        raise  # the person would wait a second time, and also get no answer
     except ModelError as error:
-        # For example, a model that knows no tools. The person still gets an answer.
-        log.warning("No ticket could be prepared: %s", error)
+        # The person still gets an answer, and a button to write the ticket.
+        log.warning(
+            "No ticket could be prepared: %s If answers work, this model may not know tools. "
+            "See MODEL_REASONING_EFFORT.",
+            error,
+        )
         return None
     if written is None:
         return None
@@ -75,21 +83,44 @@ def show_proposal(proposal: Proposal, chunks: Sequence[Chunk]) -> Answer:
     return Answer(PREPARED, Outcome.PROPOSED, sources, proposal=proposal)
 
 
-def _has_one(words: Collection[str], message: str) -> bool:
+def may_want_ticket(words: Collection[str], message: str) -> bool:
     """Is one of the words in the message? "report" also finds "reporting", but not "airport"."""
-    text = one_line(message)
-    return any(re.search(rf"\b{re.escape(word)}", text, re.IGNORECASE) for word in words)
+    text = one_line(message.replace("-", " "))  # "IT-desk" is the same as "IT desk"
+    wanted = [re.escape(word.replace("-", " ")) for word in words]
+    return any(re.search(rf"\b{word}", text, re.IGNORECASE) for word in wanted)
 
 
 def _checked(written: str, typed: str, own_words: str, longest: int) -> str:
-    """Take the text of the model, or the person's own words when the model has added something.
-
-    A wrong number or address would send the IT desk to the wrong place.
-    """
+    """Take the text of the model, or the person's own words when the model has added something."""
     text = visible_text(written).strip()
-    if not text or unknown_numbers(text, typed) or new_contacts(text, typed):
+    if not text or _adds_something(text, typed):
         text = own_words
-    return text if len(text) <= longest else f"{text[: longest - 1]}…"
+    if len(text) <= longest:
+        return text
+    # Leave out the last word, which may be cut: "VPN-8" would be another error than "VPN-821".
+    return f"{text[: longest - 1].rsplit(maxsplit=1)[0]}…"
+
+
+def _adds_something(text: str, typed: str) -> bool:
+    """Does the text have a number, a code or an address that the person has not typed?
+
+    It would send the IT desk to the wrong place. We find the usual forms. "Room fourteen" or
+    "evil dot net" can still pass, and then only the person can notice it.
+    """
+    # The same sign can be written in several ways, such as the 8 in a circle.
+    text, typed = (unicodedata.normalize("NFKC", one) for one in (text, typed))
+    known = {code.casefold() for code in WITH_DIGITS.findall(typed)}
+    new = [code for code in WITH_DIGITS.findall(text) if code.casefold() not in known]
+    # A number alone may be written in another way: "2 screens" for "two screens".
+    if any(not code.isdecimal() or unknown_numbers(code, typed) for code in new):
+        return True
+    return bool(new_contacts(text, typed) or _places(text) - _places(typed))
+
+
+def _places(text: str) -> set[str]:
+    r"""Return each "anna@example" or "\\computer\folder". No web address needs so little."""
+    words = (word.strip(".,;:!?()\"'").casefold() for word in text.split())
+    return {word for word in words if "@" in word or "\\\\" in word}
 
 
 def _build_prompt(message: str, earlier: Sequence[str]) -> str:

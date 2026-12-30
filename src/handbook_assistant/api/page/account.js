@@ -1,6 +1,6 @@
 // Show who is signed in, and notice when that changes. Every page uses this.
 
-import { look, request } from "/page/api.js";
+import { actFor, look, request } from "/page/api.js";
 
 const ADDRESS = "/api/v1/me";
 const LOOK_AGAIN = 60000; // milliseconds
@@ -15,6 +15,7 @@ export async function showUser() {
     signInIfNeeded(error);
     throw error;
   }
+  actFor(shown.id);
   document.getElementById("user").textContent = shown.name;
   // Only some companies use tickets. The page with the tickets has no link to itself.
   const tickets = document.getElementById("tickets");
@@ -37,9 +38,9 @@ setInterval(checkUser, LOOK_AGAIN);
 async function checkUser() {
   if (document.visibilityState !== "visible" || !shown) return;
   try {
-    const { id } = await (await look(ADDRESS)).json();
-    if (id !== shown.id) location.reload();
+    await look(ADDRESS);
   } catch (error) {
+    if (error.status === 409) location.reload(); // somebody else has signed in
     signInIfNeeded(error); // without a connection, we leave the page alone
   }
 }

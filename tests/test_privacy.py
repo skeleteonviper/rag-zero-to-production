@@ -87,9 +87,11 @@ def test_another_site_cannot_start_a_download(chunks: list[Chunk]) -> None:
     assert audit.events == []
 
 
-def test_the_record_must_live_as_long_as_the_conversations() -> None:
+def test_the_record_and_the_tickets_must_live_as_long_as_the_conversations() -> None:
     with pytest.raises(ValidationError, match="KEEP_AUDIT_DAYS"):
         Settings(keep_audit_days=30, keep_conversations_days=31)
+    with pytest.raises(ValidationError, match="KEEP_TICKETS_DAYS"):
+        Settings(keep_tickets_days=30, keep_conversations_days=31)
 
 
 def test_downloads_have_a_limit(chunks: list[Chunk]) -> None:
@@ -138,6 +140,6 @@ def test_the_page_names_every_other_computer_that_gets_the_question() -> None:
         reranker_url="https://rank.example.com/v1",
         keep_conversations_days=7,
     )
-    kept = PrivacyOut.from_settings(settings, 0)
+    kept = PrivacyOut.from_settings(settings, 0, False)
     assert kept.sent_to == ["api.openai.com", "rank.example.com"]
     assert kept.conversation_days == 7

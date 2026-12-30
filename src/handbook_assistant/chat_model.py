@@ -68,6 +68,8 @@ class OpenAIStyleModel:
                 "reasoning_effort": "none",
                 "max_tokens": MAX_ANSWER_TOKENS,
             }
+        if settings.model_reasoning_effort:
+            self._options["reasoning_effort"] = settings.model_reasoning_effort
 
     def reply(self, prompt: str) -> str:
         """Ask the model and return its answer."""

@@ -610,12 +610,9 @@ def test_a_real_login(chunks: list[Chunk], browser: Browser) -> None:
 
 def use_as(page: Page, session: str | None) -> None:
     """From now on, somebody else is signed in with this browser, or nobody."""
-    (cookie,) = page.context.cookies()
     page.context.clear_cookies()
     if session:
         page.context.add_cookies([{"name": "handbook", "value": session, "url": page.url}])
-    else:
-        assert cookie
 
 
 @pytest.mark.browser
@@ -817,6 +814,81 @@ def test_a_prepared_ticket_waits_for_the_person(chunks: list[Chunk], open_page: 
     page.reload()  # it does not ask again
     expect(done).to_be_visible()
     expect(page.get_by_label("Title")).to_have_count(0)
+    tickets.close(ticket.id, DANA.id)
+    page.reload()
+    expect(page.get_by_text("Ticket 1 is done.")).to_be_visible()
+
+    # If only the tickets cannot be read, the conversation is still there.
+    page.route("**/api/v1/tickets", lambda route: route.abort())
+    page.reload()
+    expect(page.locator(".answer")).to_be_visible()
+    expect(page.get_by_text("We cannot see which tickets you have already sent.")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_a_changed_text_is_not_lost_when_the_first_one_has_arrived(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    tickets = FakeTicketStore()
+    page = open_page(make_service(chunks, FakeChatModel("", WRITTEN), tickets=tickets))
+    ask(page, "My mouse does not move. Please open a ticket.")
+    send = page.get_by_role("button", name="Create the ticket")
+
+    def lose_the_reply(route: Route) -> None:
+        # In this moment, nobody can change or cancel it.
+        expect(page.get_by_role("button", name="Do not create it")).to_be_disabled()
+        route.fetch()
+        route.abort()
+
+    page.route("**/api/v1/tickets/*", lose_the_reply, times=1)
+    send.click()
+    expect(page.get_by_text("The assistant cannot be reached.")).to_be_visible()
+    expect(send).to_be_focused()
+    page.get_by_label("Title").fill("Broken mouse in room 14")
+    page.reload()  # now the page finds out that the first text has arrived
+    expect(page.get_by_text("Ticket 1 is with the IT desk.")).to_be_visible()
+    assert [ticket.title for _, ticket in tickets.tickets] == ["Broken mouse"]
+
+
+@pytest.mark.browser
+def test_a_second_text_becomes_a_second_ticket(chunks: list[Chunk], open_page: OpenPage) -> None:
+    tickets = FakeTicketStore()
+    page = open_page(make_service(chunks, FakeChatModel("", WRITTEN), tickets=tickets))
+    ask(page, "My mouse does not move. Please open a ticket.")
+    expect(page.get_by_label("Title")).to_be_visible()
+    other = page.context.new_page()  # the same conversation in a second tab
+    other.goto(page.url)
+    other.get_by_role("button", name="Create the ticket").click()
+    expect(other.get_by_text("Ticket 1 is with the IT desk.")).to_be_visible()
+
+    page.get_by_label("Title").fill("Broken mouse in room 14")
+    page.get_by_role("button", name="Create the ticket").click()
+    expect(page.get_by_text("with the text before your last change")).to_be_visible()
+    page.get_by_role("button", name="Create the ticket").click()
+    expect(page.get_by_text("Ticket 2 is with the IT desk.")).to_be_visible()
+    titles = [ticket.title for _, ticket in tickets.tickets]
+    assert titles == ["Broken mouse", "Broken mouse in room 14"]
+
+
+@pytest.mark.browser
+def test_a_long_text_survives_the_end_of_the_session(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    address = f"{page.url}tickets"
+    page.goto(address)
+    page.get_by_label("Title").fill("A long story")
+    page.get_by_label("What should the IT desk know?").fill("It began on Monday.")
+    use_as(page, None)
+    page.get_by_role("button", name="Create the ticket").click()
+    expect(page.get_by_text("You are not signed in any more.")).to_be_visible()
+    use_as(page, "ben")  # somebody else must not see it
+    page.goto(address)
+    expect(page.get_by_label("Title")).to_have_value("")
+    use_as(page, "anna")
+    page.goto(address)
+    expect(page.get_by_label("Title")).to_have_value("A long story")
+    expect(page.get_by_label("What should the IT desk know?")).to_have_value("It began on Monday.")
 
 
 @pytest.mark.browser
@@ -869,6 +941,8 @@ def test_the_it_desk_closes_a_ticket(chunks: list[Chunk], open_page: OpenPage) -
     page.once("dialog", lambda dialog: dialog.accept())
     done.click()
     expect(page.get_by_text("Nothing to do.")).to_be_visible()
+    expect(page.get_by_text("Ticket 1 is done.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Open tickets of everybody")).to_be_focused()
     expect(page).to_have_title(re.compile("^Tickets"))  # and not "broken"
 
     use_as(page, "anna")

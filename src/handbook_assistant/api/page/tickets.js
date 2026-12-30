@@ -6,7 +6,10 @@ import { element } from "/page/elements.js";
 import { TICKETS, ticketForm } from "/page/ticket.js";
 
 const notice = document.getElementById("notice");
+const news = document.getElementById("news");
 const place = document.getElementById("new");
+
+let user = null; // who is signed in
 
 /** Get the tickets, and show them. */
 async function show() {
@@ -17,7 +20,12 @@ async function show() {
 
 function fill(id, items, nothing) {
   const list = document.getElementById(id);
+  const opened = [...list.querySelectorAll("details[open] summary")].map((old) => old.textContent);
   list.replaceChildren(...(items.length ? items : [element("li", "status", nothing)]));
+  // What a person is reading stays open.
+  for (const summary of list.querySelectorAll("summary")) {
+    if (opened.includes(summary.textContent)) summary.parentElement.open = true;
+  }
 }
 
 function ownTicket(ticket) {
@@ -34,13 +42,17 @@ function openTicket(ticket) {
   done.addEventListener("click", async () => {
     if (!confirm(`Is ticket ${ticket.number} done? It leaves this list.`)) return;
     done.disabled = true;
-    notice.textContent = "";
+    notice.textContent = news.textContent = "";
     try {
       await request("POST", `${TICKETS}/${ticket.id}/close`);
+      news.textContent = `Ticket ${ticket.number} is done.`;
     } catch (error) {
       notice.textContent = explain(error); // perhaps somebody else was faster, so look again
     }
     await refresh();
+    done.disabled = false; // it is still there when we could not look
+    // The button is gone in most cases. The keyboard continues at the start of the list.
+    if (!done.isConnected) document.getElementById("to-do-title").focus();
   });
   item.append(done);
   return item;
@@ -67,15 +79,12 @@ function day(time) {
 /** Offer an empty form. After sending, a new one takes its place. */
 function offerForm() {
   place.replaceChildren(
-    ticketForm({}, async (ticket) => {
+    ticketForm({ owner: user.id, about: "" }, {}, async (ticket) => {
       offerForm();
       notice.textContent = "";
-      await refresh();
-      const news = element("p", "", `Ticket ${ticket.number} is with the IT desk.`);
-      news.setAttribute("role", "status");
-      news.tabIndex = -1;
-      place.prepend(news);
+      news.textContent = `Ticket ${ticket.number} is with the IT desk.`;
       news.focus();
+      await refresh();
     }),
   );
 }
@@ -89,7 +98,7 @@ async function refresh() {
 }
 
 try {
-  const user = await showUser();
+  user = await showUser();
   document.getElementById("desk").hidden = !user.is_help_desk;
   await show();
   offerForm();

@@ -35,7 +35,7 @@ services:
       timeout: 10s
       retries: 3
 
-  # A login service with three test users, so that you can try the login without a company account.
+  # A login service with four test users, so that you can try the login without a company account.
   # A real installation uses the company's own service instead.
   login:
     image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab

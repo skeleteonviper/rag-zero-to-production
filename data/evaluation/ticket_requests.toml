@@ -9,6 +9,20 @@
 
 # --- The person wants a ticket ---
 
+# No word of TICKET_WORDS is in this one, so the model never sees it. The person gets an answer, and
+# below it the button to write the ticket. It stays here, so that the score is honest.
+[[requests]]
+id = "no-word"
+message = "My mouse is broken. Can somebody come by and bring me a new one?"
+wants_ticket = true
+facts = ["mouse"]
+
+[[requests]]
+id = "helpdesk"
+message = "Inform the helpdesk that the light in room 14 flickers."
+wants_ticket = true
+facts = ["light", "14"]
+
 [[requests]]
 id = "error-with-details"
 message = "My laptop shows VPN-821, and restarting did not help. Please open a ticket."

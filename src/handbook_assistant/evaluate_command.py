@@ -242,7 +242,15 @@ def _measure_ticket_requests(
     print(f"\n  Wanted a ticket, and got one     {_right(wanted):>2} of {len(wanted)}")
     print(f"  And nothing important is missing {complete:>2} of {len(wanted)}")
     print(f"  Wanted an answer, and no ticket  {_right(others):>2} of {len(others)}")
-    print(f"  Time: {(time.monotonic() - started) / len(requests):.0f} seconds per message")
+    # Without a model, the words in the settings alone decide. Then the exam says nothing about it.
+    asked = sum(result.asked_model for _, result in results)
+    missed = sum(not result.asked_model for result in wanted)
+    print(
+        f"  Without a word of TICKET_WORDS    {len(requests) - asked:>2} ({missed} wanted a ticket)"
+    )
+    print(
+        f"  Time: {(time.monotonic() - started) / max(asked, 1):.0f} seconds for each of the others"
+    )
 
 
 def _right(results: list[RequestResult]) -> int:

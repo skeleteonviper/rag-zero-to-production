@@ -52,6 +52,8 @@ class DatedExchange:
     understood_as: str
     answer: str
     pages: list[str]
+    # A ticket that was only prepared, as it is stored: with an id, a title and a description.
+    proposal: dict[str, str] | None = None
 
 
 class ConversationStore(Protocol):
@@ -203,6 +205,7 @@ class PostgresConversationStore:
                 " answer->>'text',"
                 " ARRAY(SELECT page->'chunk'->>'source'"
                 "  FROM json_array_elements(answer->'sources') AS page),"
+                " answer->'proposal',"
                 " folders <@ ARRAY(SELECT folder FROM access_rules WHERE readers && %s)"
                 " FROM exchanges JOIN conversations ON conversations.id = conversation_id"
                 " WHERE user_id = %s ORDER BY exchanges.id",

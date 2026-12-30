@@ -16,7 +16,7 @@ from handbook_assistant.answer_check import Answer, Outcome, Proposal, Source
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.job_store import Job
 from handbook_assistant.session_store import User
-from handbook_assistant.settings import THIS_COMPUTER, Settings
+from handbook_assistant.settings import THIS_COMPUTER, Settings, split_names
 from handbook_assistant.ticket_proposal import LONGEST_DESCRIPTION, LONGEST_TITLE
 from handbook_assistant.ticket_store import OpenTicket, Ticket
 from handbook_assistant.visible import visible_text
@@ -273,7 +273,8 @@ class TicketsOut(BaseModel):
 
     own: list[TicketOut] = Field(description="What this person has sent, newest first")
     to_do: list[OpenTicketOut] = Field(
-        description="Only for the IT desk: the open tickets of everybody, oldest first"
+        description="Only for the IT desk: the open tickets of everybody, oldest first. "
+        "Never more than 500: the others follow when these are done"
     )
 
     @classmethod
@@ -298,25 +299,26 @@ class PrivacyOut(BaseModel):
         description="A ticket goes so long after it was closed. Empty when there are no tickets"
     )
     sent_to: list[str] = Field(
-        description="Other computers that get the questions, and for a follow-up also the last "
-        "answers, because a model runs there. Empty when all models run on the same computer "
-        "as the server",
+        description="Other computers that get the questions, and for a follow-up or a ticket "
+        "also earlier ones, because a model runs there. Empty when all models run on the same "
+        "computer as the server",
         examples=[["api.openai.com"]],
     )
 
     @classmethod
-    def from_settings(cls, settings: Settings, conversations: int) -> Self:
+    def from_settings(cls, settings: Settings, conversations: int, has_tickets: bool) -> Self:
         """The times and the models are settings, so the page always tells the truth."""
         models = {settings.embedding_model_url, settings.model_url}
         if settings.reranker_provider == "hosted":
             models.add(settings.reranker_url)
+        tickets = has_tickets or split_names(settings.login_help_desk)
         computers = {urlsplit(address).hostname or "" for address in models}
         return cls(
             conversations=conversations,
             conversation_days=settings.keep_conversations_days,
             account_days=settings.keep_accounts_days,
             record_days=settings.keep_audit_days,
-            ticket_days=settings.keep_tickets_days if settings.login_help_desk else None,
+            ticket_days=settings.keep_tickets_days if tickets else None,
             sent_to=sorted(computers - set(THIS_COMPUTER)),
         )
 
@@ -330,6 +332,7 @@ class DatedExchangeOut(BaseModel):
     understood_as: str
     answer: str
     pages: list[str] = Field(description="The names of the pages. Their text is not personal")
+    prepared_ticket: ProposalOut | None = Field(description="Only prepared. See also `tickets`")
 
 
 class EventOut(BaseModel):
@@ -366,6 +369,9 @@ class PersonalDataOut(BaseModel):
                     understood_as=one.understood_as,
                     answer=one.answer,
                     pages=one.pages,
+                    prepared_ticket=(
+                        ProposalOut.model_validate(one.proposal) if one.proposal else None
+                    ),
                 )
                 for one in data.exchanges
             ],

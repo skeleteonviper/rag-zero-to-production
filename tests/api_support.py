@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -16,6 +16,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from handbook_assistant.access import Reader
+from handbook_assistant.answer_check import Proposal
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.audit_store import Action, Event
@@ -25,6 +26,7 @@ from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import (
     BlockedUserError,
     LimitError,
+    TicketAlreadySentError,
     UnknownConversationError,
     UnknownTicketError,
 )
@@ -126,6 +128,7 @@ class FakeConversationStore:
                 exchange.understood_as,
                 exchange.answer.text,
                 [source.chunk.source for source in exchange.answer.sources],
+                _as_stored(exchange.answer.proposal),
             )
             for one in self._of(owner)
             for exchange in self.exchanges(owner, reader, one)
@@ -182,6 +185,10 @@ class FakeAuditStore:
         return [event for event in self.events if event.user_id == user_id]
 
 
+def _as_stored(proposal: Proposal | None) -> dict[str, str] | None:
+    return {**asdict(proposal), "id": str(proposal.id)} if proposal else None
+
+
 class FakeTicketStore:
     """Keeps tickets in memory, or fails like a database that is down."""
 
@@ -192,6 +199,9 @@ class FakeTicketStore:
     def check_ready(self) -> None:
         """Memory is always ready."""
 
+    def exists(self, owner: UUID, ticket_id: UUID) -> bool:
+        return any(ticket.id == ticket_id for ticket in self.of_user(owner))
+
     def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
         if self.problem:
             raise self.problem
@@ -199,6 +209,8 @@ class FakeTicketStore:
             if ticket.id == ticket_id:
                 if its_owner != owner:
                     raise UnknownTicketError
+                if (ticket.title, ticket.description) != (title, description):
+                    raise TicketAlreadySentError
                 return ticket
         now = datetime.now(UTC)
         ticket = Ticket(ticket_id, len(self.tickets) + 1, title, description, now, None)

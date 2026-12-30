@@ -16,6 +16,7 @@ from handbook_assistant.answer_check import Proposal
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import contains_fact, explain
+from handbook_assistant.ticket_proposal import may_want_ticket
 
 
 class TicketRequest(BaseModel):
@@ -48,6 +49,7 @@ class TicketRequestSet(BaseModel):
 class RequestResult:
     """What the assistant did with a message."""
 
+    asked_model: bool  # False when no word of TICKET_WORDS was in the message
     proposal: Proposal | None
     right_choice: bool  # a ticket when the person wants one, and only then
     complete: bool  # and it says everything that it must
@@ -73,6 +75,7 @@ def try_request(
     proposal = assistant.propose_ticket(words, request.message, request.earlier)
     text = f"{proposal.title}\n{proposal.description}" if proposal else ""
     return RequestResult(
+        may_want_ticket(words, request.message),
         proposal,
         right_choice=bool(proposal) == request.wants_ticket,
         complete=all(contains_fact(text, fact) for fact in request.facts),

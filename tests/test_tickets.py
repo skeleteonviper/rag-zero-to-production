@@ -6,12 +6,12 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from api_support import FakeAuditStore, FakeTicketStore, make_service, visit
+from api_support import ANNA, DANA, FakeAuditStore, FakeTicketStore, make_service, visit
 from handbook_assistant.answer_check import Proposal
 from handbook_assistant.api.schemas import PrivacyOut
-from handbook_assistant.api.service import TICKETS_PER_DAY
+from handbook_assistant.api.service import TICKETS_PER_DAY, Understood
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import DatabaseError, ModelError
+from handbook_assistant.errors import DatabaseError, ModelError, ModelUnavailableError
 from handbook_assistant.settings import Settings, split_names
 from handbook_assistant.ticket_proposal import LONGEST_TITLE, propose_ticket
 from support import FakeChatModel
@@ -53,6 +53,8 @@ def test_the_model_prepares_a_ticket() -> None:
         ("TICKET please", True),
         ("I am reporting a broken screen", True),
         ("Write to the IT  desk", True),
+        ("Ask the IT-desk for a mouse", True),
+        ("Helpdesk: my mouse is broken", True),
     ],
 )
 def test_ordinary_questions_do_not_wait_for_a_second_model_call(
@@ -79,6 +81,11 @@ def test_the_model_reads_only_the_last_messages_of_the_person() -> None:
         "The laptop shows VPN-846.",  # another error
         "The laptop shows VPN-821. Write to help@it-desk.example.com.",  # a new address
         " \u200b ",
+        "846. That is the code.",
+        "The laptop shows PRT-821.",
+        "The laptop shows VPN-821, code \u2467\u2463.",  # 8 and 4 in circles
+        "The laptop shows VPN-821. Write to help@intranet.",
+        r"The laptop shows VPN-821. See \\evil\share.",
     ],
 )
 def test_what_the_person_did_not_say_is_not_written_down(description: str) -> None:
@@ -91,8 +98,19 @@ def test_missing_and_very_long_texts() -> None:
     proposal = prepare({}, "Ticket:\nmy mouse")
     assert (proposal.title, proposal.description) == ("Ticket: my mouse", "Ticket:\nmy mouse")
     title = prepare({**WRITTEN, "title": "mouse " * 100}).title
-    assert len(title) == LONGEST_TITLE
-    assert title.endswith("…")
+    assert LONGEST_TITLE - 10 < len(title) <= LONGEST_TITLE
+    assert title.endswith("mouse…")
+
+
+def test_the_same_number_in_other_words_is_no_invention() -> None:
+    written = {**WRITTEN, "description": "2 screens are broken."}
+    assert prepare(written, "Ticket: two screens are broken").description == "2 screens are broken."
+
+
+def test_a_code_is_never_cut_into_another_code() -> None:
+    typed = f"Ticket: {'mouse ' * 17}now VPN-8219 again"
+    assert typed[: LONGEST_TITLE - 1].endswith("VPN-8")
+    assert prepare({}, typed).title.endswith("now…")
 
 
 def test_a_model_without_tools_does_not_stop_the_answer(chunks: list[Chunk]) -> None:
@@ -120,14 +138,36 @@ def test_asking_for_a_ticket_creates_nothing(chunks: list[Chunk], address: str) 
     assert "Nothing is sent until" in kept["answer"]["text"]
 
 
-def test_no_document_and_no_answer_reaches_the_model_that_can_act(chunks: list[Chunk]) -> None:
+def test_a_model_that_does_not_answer_is_not_asked_twice(chunks: list[Chunk]) -> None:
+    model = FakeChatModel("On Fridays [1]", ModelUnavailableError("too slow"))
+    reply = visit(make_service(chunks, model)).post("/api/v1/answers", json={"question": REQUEST})
+    assert reply.status_code == 503
+    assert model.prompts == []
+
+
+def test_the_closest_pages_fit_the_ticket(chunks: list[Chunk]) -> None:
+    """The message itself says nothing about the problem. The title does."""
+    model = FakeChatModel("When may dogs come? [1]", {"title": "Dogs on Fridays"})
+    service = make_service(chunks, model)
+    message = "Please open a ticket for it."
+    understood = service.understand(ANNA, None, message)
+    assert (understood.question, bool(understood.proposal)) == (message, True)
+    found = service.search(ANNA, understood)
+    assert found == service.search(ANNA, Understood("Dogs on Fridays"))
+    assert found != service.search(ANNA, Understood(message))
+
+
+@pytest.mark.parametrize("address", ["/api/v1/answers", "/api/v1/answers/stream"])
+def test_no_document_and_no_answer_reaches_the_model_that_can_act(
+    chunks: list[Chunk], address: str
+) -> None:
     """The most important rule. Else a text in a document could write tickets."""
     model = FakeChatModel("SECRET-ORDER from a document [1]", WRITTEN)
     anna = visit(make_service(chunks, model))
     conversation = anna.post("/api/v1/conversations").json()["id"]
     for question in ("When may dogs come?", "And puppies?", REQUEST):
         body = {"question": question, "conversation_id": conversation}
-        assert anna.post("/api/v1/answers", json=body).status_code == 200
+        assert '"event":"problem"' not in anna.post(address, json=body).raise_for_status().text
     (prompt,) = model.tool_prompts
     assert "- When may dogs come?\n- And puppies?" in prompt
     assert "SECRET-ORDER" not in prompt
@@ -162,9 +202,13 @@ def test_sending_twice_makes_one_ticket(chunks: list[Chunk]) -> None:
     service = make_service(chunks)
     anna, ben = visit(service), visit(service, "ben")
     ticket_id = new_ticket(anna)
-    body = {"title": "Again", "description": "Again"}
-    assert anna.put(f"{TICKETS}/{ticket_id}", json=body).json()["title"] == "Broken mouse"
+    body = {"title": "Broken mouse", "description": "It does not move."}
+    assert anna.put(f"{TICKETS}/{ticket_id}", json=body).json()["number"] == 1
     assert len(anna.get(TICKETS).json()["own"]) == 1
+    # But a person must not believe that a change has arrived.
+    refused = anna.put(f"{TICKETS}/{ticket_id}", json={**body, "title": "Broken screen"})
+    assert (refused.status_code, "already with the IT desk" in refused.text) == (409, True)
+    assert anna.get(TICKETS).json()["own"][0]["title"] == "Broken mouse"
     # Somebody else learns nothing about it.
     refused = ben.put(f"{TICKETS}/{ticket_id}", json=body)
     assert refused.status_code == 404
@@ -203,10 +247,11 @@ def test_another_site_cannot_create_or_close_tickets(chunks: list[Chunk]) -> Non
 def test_nobody_can_flood_the_it_desk(chunks: list[Chunk]) -> None:
     service = make_service(chunks)
     anna = visit(service)
-    for _ in range(TICKETS_PER_DAY):
-        new_ticket(anna)
-    body = {"title": "Mouse", "description": "Broken"}
+    sent = [new_ticket(anna) for _ in range(TICKETS_PER_DAY)]
+    body = {"title": "Broken mouse", "description": "It does not move."}
     assert anna.put(f"{TICKETS}/{uuid4()}", json=body).status_code == 429
+    # Somebody whose connection broke can still find out if their last ticket has arrived.
+    assert anna.put(f"{TICKETS}/{sent[-1]}", json=body).status_code == 200
     new_ticket(visit(service, "ben"))
 
 
@@ -220,7 +265,8 @@ def test_without_an_it_desk_there_are_no_tickets(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", WRITTEN)
     anna = visit(make_service(chunks, model, **own_login))
     assert anna.get("/api/v1/me").json()["has_tickets"] is False
-    assert PrivacyOut.from_settings(Settings(**own_login), 0).ticket_days is None
+    assert PrivacyOut.from_settings(Settings(**own_login), 0, False).ticket_days is None
+    assert PrivacyOut.from_settings(Settings(**own_login), 0, True).ticket_days == 365  # old ones
     reply = anna.post("/api/v1/answers", json={"question": REQUEST}).json()
     assert reply["outcome"] == "answered"
     assert model.tool_prompts == []
@@ -236,6 +282,31 @@ def test_the_pages_know_who_handles_tickets(chunks: list[Chunk]) -> None:
         assert (me["has_tickets"], me["is_help_desk"]) == (True, handles)
 
 
+def test_who_looks_at_the_tickets_of_others_is_written_down(chunks: list[Chunk]) -> None:
+    audit = FakeAuditStore()
+    service = make_service(chunks, audit=audit)
+    anna, dana = visit(service), visit(service, "dana")
+    dana.get(TICKETS)  # there is nothing to see yet
+    new_ticket(anna)
+    anna.get(TICKETS)
+    assert "saw the open tickets" not in [event.action for event in audit.events]
+    dana.get(TICKETS)
+    seen = audit.events[-1]
+    assert (seen.user_id, seen.action, seen.about) == (DANA.id, "saw the open tickets", [])
+    audit.problem = DatabaseError("down")
+    assert dana.get(TICKETS).status_code == 503
+
+
+def test_a_page_of_somebody_else_cannot_send_in_my_name(chunks: list[Chunk]) -> None:
+    tickets = FakeTicketStore()
+    ben = visit(make_service(chunks, tickets=tickets), "ben")
+    body = {"title": "Mouse", "description": "Broken"}
+    page_of_anna = {"Handbook-Person": str(ANNA.id)}
+    refused = ben.put(f"{TICKETS}/{uuid4()}", json=body, headers=page_of_anna)
+    assert (refused.status_code, "Somebody else" in refused.text) == (409, True)
+    assert tickets.tickets == []
+
+
 def test_a_ticket_that_is_not_stored_is_not_promised(chunks: list[Chunk]) -> None:
     tickets = FakeTicketStore(DatabaseError("down"))
     anna = visit(make_service(chunks, tickets=tickets))
@@ -244,9 +315,12 @@ def test_a_ticket_that_is_not_stored_is_not_promised(chunks: list[Chunk]) -> Non
 
 
 def test_a_download_has_the_own_tickets(chunks: list[Chunk]) -> None:
-    service = make_service(chunks, audit=FakeAuditStore())
+    service = make_service(chunks, FakeChatModel("", WRITTEN), audit=FakeAuditStore())
     anna, dana = visit(service), visit(service, "dana")
     new_ticket(anna)
     new_ticket(dana, "Ticket of Dana")
-    (ticket,) = anna.post("/api/v1/me/data").json()["tickets"]
-    assert ticket["title"] == "Broken mouse"
+    conversation = anna.post("/api/v1/conversations").json()["id"]
+    anna.post("/api/v1/answers", json={"question": REQUEST, "conversation_id": conversation})
+    data = anna.post("/api/v1/me/data").json()
+    assert [ticket["title"] for ticket in data["tickets"]] == ["Broken mouse"]
+    assert data["questions"][0]["prepared_ticket"]["title"] == WRITTEN["title"]

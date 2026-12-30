@@ -16,6 +16,7 @@ from starlette.requests import ClientDisconnect
 
 from handbook_assistant.api.schemas import ProblemOut, WrongInput
 from handbook_assistant.errors import (
+    AnotherPersonError,
     BusyError,
     DocumentNameError,
     DocumentTooLargeError,
@@ -29,6 +30,7 @@ from handbook_assistant.errors import (
     NotSignedInError,
     SameNameError,
     StorageError,
+    TicketAlreadySentError,
     UnknownConversationError,
     UnknownDocumentError,
     UnknownTicketError,
@@ -62,6 +64,15 @@ def describe(error: Exception) -> ProblemOut:
     if isinstance(error, NotSignedInError):
         detail = "You are not signed in any more. Load this page again to sign in."
         return _problem(HTTPStatus.UNAUTHORIZED, detail)
+    if isinstance(error, AnotherPersonError):
+        detail = "Somebody else has signed in with this browser. Load this page again."
+        return _problem(HTTPStatus.CONFLICT, detail)
+    if isinstance(error, TicketAlreadySentError):
+        detail = (
+            "This ticket is already with the IT desk, with the text before your last change. "
+            "To send the new text as a second ticket, press the button again."
+        )
+        return _problem(HTTPStatus.CONFLICT, detail)
     if isinstance(error, HelpDeskOnlyError):
         log.warning("Refused: %s", error)
         return _problem(HTTPStatus.FORBIDDEN, "Only the IT desk can do this.")

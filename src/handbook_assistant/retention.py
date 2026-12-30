@@ -27,7 +27,7 @@ AT_ONCE = 1000
 OLD_THINGS = {
     "sessions": ("sessions", "token_hash", "created_at <= now() - %s"),
     "conversations": ("conversations", "id", "last_used_at <= now() - %s"),
-    "tickets": ("tickets", "id", "closed_at <= now() - %s"),  # an open one stays
+    "tickets": ("tickets", "id", "closed_at <= now() - %s"),  # an open one stays with its account
     # A blocked account stays. Without it, the person could sign in again like a new one.
     "accounts": (
         "users",

@@ -50,6 +50,14 @@ def test_ollama_needs_no_key(fake_service: MakeService) -> None:
     assert service.body["max_tokens"] == 2048  # or one question could keep it busy for hours
 
 
+@pytest.mark.parametrize(("setting", "sent"), [("", "none"), ("low", "low")])
+def test_how_long_the_model_thinks(fake_service: MakeService, setting: str, sent: str) -> None:
+    service = fake_service(openai_reply("ok"))
+    settings = Settings.model_validate({"model_reasoning_effort": setting})
+    create_chat_model(settings, service.client).reply("When?")
+    assert service.body["reasoning_effort"] == sent
+
+
 def test_anthropic_request_and_answer(fake_service: MakeService) -> None:
     thinking, text = {"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "Fridays"}
     service = fake_service(anthropic_reply(thinking, text))

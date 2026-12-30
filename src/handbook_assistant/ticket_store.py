@@ -16,11 +16,11 @@ from psycopg_pool import ConnectionPool
 
 from handbook_assistant.audit_store import Action, insert_event
 from handbook_assistant.database import borrow_connection, explain_problems
-from handbook_assistant.errors import UnknownTicketError
+from handbook_assistant.errors import TicketAlreadySentError, UnknownTicketError
 from handbook_assistant.settings import Settings
 
-# More than a person can look through. Old closed ones are deleted some day.
-MOST_TICKETS = 500
+# The IT desk works on the oldest ones first. More than these do not fit on a useful page.
+MOST_OPEN_TICKETS = 500
 
 
 @dataclass(frozen=True)
@@ -51,11 +51,17 @@ class TicketStore(Protocol):
         """Raise an error when tickets cannot be kept."""
         ...
 
+    def exists(self, owner: UUID, ticket_id: UUID) -> bool:
+        """Has this user already created this ticket?"""
+        ...
+
     def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
-        """Create a ticket. When there is one with this id already, only return it.
+        """Create a ticket. When there is the same one already, only return it.
 
         So a second click, or a program that sends again after a lost reply, makes no second one.
-        Raise UnknownTicketError when the id belongs to somebody else.
+        Raise TicketAlreadySentError when the text is another one now: else the person would
+        believe that their change has arrived. Raise UnknownTicketError when the id belongs to
+        somebody else.
         """
         ...
 
@@ -64,7 +70,7 @@ class TicketStore(Protocol):
         ...
 
     def open_tickets(self) -> list[OpenTicket]:
-        """Return the open tickets of everybody, oldest first."""
+        """Return the open tickets of everybody, oldest first, but not more than 500."""
         ...
 
     def close(self, ticket_id: UUID, closed_by: UUID) -> None:
@@ -83,6 +89,11 @@ class PostgresTicketStore:
         with explain_problems(), self._connection.transaction():
             self._connection.execute("SELECT FROM tickets LIMIT 1")
 
+    def exists(self, owner: UUID, ticket_id: UUID) -> bool:
+        """Has this user already created this ticket?"""
+        with explain_problems(), self._connection.transaction():
+            return bool(self._read("WHERE tickets.id = %s AND user_id = %s", [ticket_id, owner]))
+
     def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
         """Create a ticket, or return the one that this user has already created with this id."""
         with explain_problems(), self._connection.transaction():
@@ -96,20 +107,23 @@ class PostgresTicketStore:
             found = self._read("WHERE tickets.id = %s AND user_id = %s", [ticket_id, owner])
         if not found:
             raise UnknownTicketError
-        return found[0].ticket
+        ticket = found[0].ticket
+        if (ticket.title, ticket.description) != (title, description):
+            raise TicketAlreadySentError
+        return ticket
 
     def of_user(self, owner: UUID) -> list[Ticket]:
         """Return the tickets of this user, newest first."""
         with explain_problems(), self._connection.transaction():
-            found = self._read(
-                "WHERE user_id = %s ORDER BY number DESC LIMIT %s", [owner, MOST_TICKETS]
-            )
+            found = self._read("WHERE user_id = %s ORDER BY number DESC", [owner])
         return [one.ticket for one in found]
 
     def open_tickets(self) -> list[OpenTicket]:
         """Return the open tickets of everybody, oldest first."""
         with explain_problems(), self._connection.transaction():
-            return self._read("WHERE closed_at IS NULL ORDER BY number LIMIT %s", [MOST_TICKETS])
+            return self._read(
+                "WHERE closed_at IS NULL ORDER BY number LIMIT %s", [MOST_OPEN_TICKETS]
+            )
 
     def close(self, ticket_id: UUID, closed_by: UUID) -> None:
         """Mark a ticket as done."""
