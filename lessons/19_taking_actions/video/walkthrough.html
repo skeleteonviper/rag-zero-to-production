@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 19 walkthrough: Taking actions</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 19: Taking actions</b><div id="steps"><span>1 Problem</span><span>2 Two rules</span><span>3 The form</span><span>4 The exam</span></div></div>
+
+<!-- 1. It knows the problem, but cannot help -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">"My laptop shows VPN-821, and restarting did not help."</div><div class="sub">the handbook says: write to the IT desk</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">So Anna types everything again, in another program</div><div class="sub">why does the assistant not do it for her?</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">A hidden sentence in a document can still fool the model</div><div class="sub">8 of our 19 tricks work. Now imagine that it could act</div></div>
+</div>
+
+<!-- 2. Two rules make it safe -->
+<div class="scene" id="rules">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">1. The model only prepares</div><div class="sub">a person checks it, and presses the button</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">2. The model that chooses never reads a document</div><div class="sub">it sees only what this person has typed</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Both together</div><div class="sub">people press buttons without reading, and people copy strange texts</div></div>
+</div>
+
+<!-- 3. A tool is only a form -->
+<div class="scene" id="tool">
+  <div>
+    <div class="label" style="left:20px;top:0px">Anna asks for a ticket</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">fills in a title and a text</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">our code</div><div class="sub">checks numbers and addresses</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:44px;width:344px;height:180px"><div class="big good" style="font-size:36px">Anna</div><div class="sub">decides</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Anna asks a question</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">says no</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div><div class="sub">finds the pages</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">writes an answer</div></div>
+  </div>
+</div>
+
+<!-- 4. Anna sees it first -->
+<div class="scene" id="form">
+  <img src="../prepared-ticket.png" alt="The chat page shows a prepared ticket with a title, a description and two buttons" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -440px">
+</div>
+
+<!-- 5. And Dana helps -->
+<div class="scene" id="desk">
+  <img src="../it-desk.png" alt="The page with the tickets shows the ticket of Anna to Dana from the IT desk, with a button Done" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -120px">
+</div>
+
+<!-- 6. Does it notice the right moment? -->
+<div class="scene" id="exam">
+  <table><tr><th>32 messages</th><th>Right</th></tr>
+    <tr class=""><td>"Please open a ticket"</td><td>14 of 16</td></tr>
+    <tr class="on"><td>"How do I open a ticket?"</td><td>16 of 16</td></tr>
+    <tr class=""><td>Nothing important is missing in the ticket</td><td>14 of 16</td></tr>
+  </table>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">The model prepares, the person decides</div><div class="sub">and your own code does the work</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Keep strange texts away from a model that can act</div><div class="sub">documents, web pages, e-mails</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 20: approvals and several steps</div><div class="sub">when another person must say yes</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 19", title: "Taking actions", line: "How can AI do something, and stay safe?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Good advice is not always enough.", say: "Anna's laptop shows an error, and the advice from the handbook did not help. She should write to the IT desk.", seconds: 8.25 },
+    { show: "The assistant only talks.", say: "So she opens another program, and types everything again. Why does our assistant not do that for her?", seconds: 8 },
+    { show: "Because it is dangerous.", say: "Because it is dangerous. In lesson seventeen, some tricks still fooled our model. If it can act, a trick can act too.", seconds: 9.75 }] },
+  { id: "rules", step: 2, captions: [
+    { show: "Rule one: the person decides.", say: "So we have two rules. Rule one: the model only prepares. Nothing happens until a person presses the button.", seconds: 9.25 },
+    { show: "Rule two: no documents.", say: "Rule two: the model that chooses an action never reads a document. So a hidden sentence cannot give it an order.", seconds: 8.25 },
+    { show: "One rule alone is not enough.", say: "We need both. Sometimes people press a button without reading.", seconds: 5.5 }] },
+  { id: "tool", step: 2, captions: [
+    { show: "The model fills in a form.", say: "What people call a tool is only a form. The model fills it in. It cannot send anything. Our own code checks it, and Anna decides.", seconds: 10.75 },
+    { show: "A question stays a question.", say: "When she only asks how to open a ticket, she gets an answer, like before.", seconds: 6 }] },
+  { id: "form", step: 3, captions: [
+    { show: "Read it, change it, or stop it.", say: "This is the real page. The title and the text are ready. Anna can change them, create the ticket, or not.", seconds: 8.75 },
+    { show: "Two clicks make one ticket.", say: "If she clicks twice, there is still only one ticket, because both clicks send the same number.", seconds: 7 }] },
+  { id: "desk", step: 3, captions: [
+    { show: "The IT desk has its own list.", say: "Dana works at the IT desk. She sees who needs help, and closes the ticket when it is done.", seconds: 7.5 }] },
+  { id: "exam", step: 4, captions: [
+    { show: "We gave it an exam.", say: "We tested thirty-two messages with the free model. It never took a question for a request. But it missed two requests of sixteen.", seconds: 9.75 },
+    { show: "A mistake costs little.", say: "That costs little. The person gets an answer, and below every answer there is a button to write the ticket.", seconds: 7.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Prepare, then decide.", say: "Remember: the model prepares, and the person decides.", seconds: 5.25 },
+    { show: "Keep strange texts away.", say: "And never show strange texts to a model that can choose an action.", seconds: 5.25 },
+    { show: "Next, lesson 20: approvals and several steps.", say: "Next, in lesson twenty: some requests need more than one step, and the yes of a manager.", seconds: 7.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
