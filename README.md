@@ -91,6 +91,8 @@ Follow-up questions such as "What about Vienna?" have their own exam since [less
 
 Attacks have an exam too, since [lesson 17](lessons/17_defending_against_attacks/README.md): 19 tricks try to make the assistant say something false. 8 of them still reach the person, 6 of these really harmful. No instruction for a model stops all of them. There are more walls, but these 6 get through all of them. With the two that ask for a password, the person sees a warning.
 
+Requests for a ticket have their own exam too, since [lesson 19](lessons/19_taking_actions/README.md): 32 messages, and 16 of them want a ticket. The assistant noticed 14 of these, and it never took a question for a request.
+
 ## Start learning here
 
 You need Python 3.12 and one of these:
