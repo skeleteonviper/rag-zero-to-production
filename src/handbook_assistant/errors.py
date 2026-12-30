@@ -33,6 +33,10 @@ class UnknownDocumentError(HandbookAssistantError):
     """There is no document with this name."""
 
 
+class AccessRulesError(HandbookAssistantError):
+    """The rules about who may read which documents are missing or wrong."""
+
+
 class StorageError(HandbookAssistantError):
     """The handbook folder cannot be read or changed."""
 

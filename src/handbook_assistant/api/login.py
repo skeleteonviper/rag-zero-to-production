@@ -161,16 +161,16 @@ async def _ask_who_it_is(provider: Any, request: Request, settings: Settings) ->
     if not signed:
         raise LoginError("The login service did not say who it is.")
     claims = dict(signed)
-    editors_claim = settings.login_editors_claim
-    if not {"name", "email", editors_claim} <= claims.keys() and "userinfo_endpoint" in metadata:
+    group_claims = {settings.login_groups_claim, settings.login_editors_claim}
+    if not {"name", "email"} | group_claims <= claims.keys() and "userinfo_endpoint" in metadata:
         # Some services, such as Okta, keep the note short and give the rest at another address.
         try:
             claims = {**await provider.userinfo(token=token), **claims}
         except (httpx2.HTTPError, ValueError) as error:
             # We know who it is, and that is enough to ask questions.
             log.warning("The login service does not tell us more about people: %s", _name(error))
-    if editors_claim in (claims.get("_claim_names") or {}):
-        # Microsoft does this for somebody with very many groups.
+    if group_claims & (claims.get("_claim_names") or {}).keys():
+        # Microsoft does this for somebody with very many groups. They can read less, never more.
         log.warning(
             "The login service did not name the groups of a person, because there are too many. "
             "Let it send only the groups that belong to this application."
@@ -186,7 +186,8 @@ async def _ask_who_it_is(provider: Any, request: Request, settings: Settings) ->
         subject=signed["sub"],
         name=_clean(claims.get("name") or claims.get("email")) or "Unknown name",
         email=_clean(claims.get("email")),
-        may_edit=_may_edit(claims, settings),
+        may_edit=bool(_names(claims, settings.login_editors_claim) & _editors(settings)),
+        groups=_names(claims, settings.login_groups_claim),
     )
 
 
@@ -196,18 +197,22 @@ def _clean(text: object) -> str:
     return "".join(sign for sign in words if sign.isprintable())[:MOST_LETTERS]
 
 
-def _may_edit(claims: dict[str, Any], settings: Settings) -> bool:
-    """Is the person in one of the groups that may change the documents?
+def _names(claims: dict[str, Any], claim: str) -> frozenset[str]:
+    """Return the groups of a person, or another thing that the login service says about them.
 
-    When the login service says nothing about groups, the answer is no.
+    When it says nothing, this is empty, and the person has no special rights.
     """
-    claim = settings.login_editors_claim
     if claim == "email" and claims.get("email_verified") is not True:
-        return False  # with some services, people can type any address
+        return frozenset()  # with some services, people can type any address
     value = claims.get(claim)
-    has = value if isinstance(value, list) else [value]
-    allowed = [name.strip() for name in settings.login_editors.split(",") if name.strip()]
-    return any(name in has for name in allowed)
+    names = value if isinstance(value, list) else [value]
+    # The database refuses the character \0.
+    return frozenset(name for name in names if isinstance(name, str) and "\0" not in name)
+
+
+def _editors(settings: Settings) -> frozenset[str]:
+    """Return the groups that may change the documents."""
+    return frozenset(name.strip() for name in settings.login_editors.split(",") if name.strip())
 
 
 def _back_to_login(message: str, page: str = "/") -> Response:

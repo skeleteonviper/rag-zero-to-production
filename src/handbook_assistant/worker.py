@@ -9,10 +9,12 @@ import logging
 import time
 from contextlib import closing
 
+from handbook_assistant.access import read_rules
 from handbook_assistant.chunk_store import ChunkStore, PostgresChunkStore
 from handbook_assistant.database import connect
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import (
+    AccessRulesError,
     DatabaseError,
     DocumentError,
     HandbookAssistantError,
@@ -48,17 +50,41 @@ class _NewerJobError(Exception):
 def work(settings: Settings, model: EmbeddingModel) -> None:
     """Work until somebody stops the program."""
     log.info("Waiting for documents. Press Ctrl+C to stop.")
+    rules = RulesKeeper(settings)
     while True:
         try:
             with closing(connect(settings)) as connection:
                 store, jobs = PostgresChunkStore(connection), PostgresJobStore(connection)
                 jobs.announce_worker()
                 while True:
+                    rules.update(store)
                     if not work_once(settings, model, store, jobs):
                         time.sleep(LOOK_AGAIN_SECONDS)
         except DatabaseError as error:
             log.warning("%s Trying again in %s seconds.", error, DATABASE_SECONDS)
             time.sleep(DATABASE_SECONDS)
+
+
+class RulesKeeper:
+    """Brings changes of access.toml into the database, so they count after a few seconds."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._folder = settings.handbook_folder
+        self._last_problem = ""
+
+    def update(self, store: ChunkStore) -> None:
+        """Use the rules in the file. When they are wrong, the old ones stay."""
+        problem = ""
+        try:
+            rules = read_rules(self._folder)
+            if rules != store.rules():
+                store.set_rules(rules)
+                log.info("New rules from access.toml: %s", dict(rules))
+        except AccessRulesError as error:
+            problem = str(error)
+        if problem and problem != self._last_problem:  # say it once, not every two seconds
+            log.error("The old rules about who may read what stay in use. %s", problem)
+        self._last_problem = problem
 
 
 def work_once(settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs: JobStore) -> bool:

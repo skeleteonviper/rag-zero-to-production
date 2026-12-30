@@ -26,6 +26,10 @@
       <!-- Only for people who may change the documents. The server checks that too. -->
       <section id="editing" aria-labelledby="add" hidden>
         <h2 id="add">Add or replace a document</h2>
+        <label for="folder">Folder: this decides who can read the document</label>
+        <!-- documents.js adds the folders. Nobody should publish a secret by accident, so there is
+             no choice from the start when there are several. -->
+        <select id="folder"></select>
         <label for="files">Choose files</label>
         <input type="file" id="files" multiple disabled aria-describedby="kinds">
         <p id="kinds" class="status">A document with the same name replaces the old one.</p>
@@ -36,7 +40,7 @@
       </section>
 
       <section aria-labelledby="all">
-        <h2 id="all" tabindex="-1">All documents</h2>
+        <h2 id="all" tabindex="-1">Documents that you may read</h2>
         <p id="connection" class="warning" role="status"></p>
         <p id="news" class="status" role="status"></p>
         <ul id="documents"></ul>

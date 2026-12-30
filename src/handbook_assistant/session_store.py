@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import psycopg
 from psycopg_pool import ConnectionPool
 
+from handbook_assistant.access import Reader
 from handbook_assistant.database import borrow_connection, connect, explain_problems
 from handbook_assistant.errors import BlockedUserError, UnknownUserError
 from handbook_assistant.settings import Settings
@@ -33,6 +34,7 @@ class Person:
     name: str
     email: str
     may_edit: bool  # may this person change the documents?
+    groups: frozenset[str]  # they decide which documents this person may read
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class User:
     name: str
     email: str
     may_edit: bool
+    reader: Reader  # what this person may read
 
 
 @dataclass(frozen=True)
@@ -117,8 +120,9 @@ class PostgresSessionStore:
                 [self._longest, self._idle],
             )
             self._connection.execute(
-                "INSERT INTO sessions (token_hash, user_id, may_edit) VALUES (%s, %s, %s)",
-                [_fingerprint(token), user_id, person.may_edit],
+                "INSERT INTO sessions (token_hash, user_id, may_edit, groups)"
+                " VALUES (%s, %s, %s, %s)",
+                [_fingerprint(token), user_id, person.may_edit, sorted(person.groups)],
             )
         return token
 
@@ -127,7 +131,7 @@ class PostgresSessionStore:
         fingerprint = _fingerprint(token)
         with explain_problems(), self._connection.transaction():
             row = self._connection.execute(
-                "SELECT users.id, name, email, may_edit,"
+                "SELECT users.id, name, email, may_edit, groups,"
                 " last_used_at < now() - %s"
                 " FROM sessions JOIN users ON users.id = user_id"
                 " WHERE token_hash = %s AND NOT is_blocked"
@@ -136,12 +140,12 @@ class PostgresSessionStore:
             ).fetchone()
             if not row:
                 return None
-            user_id, name, email, may_edit, is_old = row
+            user_id, name, email, may_edit, groups, is_old = row
             if is_active and is_old:
                 self._connection.execute(
                     "UPDATE sessions SET last_used_at = now() WHERE token_hash = %s", [fingerprint]
                 )
-        return User(user_id, name, email, may_edit)
+        return User(user_id, name, email, may_edit, Reader(frozenset(groups)))
 
     def end(self, token: str) -> None:
         """Sign out."""

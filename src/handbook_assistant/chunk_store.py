@@ -2,6 +2,9 @@
 
 The rest of the application only knows `ChunkStore`. All its SQL, the language of the database, is
 in this file.
+
+Whoever wants to read must first say for whom: `store.read_as(reader)`. Only what this returns can
+search, so no part of the application can forget who is asking.
 """
 
 import re
@@ -9,11 +12,12 @@ import unicodedata
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, closing, contextmanager, suppress
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import psycopg
 from psycopg_pool import ConnectionPool
 
+from handbook_assistant.access import Reader, Rules
 from handbook_assistant.database import (
     borrow_connection,
     connect,
@@ -51,6 +55,18 @@ MOST_CODES = 20
 # found by its parts.
 SPLIT = re.compile(rf"{SIGNS}|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 
+# Every command that reads for somebody starts with this. After it, "readable" stands for the pieces
+# that they may read. A document in a folder without a rule has no partner in access_rules, so
+# nobody finds it. "NOT MATERIALIZED" lets the database still use the index of words.
+READABLE = """
+    WITH readable AS NOT MATERIALIZED (
+        SELECT chunks.id, name, documents.folder, source, text, embedding, words
+        FROM chunks
+        JOIN documents ON documents.id = document_id
+        JOIN access_rules ON access_rules.folder = documents.folder AND readers && %(names)s
+    )
+"""
+
 # A rare word says more than a common one: "headset" may be in one piece, "error" in many. So each
 # word of the question gets a weight, and a piece gets the weights of its words. "@@" means
 # "contains", and uses the index of words.
@@ -58,19 +74,22 @@ SPLIT = re.compile(rf"{SIGNS}|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 # A piece must have a code of the question, or at least half of the weight. Without this rule,
 # everyday words such as "time" and "take" brought up wrong pieces, and search became worse
 # instead of better (lesson 8). Pieces with a code come first.
+#
+# We only count in the pieces that the reader may read. Otherwise a hidden document would change the
+# order of the others, and somebody could notice that. This goes on where READABLE ends.
 FIND_WORDS = """
-    WITH asked AS (
+    , asked AS (
         SELECT quote_literal(lexeme)::tsquery AS word
         FROM unnest(to_tsvector(%(language)s::regconfig, %(question)s))
     ),
     weighted AS (
         SELECT word, ln(1 + total::float / greatest(found, 1)) AS weight
         FROM asked
-        CROSS JOIN (SELECT count(*) AS total FROM chunks)
-        CROSS JOIN LATERAL (SELECT count(*) AS found FROM chunks WHERE words @@ word)
+        CROSS JOIN (SELECT count(*) AS total FROM readable)
+        CROSS JOIN LATERAL (SELECT count(*) AS found FROM readable WHERE words @@ word)
     )
-    SELECT source, text FROM chunks JOIN weighted ON words @@ word
-    GROUP BY id
+    SELECT source, text, folder FROM readable JOIN weighted ON words @@ word
+    GROUP BY id, source, text, folder, words
     HAVING words @@ ANY(%(codes)s::tsquery[])
         OR sum(weight) >= 0.5 * (SELECT sum(weight) FROM weighted)
     ORDER BY words @@ ANY(%(codes)s::tsquery[]) DESC, sum(weight) DESC, id
@@ -86,8 +105,48 @@ class StoredDocument:
     embedding_model: str  # embeddings of different models cannot be compared
 
 
+@dataclass(frozen=True)
+class Found:
+    """A piece that a search has found."""
+
+    chunk: Chunk
+    folder: str  # whoever sees something from this piece must be allowed to read this folder
+
+
+class ReadableHandbook(Protocol):
+    """The part of the handbook that one reader may read. For them, there is nothing else."""
+
+    def find_closest(self, embedding: Embedding, limit: int) -> list[Found]:
+        """Return the pieces with the most similar embeddings, best first."""
+        ...
+
+    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
+        """Return the pieces that share the most telling words with the question, best first."""
+        ...
+
+    def chunks(self) -> list[Chunk]:
+        """Return every piece."""
+        ...
+
+    def rules(self) -> Rules:
+        """Return the folders that this reader may read, and who else may."""
+        ...
+
+
 class ChunkStore(Protocol):
     """Anything that can keep pieces and compare embeddings. Fast tests use a fake one."""
+
+    def read_as(self, reader: Reader) -> ReadableHandbook:
+        """Return what this reader may read. This is the only way to the content."""
+        ...
+
+    def rules(self) -> Rules:
+        """Return all rules about who may read which folder."""
+        ...
+
+    def set_rules(self, rules: Rules) -> None:
+        """Use these rules from now on, instead of all earlier ones."""
+        ...
 
     def only_writer(self) -> AbstractContextManager[None]:
         """Make sure that nobody else changes the handbook at the same time."""
@@ -120,18 +179,6 @@ class ChunkStore(Protocol):
         """Remove a document and all its pieces. This may happen at any time."""
         ...
 
-    def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
-        """Return the pieces with the most similar embeddings, best first."""
-        ...
-
-    def find_words(self, question: str, language: str, limit: int) -> list[Chunk]:
-        """Return the pieces that share the most telling words with the question, best first."""
-        ...
-
-    def chunks(self) -> list[Chunk]:
-        """Return every stored piece."""
-        ...
-
     def count_chunks(self) -> int:
         """Return how many pieces are stored."""
         ...
@@ -142,6 +189,30 @@ class PostgresChunkStore:
 
     def __init__(self, connection: psycopg.Connection) -> None:
         self._connection = connection
+
+    def read_as(self, reader: Reader) -> ReadableHandbook:
+        """Return what this reader may read."""
+        return PostgresReadableHandbook(self._connection, reader)
+
+    def rules(self) -> Rules:
+        """Return all rules about who may read which folder."""
+        with explain_problems(), self._connection.transaction():
+            rows = self._connection.execute(
+                "SELECT folder, readers FROM access_rules ORDER BY folder"
+            ).fetchall()
+        return {folder: tuple(readers) for folder, readers in rows}
+
+    def set_rules(self, rules: Rules) -> None:
+        """Use these rules from now on. They count from the next search."""
+        # In one transaction, so that nobody can search while only half of the rules are there.
+        with explain_problems(), self._connection.transaction():
+            # Two programs may do this at once. Searches do not have to wait for this lock.
+            self._connection.execute("LOCK TABLE access_rules IN SHARE ROW EXCLUSIVE MODE")
+            self._connection.execute("DELETE FROM access_rules")
+            self._connection.cursor().executemany(
+                "INSERT INTO access_rules (folder, readers) VALUES (%s, %s)",
+                [(folder, list(readers)) for folder, readers in rules.items()],
+            )
 
     @contextmanager
     def only_writer(self) -> Iterator[None]:
@@ -226,51 +297,65 @@ class PostgresChunkStore:
         with explain_problems(), self._connection.transaction():
             self._connection.execute("DELETE FROM documents WHERE name = %s", [name])
 
-    def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
-        """Return the pieces with the most similar embeddings, best first."""
+    def count_chunks(self) -> int:
+        """Return how many pieces are stored, without loading them."""
         with explain_problems(), self._connection.transaction():
-            # "<=>" is the cosine distance: 0 means the same direction, so the same meaning.
-            # The database compares with every piece, so it never misses the closest one.
+            (count,) = self._connection.execute("SELECT count(*) FROM chunks").fetchone() or (0,)
+        return int(count)
+
+
+class PostgresReadableHandbook:
+    """What one reader may read. Every command here must go through "_read"."""
+
+    def __init__(self, connection: psycopg.Connection, reader: Reader) -> None:
+        self._connection = connection
+        self._names = reader.names
+
+    def find_closest(self, embedding: Embedding, limit: int) -> list[Found]:
+        """Return the pieces with the most similar embeddings, best first."""
+        # "<=>" is the cosine distance: 0 means the same direction, so the same meaning.
+        # The database compares with every piece, so it never misses the closest one.
+        rows = self._read(
+            "SELECT source, text, folder FROM readable"
+            " ORDER BY embedding <=> %(asked)s::vector, id LIMIT %(limit)s",
+            asked=str(embedding),
+            limit=limit,
+        )
+        return [Found(Chunk(source, text), folder) for source, text, folder in rows]
+
+    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
+        """Return the pieces that share the most telling words with the question, best first."""
+        words, codes = _words_of_question(question)
+        rows = self._read(FIND_WORDS, question=words, codes=codes, language=language, limit=limit)
+        return [Found(Chunk(source, text), folder) for source, text, folder in rows]
+
+    def chunks(self) -> list[Chunk]:
+        """Return every piece."""
+        rows = self._read("SELECT source, text FROM readable ORDER BY name, id")
+        return [Chunk(source, text) for source, text in rows]
+
+    def rules(self) -> Rules:
+        """Return the folders that this reader may read, and who else may."""
+        rows = self._read(
+            "SELECT folder, readers FROM access_rules WHERE readers && %(names)s ORDER BY folder"
+        )
+        return {folder: tuple(readers) for folder, readers in rows}
+
+    def _read(self, command: str, **values: object) -> list[tuple[Any, ...]]:
+        """Run a command, with only what this reader may read in the table "readable"."""
+        with explain_problems(), self._connection.transaction():
             try:
-                rows = self._connection.execute(
-                    "SELECT source, text FROM chunks"
-                    " ORDER BY embedding <=> %(asked)s::vector, id LIMIT %(limit)s",
-                    {"asked": str(embedding), "limit": limit},
+                return self._connection.execute(
+                    READABLE + command, {"names": self._names, **values}
                 ).fetchall()
             except psycopg.errors.DataException:
-                # A provider can change a model and keep its name.
+                # An embedding with another length. A provider can change a model and keep its name.
                 raise DatabaseError(
                     "The embedding model no longer fits the stored handbook. Prepare all "
                     "documents again with: uv run handbook ingest --all\n"
                     "If it names a document that cannot be read, repair that file or take it "
                     "out of the folder, and run it again."
                 ) from None
-        return [Chunk(source, text) for source, text in rows]
-
-    def find_words(self, question: str, language: str, limit: int) -> list[Chunk]:
-        """Return the pieces that share the most telling words with the question, best first."""
-        words, codes = _words_of_question(question)
-        with explain_problems(), self._connection.transaction():
-            rows = self._connection.execute(
-                FIND_WORDS,
-                {"question": words, "codes": codes, "language": language, "limit": limit},
-            ).fetchall()
-        return [Chunk(source, text) for source, text in rows]
-
-    def chunks(self) -> list[Chunk]:
-        """Return every stored piece."""
-        with explain_problems(), self._connection.transaction():
-            rows = self._connection.execute(
-                "SELECT c.source, c.text FROM chunks c JOIN documents d ON d.id = c.document_id"
-                " ORDER BY d.name, c.id"
-            ).fetchall()
-        return [Chunk(source, text) for source, text in rows]
-
-    def count_chunks(self) -> int:
-        """Return how many pieces are stored, without loading them."""
-        with explain_problems(), self._connection.transaction():
-            (count,) = self._connection.execute("SELECT count(*) FROM chunks").fetchone() or (0,)
-        return int(count)
 
 
 # After a change in the functions below, raise PREPARATION_VERSION in ingestion.py. Otherwise the

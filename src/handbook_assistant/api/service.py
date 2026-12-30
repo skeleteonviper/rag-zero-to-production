@@ -7,8 +7,10 @@ import logging
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
 from uuid import UUID
 
+from handbook_assistant.access import Reader
 from handbook_assistant.answer_check import Answer
 from handbook_assistant.assistant import write_answer
 from handbook_assistant.chat_model import ChatModel, create_chat_model
@@ -26,11 +28,21 @@ from handbook_assistant.follow_up import EXCHANGES_TO_READ, Exchange, complete_q
 from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.model_service import open_client
 from handbook_assistant.reranker import Reranker, create_reranker
-from handbook_assistant.search import HandbookSearch, Match
+from handbook_assistant.search import HandbookSearch, Match, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Understood:
+    """A question that makes sense alone."""
+
+    question: str
+    # The folders of the earlier answers that helped to complete it. Something from them may be in
+    # the question now.
+    folders: frozenset[str] = frozenset()
 
 
 class QuestionService:
@@ -92,23 +104,37 @@ class QuestionService:
         """Borrow a connection to start, read or delete a conversation."""
         return self._borrow_conversations()
 
-    def understand(self, owner: UUID, conversation_id: UUID | None, question: str) -> str:
+    def understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
         """Before step 2: complete a follow-up question with the help of its conversation."""
         if conversation_id is None:
-            return question
+            return Understood(question)
         with self._borrow_conversations() as store:
-            stored = store.exchanges(owner, conversation_id, last=EXCHANGES_TO_READ)
+            stored = store.exchanges(user.id, user.reader, conversation_id, last=EXCHANGES_TO_READ)
         # The completed questions, because "And in Vienna?" would not help with the next one.
         earlier = [Exchange(one.understood_as, one.answer.text) for one in stored]
-        return complete_question(self._chat_model, earlier, question)
+        completed = complete_question(self._chat_model, earlier, question)
+        if completed == question:
+            return Understood(question)
+        return Understood(completed, frozenset().union(*(one.folders for one in stored)))
 
-    def remember(self, owner: UUID, conversation_id: UUID | None, exchange: StoredExchange) -> None:
+    def remember(
+        self,
+        user: User,
+        conversation_id: UUID | None,
+        typed: str,
+        understood: Understood,
+        matches: list[Match],
+        answer: Answer,
+    ) -> None:
         """At the end: keep the answer, if the question belongs to a conversation."""
         if conversation_id is None:
             return
+        # All pieces that the model got, not only those that the answer names.
+        folders = understood.folders | {match.folder for match in matches}
+        exchange = StoredExchange(typed, understood.question, answer, folders)
         try:
             with self._borrow_conversations() as store:
-                store.add(owner, conversation_id, exchange)
+                store.add(user.id, conversation_id, exchange)
         except UnknownConversationError:
             pass  # deleted while the model still wrote, so there is nothing to keep
         except DatabaseError as error:
@@ -116,9 +142,14 @@ class QuestionService:
             # load the page again.
             log.error("An answer could not be kept in its conversation: %s", error)
 
-    def search(self, question: str) -> list[Match]:
-        """Step 2: find the pieces that fit the question best."""
-        with self._open_search() as search:
+    def search(self, reader: Reader, question: str) -> list[Match]:
+        """Step 2: find the pieces that fit the question best, among those that they may read."""
+        # We check the store each time, because somebody may store the handbook again while we are
+        # running.
+        with self._borrow_store() as store:
+            search = HandbookSearch(
+                store, reader, self._embedding_model, self._reranker, self._settings
+            )
             return search.search(question, self._settings.search_limit)
 
     def answer(self, question: str, matches: list[Match], typed: str) -> Answer:
@@ -131,22 +162,13 @@ class QuestionService:
 
     def check_ready(self) -> None:
         """Raise an error when we could not do everything that needs the database."""
-        with self._open_search():
-            pass  # opening it already checks the database and the stored handbook
+        with self._borrow_store() as handbook:
+            check_searchable(handbook, self._settings)
         with self._borrow_conversations() as store:
             store.check_ready()
         with self._borrow_sessions() as sessions:
             sessions.check_ready()
         self.library.check_ready()
-
-    @contextmanager
-    def _open_search(self) -> Iterator[HandbookSearch]:
-        """Borrow a connection, and check that the handbook in the database can be searched.
-
-        We check each time, because somebody may store the handbook again while we are running.
-        """
-        with self._borrow_store() as store:
-            yield HandbookSearch(store, self._embedding_model, self._reranker, self._settings)
 
 
 @contextmanager

@@ -15,6 +15,7 @@ from contextlib import AbstractContextManager, contextmanager, suppress
 from pathlib import Path
 from typing import BinaryIO
 
+from handbook_assistant.access import MAIN_FOLDER, Reader, Rules, folder_of
 from handbook_assistant.chunk_store import ChunkStore
 from handbook_assistant.documents import READERS
 from handbook_assistant.errors import (
@@ -72,7 +73,10 @@ class Upload:
 
 
 class DocumentLibrary:
-    """The documents of the handbook, and the work that is still to do on them."""
+    """The documents of the handbook, and the work that is still to do on them.
+
+    Everything is for one reader. What they may not read looks as if it did not exist.
+    """
 
     def __init__(
         self,
@@ -86,7 +90,7 @@ class DocumentLibrary:
         self._borrow_jobs = borrow_jobs
         self._one_change = threading.Lock()
 
-    def documents(self) -> dict[str, tuple[Job | None, bool]]:
+    def documents(self, reader: Reader) -> dict[str, tuple[Job | None, bool]]:
         """Return each name with its open work, if any, and if people can find it in the search."""
         # First the jobs. If the worker finishes one in between, we show it once more as busy.
         # The other way round, a new document would be missing for a moment.
@@ -94,8 +98,24 @@ class DocumentLibrary:
             open_jobs = jobs.jobs()
         with self._borrow_store() as store:
             stored = store.documents()
+            readable = store.read_as(reader).rules()
         names = sorted(stored.keys() | open_jobs.keys(), key=str.casefold)
-        return {name: (open_jobs.get(name), name in stored) for name in names}
+        return {
+            name: (open_jobs.get(name), name in stored)
+            for name in names
+            if folder_of(name) in readable
+        }
+
+    def folders(self, reader: Reader) -> Rules:
+        """Return the folders for new documents, and who may read each."""
+        with self._borrow_store() as store:
+            readable = store.read_as(reader).rules()
+        with _explain_storage():
+            return {
+                folder: readers
+                for folder, readers in readable.items()
+                if (self._folder / folder).is_dir()
+            }
 
     def check_ready(self) -> None:
         """Raise an error when we could not write down new work."""
@@ -117,14 +137,14 @@ class DocumentLibrary:
                         log.info("Deleted what was left of an old upload: %s", path.name)
 
     @contextmanager
-    def receive(self, name: str) -> Iterator[Upload]:
+    def receive(self, reader: Reader, name: str) -> Iterator[Upload]:
         """Give a place to write a new document, and add it to the handbook at the end.
 
         When anything fails, or the person leaves, nothing in the handbook has changed.
         """
         name = _checked_name(name)
         path = self._folder / name
-        self._check_folder(name)
+        self._check_folder(reader, name)
         with _explain_storage():
             # In the same folder, because only then the last step can happen in one go.
             number, hidden = tempfile.mkstemp(dir=path.parent, prefix=HIDDEN)
@@ -139,15 +159,15 @@ class DocumentLibrary:
                     os.fsync(number)  # really on the disk, also when the power fails now
                     # A temporary file is only for us. A worker with its own account may read it.
                     os.chmod(hidden, 0o640)
-            self._add(upload, path, Path(hidden))
+            self._add(reader, upload, path, Path(hidden))
         finally:
             Path(hidden).unlink(missing_ok=True)
 
-    def delete(self, name: str) -> None:
+    def delete(self, reader: Reader, name: str) -> None:
         """Delete a document. New answers no longer use it."""
         with self._one_change:
             # Only exact names of documents that we know. So nobody can delete any other file.
-            if name not in self.documents():
+            if name not in self.documents(reader):
                 raise UnknownDocumentError(name)
             self._check_home()
             # The job comes first. If we crash when the file is gone, the worker does the rest.
@@ -165,10 +185,10 @@ class DocumentLibrary:
                 store.remove(name)
         log.info("%s: deleted", name)
 
-    def _add(self, upload: Upload, path: Path, hidden: Path) -> None:
+    def _add(self, reader: Reader, upload: Upload, path: Path, hidden: Path) -> None:
         """Put the complete document in its place, and write down that there is work."""
         with self._one_change:
-            documents = self.documents()
+            documents = self.documents(reader)
             with _explain_storage():
                 neighbours = {
                     (path.parent / file).relative_to(self._folder).as_posix()
@@ -205,9 +225,17 @@ class DocumentLibrary:
             raise StorageError(f"The handbook folder cannot be opened: {home}")
         return home
 
-    def _check_folder(self, name: str) -> None:
+    def _check_folder(self, reader: Reader, name: str) -> None:
         """Only write to folders that exist, and never through a link to somewhere else."""
         folder = self._check_home()
+        first = folder_of(name)
+        with self._borrow_store() as store:
+            may_read = first in store.read_as(reader).rules()
+        if not may_read:
+            if first == MAIN_FOLDER:
+                raise DocumentNameError("Please choose a folder for this document.")
+            # The same words as below. So nobody can find out which folders are hidden from them.
+            raise DocumentNameError(f'The handbook has no folder "{first}".')
         for part in name.split("/")[:-1]:
             # Compare with the list, because Windows would also open "Rules" as "rules".
             with _explain_storage():

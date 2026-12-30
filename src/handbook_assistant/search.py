@@ -8,7 +8,8 @@ use both and combine their results. Then a reranker reads the best ones again, t
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
-from handbook_assistant.chunk_store import ChunkStore
+from handbook_assistant.access import Reader
+from handbook_assistant.chunk_store import ChunkStore, Found
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import DatabaseError
@@ -31,6 +32,7 @@ class Match:
     """A piece of the handbook that may help, and why we think so."""
 
     chunk: Chunk
+    folder: str  # whoever sees something from this piece must be allowed to read this folder
     meaning_place: int | None = None  # its place in the search by meaning. 1 is the best
     words_place: int | None = None  # its place in the search by words
     reranker_place: int | None = None  # its place after the reranker read it
@@ -46,31 +48,19 @@ class Match:
 
 
 class HandbookSearch:
-    """Searches the stored handbook. Only the question still needs an embedding."""
+    """Searches what one reader may read. Only the question still needs an embedding."""
 
     def __init__(
         self,
         store: ChunkStore,
+        reader: Reader,
         model: EmbeddingModel,
         reranker: Reranker | None,
         settings: Settings,
     ) -> None:
-        """Check first that the store can be searched with this embedding model."""
-        model_name = settings.embedding_model_name
-        stored_models = store.embedding_models()
-        if not stored_models:
-            raise DatabaseError(
-                "The handbook is not in the database yet. Store it with: uv run handbook ingest"
-            )
-        # Every model has its own map of meanings. Comparing places on two different maps
-        # would give wrong results without any error.
-        if stored_models != {model_name}:
-            raise DatabaseError(
-                "The handbook was stored with the embedding model "
-                f"{', '.join(sorted(stored_models))}, but the "
-                f"settings say {model_name}. Store it again with: uv run handbook ingest"
-            )
-        self._store = store
+        """Check first that the store can be searched."""
+        check_searchable(store, settings)
+        self._handbook = store.read_as(reader)
         self._model = model
         self._reranker = reranker
         self._language = settings.handbook_language
@@ -81,14 +71,14 @@ class HandbookSearch:
         There is always a closest piece, even when the handbook has no answer. So a match is
         not proof: the answer model still has to say when the pieces do not help.
         """
-        by_meaning = self._store.find_closest(self._model.embed_question(question), CANDIDATES)
-        by_words = self._store.find_words(question, self._language, CANDIDATES)
+        by_meaning = self._handbook.find_closest(self._model.embed_question(question), CANDIDATES)
+        by_words = self._handbook.find_words(question, self._language, CANDIDATES)
 
-        places: dict[Chunk, dict[str, int]] = defaultdict(dict)
-        for name, found in (("meaning_place", by_meaning), ("words_place", by_words)):
-            for place, chunk in enumerate(found, 1):
-                places[chunk].setdefault(name, place)
-        matches = [Match(chunk, **where) for chunk, where in places.items()]
+        places: dict[Found, dict[str, int]] = defaultdict(dict)
+        for name, results in (("meaning_place", by_meaning), ("words_place", by_words)):
+            for place, found in enumerate(results, 1):
+                places[found].setdefault(name, place)
+        matches = [Match(found.chunk, found.folder, **where) for found, where in places.items()]
         matches.sort(key=lambda match: match.score, reverse=True)
         if self._reranker:
             candidates = matches[: max(limit, RERANK_CANDIDATES)]
@@ -106,6 +96,29 @@ class HandbookSearch:
         }
         ordered = sorted(matches, key=lambda match: points[match], reverse=True)
         return [replace(match, reranker_place=judged[match]) for match in ordered]
+
+
+def check_searchable(store: ChunkStore, settings: Settings) -> None:
+    """Raise an error when nobody could search the store with these settings."""
+    model_name = settings.embedding_model_name
+    stored_models = store.embedding_models()
+    if not stored_models:
+        raise DatabaseError(
+            "The handbook is not in the database yet. Store it with: uv run handbook ingest"
+        )
+    # Every model has its own map of meanings. Comparing places on two different maps
+    # would give wrong results without any error.
+    if stored_models != {model_name}:
+        raise DatabaseError(
+            "The handbook was stored with the embedding model "
+            f"{', '.join(sorted(stored_models))}, but the "
+            f"settings say {model_name}. Store it again with: uv run handbook ingest"
+        )
+    if not store.rules():
+        raise DatabaseError(
+            "Nobody may read the handbook yet, because the database has no rules about that. "
+            "Load them with: uv run handbook access"
+        )
 
 
 def _points(place: int | None) -> float:

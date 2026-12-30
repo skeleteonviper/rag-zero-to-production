@@ -11,7 +11,8 @@ from typing import Any
 
 import httpx
 
-from handbook_assistant.chunk_store import StoredDocument
+from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
+from handbook_assistant.chunk_store import Found, ReadableHandbook, StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.job_store import Job
@@ -98,7 +99,21 @@ class FakeChunkStore:
     def __init__(self) -> None:
         self._documents: dict[str, StoredDocument] = {}
         self._rows: dict[str, list[tuple[Chunk, Embedding]]] = {}
+        self._rules: Rules = {MAIN_FOLDER: (EVERYONE,)}
         self.locked = False  # changing something without the lock is a mistake in our code
+
+    def read_as(self, reader: Reader) -> ReadableHandbook:
+        return FakeReadableHandbook(self, reader)
+
+    def rules(self) -> Rules:
+        return self._rules
+
+    def set_rules(self, rules: Rules) -> None:
+        self._rules = rules
+
+    def rows(self) -> dict[str, list[tuple[Chunk, Embedding]]]:
+        """Everything that is stored, for the class below."""
+        return self._rows
 
     @contextmanager
     def only_writer(self) -> Iterator[None]:
@@ -135,22 +150,43 @@ class FakeChunkStore:
         self._documents.pop(name, None)  # like the database, which does not mind either
         self._rows.pop(name, None)
 
-    def find_closest(self, embedding: Embedding, limit: int) -> list[Chunk]:
-        rows = [row for name in sorted(self._rows) for row in self._rows[name]]
-        rows.sort(key=lambda row: _similarity(embedding, row[1]), reverse=True)
-        return [chunk for chunk, _ in rows][:limit]
+    def count_chunks(self) -> int:
+        return sum(len(rows) for rows in self._rows.values())
 
-    def find_words(self, question: str, language: str, limit: int) -> list[Chunk]:
+
+class FakeReadableHandbook:
+    """What one reader may read of the documents in memory."""
+
+    def __init__(self, store: FakeChunkStore, reader: Reader) -> None:
+        self._store = store
+        self._reader = reader
+
+    def find_closest(self, embedding: Embedding, limit: int) -> list[Found]:
+        rows = self._rows()
+        rows.sort(key=lambda row: _similarity(embedding, row[1]), reverse=True)
+        return [found for found, _ in rows][:limit]
+
+    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
         words = set(re.findall(r"[\w-]{4,}", question.lower()))
-        found = [chunk for chunk in self.chunks() if words & _words(chunk.text)]
-        found.sort(key=lambda chunk: len(words & _words(chunk.text)), reverse=True)
-        return found[:limit]
+        result = [found for found, _ in self._rows() if words & _words(found.chunk.text)]
+        result.sort(key=lambda found: len(words & _words(found.chunk.text)), reverse=True)
+        return result[:limit]
 
     def chunks(self) -> list[Chunk]:
-        return [chunk for name in sorted(self._rows) for chunk, _ in self._rows[name]]
+        return [found.chunk for found, _ in self._rows()]
 
-    def count_chunks(self) -> int:
-        return len(self.chunks())
+    def rules(self) -> Rules:
+        rules = self._store.rules().items()
+        names = set(self._reader.names)
+        return {folder: readers for folder, readers in rules if names & set(readers)}
+
+    def _rows(self) -> list[tuple[Found, Embedding]]:
+        return [
+            (Found(chunk, folder_of(name)), embedding)
+            for name, rows in sorted(self._store.rows().items())
+            if folder_of(name) in self.rules()
+            for chunk, embedding in rows
+        ]
 
 
 class FakeJobStore:
