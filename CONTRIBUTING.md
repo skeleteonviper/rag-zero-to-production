@@ -16,7 +16,7 @@ uv run alembic upgrade head
 
 ## Before you open a pull request
 
-Run the same checks as GitHub. The tests of the chat page need Chrome or Edge. The last two need the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`), and the last one downloads the reranker (80 MB) the first time:
+Run the same checks as GitHub. The tests of the pages need Chrome or Edge. The last two need the embedding model in Ollama (`ollama pull embeddinggemma-2:270m`), and the last one downloads the reranker (80 MB) the first time:
 
 ```
 uv run ruff format .
@@ -30,7 +30,7 @@ uv run handbook evaluate --check
 
 The tests create their own database and remove it, so they never touch your stored handbook.
 
-**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0005 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0006 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
 
 **Changing a reader, how texts are cut, or which words are stored?** Raise `PREPARATION_VERSION` in `ingestion.py`. Otherwise `ingest` sees that the files are the same, and keeps the old pieces.
 

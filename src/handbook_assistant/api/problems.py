@@ -12,13 +12,19 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 from handbook_assistant.api.schemas import ProblemOut, WrongInput
 from handbook_assistant.errors import (
     BusyError,
+    DocumentNameError,
+    DocumentTooLargeError,
     HandbookAssistantError,
     ModelError,
+    SameNameError,
+    StorageError,
     UnknownConversationError,
+    UnknownDocumentError,
 )
 
 log = logging.getLogger(__name__)
@@ -36,11 +42,27 @@ OUR_MISTAKE = ProblemOut(
 )
 
 
+# Documents that we do not accept, and the status for each reason.
+REFUSED_DOCUMENTS: dict[type[Exception], HTTPStatus] = {
+    DocumentNameError: HTTPStatus.UNPROCESSABLE_ENTITY,
+    DocumentTooLargeError: HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+    SameNameError: HTTPStatus.CONFLICT,
+}
+
+
 def describe(error: Exception) -> ProblemOut:
     """Return what the person may know about this error, and write the rest to the log."""
     if isinstance(error, UnknownConversationError):
         return _problem(HTTPStatus.NOT_FOUND, "This conversation does not exist any more.")
-    if isinstance(error, BusyError):
+    if isinstance(error, UnknownDocumentError):
+        return _problem(HTTPStatus.NOT_FOUND, "This document does not exist any more.")
+    for kind, status in REFUSED_DOCUMENTS.items():
+        if isinstance(error, kind):
+            return _problem(status, str(error))  # these sentences are for the person
+    if isinstance(error, StorageError):
+        log.error("%s", error)
+        detail = "The handbook cannot be changed at this moment. Please try again in a minute."
+    elif isinstance(error, BusyError):
         log.warning("Refused a question: %s", error)
         detail = "Many people are asking right now. Please try again in a few seconds."
     elif isinstance(error, ModelError):
@@ -69,6 +91,12 @@ def add_problem_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, error: Exception) -> JSONResponse:
         return _reply(OUR_MISTAKE)  # the server itself writes this error to the log
+
+    @app.exception_handler(ClientDisconnect)
+    async def _person_left(request: Request, error: ClientDisconnect) -> JSONResponse:
+        # Nobody reads this reply. It only keeps a normal event out of the list of errors.
+        log.info("Somebody left before their upload was complete.")
+        return _reply(_problem(HTTPStatus.BAD_REQUEST, "The upload is not complete."))
 
     @app.exception_handler(HTTPException)
     async def _wrong_address(request: Request, error: HTTPException) -> JSONResponse:

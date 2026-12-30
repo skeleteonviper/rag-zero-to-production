@@ -12,11 +12,27 @@ from handbook_assistant.settings import Settings
 
 CONNECT_TIMEOUT_SECONDS = 10
 
+# The worker and "handbook ingest" hold a lock for a long time. If their computer disappears
+# without a word, the database would normally keep that lock for about two hours, and nobody could
+# take over. With this, it asks after 30 seconds of silence, and gives up after three questions.
+NOTICE_LOST_COMPUTERS = """
+    SELECT set_config('tcp_keepalives_idle', '30', false),
+           set_config('tcp_keepalives_interval', '10', false),
+           set_config('tcp_keepalives_count', '3', false)
+"""
+
 
 def connect(settings: Settings) -> psycopg.Connection:
     """Open a connection. The caller must close it."""
     try:
-        return psycopg.connect(**_connection_options(settings))
+        connection = psycopg.connect(**_connection_options(settings))
+        try:
+            with connection.transaction():
+                connection.execute(NOTICE_LOST_COMPUTERS)
+        except psycopg.Error:
+            connection.close()
+            raise
+        return connection
     except psycopg.OperationalError:
         # Leave out the original message: it is long, technical and names the user.
         raise _no_connection(settings) from None

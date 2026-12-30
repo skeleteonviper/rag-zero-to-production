@@ -1,4 +1,4 @@
-/* How the chat page looks. All colours are here, once for light and once for dark screens. */
+/* How the pages look. All colours are here, once for light and once for dark screens. */
 
 :root {
   color-scheme: light dark;
@@ -44,6 +44,16 @@ header {
   border-bottom: 1px solid var(--line);
 }
 
+nav {
+  margin-top: 0.5rem;
+}
+
+a {
+  display: inline-block;
+  padding: 0.3rem 0; /* large enough for a finger */
+  color: var(--main);
+}
+
 #delete {
   margin-top: 0.75rem;
 }
@@ -66,6 +76,7 @@ header p,
 }
 
 main {
+  overflow-wrap: anywhere; /* a very long name must not make the page wider */
   flex: 1;
   padding: 1rem 0;
 }
@@ -127,6 +138,44 @@ details p {
   color: var(--quiet);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* --- Documents --- */
+
+[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: 0.35rem 0 0.5rem;
+  font: inherit;
+}
+
+#documents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#documents li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#documents .status.warning {
+  color: var(--warn);
+}
+
+#documents div {
+  flex: 1;
+  min-width: 0;
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--main);
 }
 
 /* --- Buttons and the form --- */

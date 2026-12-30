@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- The page to add, replace and delete documents of the handbook. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Documents – Handbook assistant</title>
+    <link rel="icon" href="/page/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/page/style.css">
+    <script type="module" src="/page/documents.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Documents</h1>
+      <p>Everything that the assistant knows comes from these.</p>
+      <nav><a href="/">Back to the questions</a></nav>
+    </header>
+
+    <main>
+      <section aria-labelledby="add">
+        <h2 id="add">Add or replace a document</h2>
+        <label for="files">Choose files</label>
+        <input type="file" id="files" multiple disabled aria-describedby="kinds">
+        <p id="kinds" class="status">A document with the same name replaces the old one.</p>
+        <!-- "status" tells a screen reader to read out a new text here. -->
+        <p id="notice" role="status"></p>
+        <!-- "alert" reads out new texts at once. Not on the list itself: it must stay a list. -->
+        <div role="alert" aria-atomic="false"><ul id="problems" class="warning"></ul></div>
+      </section>
+
+      <section aria-labelledby="all">
+        <h2 id="all" tabindex="-1">All documents</h2>
+        <p id="connection" class="warning" role="status"></p>
+        <p id="news" class="status" role="status"></p>
+        <ul id="documents"></ul>
+      </section>
+      <noscript><p>Please turn on JavaScript to use this page.</p></noscript>
+    </main>
+  </body>
+</html>

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from handbook_assistant.embedding_model import Embedding
+from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import DocumentError, ModelError
 from handbook_assistant.ingestion import IngestReport, ingest
 from handbook_assistant.settings import Settings
@@ -119,10 +119,12 @@ def test_old_version_goes_when_search_can_no_longer_use_it(
 class TiredModel(FakeEmbeddingModel):
     """Prepares two documents, then fails."""
 
-    def embed_documents(self, texts: list[str]) -> list[Embedding]:
+    def embed_documents(
+        self, texts: list[str], progress: Progress = lambda ready: None
+    ) -> list[Embedding]:
         if self.document_calls == 2:
             raise ModelError("The model is asleep.")
-        return super().embed_documents(texts)
+        return super().embed_documents(texts, progress)
 
 
 def test_next_run_continues_after_the_model_failed(folder: Path, store: FakeChunkStore) -> None:

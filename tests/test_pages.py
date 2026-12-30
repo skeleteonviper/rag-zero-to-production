@@ -1,18 +1,30 @@
-"""The chat page in a real browser, with a real web server and fake models."""
+"""The pages in a real browser, with a real web server and fake models."""
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
+from pathlib import Path
+from typing import Literal
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Error,
+    FilePayload,
+    Locator,
+    Page,
+    Route,
+    expect,
+    sync_playwright,
+)
 
 from api_support import FakeConversationStore, SlowModel, make_service, running, wait_until
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import ModelError
+from support import FakeJobStore, filled_store
 
 OpenPage = Callable[[QuestionService], Page]
 
@@ -59,7 +71,12 @@ def ask(page: Page, question: str = "When may dogs come?") -> None:
 
 def test_the_page_may_only_load_our_own_files(chunks: list[Chunk]) -> None:
     client = TestClient(create_app(make_service(chunks)), base_url="http://127.0.0.1")
-    types = {"": "text/html", "page/chat.js": "text/javascript", "page/chat.css": "text/css"}
+    types = {
+        "": "text/html",
+        "documents": "text/html",
+        "page/documents.js": "text/javascript",
+        "page/style.css": "text/css",
+    }
     for name, expected in types.items():
         reply = client.get(f"/{name}")
         assert reply.status_code == 200
@@ -319,3 +336,172 @@ def check_for_everybody(page: Page) -> None:
     result = Axe().run(page, options={"runOnly": rules})
     assert result.violations_count == 0, result.generate_report()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+# --- The page with the documents ---
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    folder = tmp_path / "handbook"
+    folder.mkdir()
+    return folder
+
+
+def choose(page: Page, *files: tuple[str, bytes]) -> None:
+    payloads: list[FilePayload] = [
+        {"name": name, "mimeType": "text/plain", "buffer": content} for name, content in files
+    ]
+    expect(page.get_by_label("Choose files")).to_be_enabled()
+    page.get_by_label("Choose files").set_input_files(payloads)
+
+
+def row(page: Page, name: str) -> Locator:
+    return page.get_by_role("listitem").filter(has=page.get_by_role("button", name=name))
+
+
+@pytest.mark.browser
+def test_upload_follow_and_delete(chunks: list[Chunk], open_page: OpenPage, folder: Path) -> None:
+    jobs = FakeJobStore()
+    store = filled_store(chunks)
+    page = open_page(make_service(chunks, jobs=jobs, store=store, handbook_folder=folder))
+    page.get_by_role("link", name="Documents").click()
+    expect(row(page, "Delete a.md")).to_contain_text("Ready")
+
+    page.get_by_label("Choose files").focus()
+    choose(page, ("new #1?.txt", b"x"), ("a.md", b"New"), ("empty.txt", b""), ("b #2.txt", b"y"))
+    expect(page.get_by_text("2 of 4 received.")).to_be_visible()
+    expect(page.locator("#problems li")).to_contain_text(["signs that we cannot use", "is empty"])
+    assert (folder / "b #2.txt").read_bytes() == b"y"
+    expect(row(page, "Delete a.md")).to_contain_text("answers use the old version")
+    expect(page.get_by_label("Choose files")).to_be_focused()  # ready for the next one
+    check_for_everybody(page)
+
+    # The page follows the work without a click, and does not disturb a keyboard user.
+    page.get_by_role("button", name="Delete a.md").focus()
+    jobs.take()
+    jobs.show_progress("a.md", 16, 40)
+    expect(row(page, "Delete a.md")).to_contain_text("Preparing: 16 of 40 pieces")
+    expect(page.get_by_role("progressbar", name="Progress of a.md")).to_be_visible()
+    expect(page.get_by_role("button", name="Delete a.md")).to_be_focused()
+    check_for_everybody(page)
+    jobs.fail("a.md", "It is damaged.")
+    expect(row(page, "Delete a.md")).to_contain_text(
+        "Not replaced. It is damaged. Answers still use the old version."
+    )
+    check_for_everybody(page)
+
+    news = page.locator("#news")  # a screen reader reads it out
+    expect(news).to_contain_text("a.md: Not replaced.")
+    choose(page, ("a.md", b"Newer"))
+    expect(news).to_be_empty()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete b #2.txt").click()
+    expect(row(page, "Delete b #2.txt")).to_contain_text("Waiting to be deleted")
+    expect(page.get_by_text("Answers no longer use b #2.txt.")).to_be_visible()
+    assert not (folder / "b #2.txt").exists()
+    page.get_by_role("button", name="Delete b #2.txt").focus()
+    jobs.take()
+    jobs.finish("b #2.txt")
+    expect(row(page, "Delete b #2.txt")).to_have_count(0)
+    expect(page.get_by_role("heading", name="All documents")).to_be_focused()
+
+
+@pytest.mark.browser
+def test_documents_page_says_when_the_server_is_gone(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path
+) -> None:
+    page = open_page(make_service(chunks, handbook_folder=folder))
+    page.goto(f"{page.url}documents")
+    expect(row(page, "Delete a.md")).to_be_visible()
+    page.route("**/api/**", lambda route: route.abort())
+    choose(page, ("new.txt", b"x"))
+    problems = page.get_by_role("alert")  # a screen reader reads it out
+    expect(problems).to_contain_text("new.txt: The assistant cannot be reached.")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete a.md").click()
+    expect(problems).to_contain_text("a.md: The assistant cannot be reached.")
+    page.reload()
+    expect(page.get_by_text("The list cannot be loaded.")).to_be_visible()
+    expect(page.get_by_label("Choose files")).to_be_disabled()
+
+
+@pytest.mark.browser
+def test_documents_page_tells_the_truth_about_open_work(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path
+) -> None:
+    jobs = FakeJobStore()
+    jobs.worker_running = False
+    jobs.add("a.md", is_removal=True)
+    page = open_page(make_service(chunks, jobs=jobs, handbook_folder=folder, upload_megabytes=1))
+    page.goto(f"{page.url}documents")
+    text = row(page, "Delete a.md")
+    expect(text).to_contain_text("Waiting to be deleted. Answers still use it.")
+    expect(page.get_by_text("is not running, so the work has to wait")).to_be_visible()
+    jobs.worker_running = True
+    jobs.take()
+    jobs.try_again("a.md", 60, "This did not work yet.")
+    expect(text).to_contain_text("Waiting to be deleted. This did not work yet. Answers still")
+    expect(page.get_by_text("is not running")).to_have_count(0)
+    jobs.pauses.clear()
+    jobs.take()
+    expect(text).to_contain_text("Being deleted. Answers still use it.")
+    jobs.fail("a.md", "Ask us.")
+    expect(text).to_contain_text("Not deleted. Ask us. Answers still use it.")
+
+    # The page refuses this one without sending it.
+    choose(page, ("large.txt", b"x" * 1_000_001))
+    expect(page.get_by_role("alert")).to_contain_text("too large. The limit is 1 MB.")
+
+
+@pytest.mark.browser
+def test_documents_page_leaves_a_busy_person_alone(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path
+) -> None:
+    jobs = FakeJobStore()
+    for name in ("0.md", "z.md"):
+        jobs.add(name, is_removal=False)
+    page = open_page(make_service(chunks, jobs=jobs, handbook_folder=folder))
+    page.goto(f"{page.url}documents")
+    # Something above disappears while the keyboard is on the last button.
+    page.get_by_role("button", name="Delete z.md").focus()
+    jobs.take()
+    jobs.finish("0.md")
+    expect(row(page, "Delete 0.md")).to_have_count(0)
+    expect(page.get_by_text("0.md is deleted.")).to_be_visible()
+    expect(page.get_by_role("button", name="Delete z.md")).to_be_focused()
+
+    # An upload takes long. In the meantime, the person deletes something and moves on.
+    asks_to_stay = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))"
+    held: list[Route] = []
+    page.route("**/documents/new.txt", held.append)
+    choose(page, ("empty.txt", b""), ("new.txt", b"x"))
+    expect(page.get_by_text("Sending 2 of 2: new.txt. Please keep this page open.")).to_be_visible()
+    assert page.evaluate(asks_to_stay)
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete z.md").click()
+    expect(page.get_by_text("Answers no longer use z.md.")).to_be_visible()
+    page.get_by_role("button", name="Delete a.md").focus()
+    held[0].continue_()
+    expect(page.get_by_text("1 of 2 received.")).to_be_visible()
+    expect(page.get_by_role("alert")).to_contain_text("empty.txt: This document is empty.")
+    expect(page.get_by_role("button", name="Delete a.md")).to_be_focused()
+    assert not page.evaluate(asks_to_stay)
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_documents_page_on_a_small_phone(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path, scheme: Literal["light", "dark"]
+) -> None:
+    jobs = FakeJobStore()
+    jobs.add("a-very-long-name-" * 9 + ".txt", is_removal=False)
+    page = open_page(make_service(chunks, jobs=jobs, handbook_folder=folder))
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 320, "height": 490})
+    page.goto(f"{page.url}documents")
+    expect(page.get_by_text("Waiting.")).to_be_visible()
+    choose(page, (f"{'handbook_' * 10}.txt", b""))
+    expect(page.get_by_role("alert")).to_contain_text("is empty")
+    check_for_everybody(page)

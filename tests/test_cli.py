@@ -9,21 +9,25 @@ import pytest
 from handbook_assistant import cli
 from handbook_assistant.errors import ModelError
 from handbook_assistant.prompt import NOT_FOUND
+from handbook_assistant.settings import Settings
 from support import (
     TEST_HANDBOOK,
     TEST_QUESTIONS,
     FakeChatModel,
     FakeChunkStore,
     FakeEmbeddingModel,
+    FakeJobStore,
     FakeReranker,
 )
 
 
 @pytest.fixture(autouse=True)
-def test_handbook(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_jobs(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> FakeJobStore:
     """Store the test handbook. No real model or database is needed."""
     store = FakeChunkStore()
     monkeypatch.setattr(cli, "open_chunk_store", lambda settings: nullcontext(store))
+    jobs = FakeJobStore()
+    monkeypatch.setattr(cli, "open_job_store", lambda settings: nullcontext(jobs))
     monkeypatch.setenv("HANDBOOK_FOLDER", str(TEST_HANDBOOK))
     monkeypatch.setenv("RERANKER_PROVIDER", "none")
     monkeypatch.setattr(
@@ -31,6 +35,36 @@ def test_handbook(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
     )
     assert cli.main(["ingest"]) == 0
     assert "now holds 4 pieces" in capsys.readouterr().out
+    return jobs
+
+
+def test_ingest_settles_failed_uploads(
+    test_jobs: FakeJobStore, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    folder = tmp_path / "handbook"
+    shutil.copytree(TEST_HANDBOOK, folder)
+    (folder / "holidays.md").write_bytes(b"\xff\xfe\xfa")
+    monkeypatch.setenv("HANDBOOK_FOLDER", str(folder))
+    # With another embedding model, the old version of a broken document has to go too.
+    monkeypatch.setenv("EMBEDDING_MODEL_NAME", "other-model")
+    for name in ("kitchen.md", "holidays.md"):
+        test_jobs.add(name, is_removal=False)
+        test_jobs.take()
+        test_jobs.fail(name, "Damaged")
+    assert cli.main(["ingest"]) == 1
+    assert list(test_jobs.jobs()) == ["holidays.md"]
+
+
+def test_work_starts_the_worker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def stopped(settings: Settings, model: FakeEmbeddingModel) -> None:
+        assert settings.handbook_folder == TEST_HANDBOOK
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "work", stopped)
+    assert cli.main(["work"]) == 1
+    assert "Stopped" in capsys.readouterr().err
 
 
 def test_ingest_shows_what_changed(

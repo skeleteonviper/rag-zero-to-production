@@ -53,6 +53,12 @@ uv run handbook serve
 
 ![The chat page: a question about annual leave, the answer with a numbered source, and the open page of the handbook that it comes from](lessons/12_chat_page/chat-page.png)
 
+**To add documents in the browser,** also start the worker, in a second terminal. Then open **Documents** on the chat page. The worker prepares what people upload, while everybody else continues to ask:
+
+```
+uv run handbook work
+```
+
 Other programs can ask too. http://127.0.0.1:8000/docs describes the web API for them.
 
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
@@ -132,7 +138,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 11 | [API with streaming](lessons/11_api_with_streaming/README.md) | Only one person can use it, and they wait in silence | Done |
 | 12 | [Chat page](lessons/12_chat_page/README.md) | Employees do not use a terminal | Done |
 | 13 | [Conversation memory](lessons/13_conversation_memory/README.md) | "And for part-time staff?" makes no sense on its own | Done |
-| 14 | Background processing | Big uploads block everyone else | |
+| 14 | [Background processing](lessons/14_background_processing/README.md) | Big uploads block everyone else | Done |
 | | **Part 4: Make it safe** | | |
 | 15 | Login | Anyone can use it | |
 | 16 | Document permissions | Anyone can read anything | |

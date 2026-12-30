@@ -21,7 +21,7 @@ from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, ModelError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
-from support import FakeChunkStore, FakeEmbeddingModel, filled_store
+from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
 
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
@@ -228,6 +228,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         settings,
         borrow_store,
         lambda: nullcontext(conversations),
+        lambda: nullcontext(FakeJobStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),

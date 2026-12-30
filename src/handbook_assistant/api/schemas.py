@@ -4,13 +4,14 @@ Other programs depend on these names. Adding something is fine. Renaming or remo
 breaks them, so that needs a new version: /api/v2.
 """
 
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from handbook_assistant.answer_check import Answer, Outcome, Source
 from handbook_assistant.conversation_store import StoredExchange
+from handbook_assistant.job_store import Job
 
 
 def _without_null(text: str) -> str:
@@ -119,6 +120,49 @@ class ConversationOut(BaseModel):
                 for one in stored
             ],
         )
+
+
+class DocumentOut(BaseModel):
+    """A document of the handbook, and what the worker still has to do with it."""
+
+    name: str = Field(description="With its folder, if there is one: rules/summer.txt")
+    status: Literal["ready", "waiting", "running", "failed"] = Field(
+        description="ready: nothing to do. waiting: the worker does it soon, or tries it again. "
+        "running: the worker is busy with it. failed: a person must do something"
+    )
+    is_removal: bool = Field(description="True when the open work is to delete the document")
+    in_search: bool = Field(
+        description="True when answers can use it. While a new version is prepared, that is "
+        "the old one"
+    )
+    pieces_done: int = Field(description="How many pieces of the document are prepared")
+    pieces_total: int = Field(description="Of how many. 0 means that we do not know yet")
+    problem: str = Field(description="What went wrong, for the person who uploaded it")
+
+    @classmethod
+    def from_library(cls, name: str, job: Job | None, in_search: bool) -> Self:
+        """Without a job, there is nothing left to do."""
+        return cls(
+            name=name,
+            status=job.status if job else "ready",
+            is_removal=bool(job and job.is_removal),
+            in_search=in_search,
+            pieces_done=job.done if job else 0,
+            pieces_total=job.total if job else 0,
+            problem=job.problem if job else "",
+        )
+
+
+class DocumentsOut(BaseModel):
+    """All documents, and what can be uploaded."""
+
+    documents: list[DocumentOut]
+    kinds: list[str] = Field(description="The kinds of files that we can read", examples=[[".md"]])
+    most_bytes: int = Field(description="The size of the largest file that we accept")
+    worker_running: bool = Field(
+        description="False when nobody prepares documents. Then open work waits until the "
+        "worker is started"
+    )
 
 
 class WrongInput(BaseModel):

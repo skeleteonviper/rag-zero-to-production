@@ -18,6 +18,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from api_support import wait_until
 from handbook_assistant import cli
 from handbook_assistant.answer_check import check_answer
 from handbook_assistant.api.application import create_app
@@ -30,13 +31,16 @@ from handbook_assistant.chunk_store import (
 from handbook_assistant.conversation_store import PostgresConversationStore, StoredExchange
 from handbook_assistant.database import connect, open_pool
 from handbook_assistant.documents import Chunk
+from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import (
     DatabaseError,
     DocumentError,
     ModelError,
     UnknownConversationError,
 )
+from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
+from handbook_assistant.worker import work, work_once
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
 
 pytestmark = pytest.mark.database
@@ -368,6 +372,155 @@ def test_many_requests_share_a_few_connections(
         with borrow_chunk_store(pool, settings) as store:
             assert store.count_chunks() == 3
         assert time.monotonic() - started < 5  # not one failed attempt after the other
+
+
+def test_jobs_wait_run_and_end(connection: psycopg.Connection) -> None:
+    jobs = PostgresJobStore(connection)
+    assert not jobs.is_due()
+    assert jobs.take() is None
+
+    jobs.add("old.md", is_removal=False)
+    jobs.add("new.md", is_removal=False)
+    jobs.add("gone.md", is_removal=True)
+    assert jobs.is_due()
+    assert jobs.take() == Job("gone.md", "running", is_removal=True, attempts=1)  # removals first
+    jobs.finish("gone.md")
+
+    started = jobs.take()
+    assert started == Job("old.md", "running", attempts=1)
+    jobs.show_progress("old.md", 16, 40)
+    assert jobs.jobs()["old.md"] == Job("old.md", "running", attempts=1, done=16, total=40)
+    jobs.try_again("old.md", 60, "Later")
+    assert jobs.jobs()["old.md"].problem == "Later"
+
+    assert jobs.take() == Job("new.md", "running", attempts=1)
+    jobs.fail("new.md", "Damaged")
+    assert not jobs.is_due()  # one has failed, and the other must wait a minute
+    connection.execute("UPDATE jobs SET next_attempt = now() WHERE document = 'old.md'")
+    connection.commit()
+    again = jobs.take()
+    assert again is not None
+    assert (again.document, again.attempts, again.done) == ("old.md", 2, 0)
+
+    jobs.settle(["new.md", "old.md"])
+    assert list(jobs.jobs()) == ["old.md"]  # only failed ones are forgotten
+
+
+def test_job_of_a_stopped_worker_is_taken_again(connection: psycopg.Connection) -> None:
+    jobs = PostgresJobStore(connection)
+    jobs.add("difficult.md", is_removal=False)
+    jobs.take()  # and then the worker disappears
+    jobs.add("easy.md", is_removal=False)
+    assert jobs.is_due()
+    # The one with fewer attempts goes first, so a difficult document does not hold up the others.
+    assert [job.document for job in (jobs.take(), jobs.take()) if job] == [
+        "easy.md",
+        "difficult.md",
+    ]
+    jobs.finish("easy.md")
+    assert jobs.jobs()["difficult.md"].attempts == 2
+
+
+def test_new_upload_restarts_a_job(connection: psycopg.Connection) -> None:
+    jobs = PostgresJobStore(connection)
+    jobs.add("a.md", is_removal=True)
+    jobs.take()
+    jobs.show_progress("a.md", 1, 2)
+    jobs.add("a.md", is_removal=False)
+    # The worker does not know about it, and ends the old job in one of these ways.
+    jobs.show_progress("a.md", 2, 2)
+    jobs.try_again("a.md", 60, "Later")
+    jobs.fail("a.md", "Damaged")
+    jobs.finish("a.md")
+    assert jobs.jobs() == {"a.md": Job("a.md", "waiting")}
+
+
+def test_worker_prepares_documents_in_the_real_database(
+    settings: Settings,
+    connection: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pets.md").write_text("## Pets\nDogs only.")
+    options = settings.model_copy(update={"handbook_folder": tmp_path})
+    store, jobs = PostgresChunkStore(connection), PostgresJobStore(connection)
+    jobs.add("pets.md", is_removal=False)
+
+    pauses = 0
+
+    def pause(seconds: float) -> None:
+        nonlocal pauses
+        pauses += 1
+        if pauses == 1:
+            assert jobs.jobs() == {}
+            jobs.add("pets.md", is_removal=False)
+            # The database restarts. The worker connects again, and does the job.
+            connection.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                " WHERE datname = current_database() AND pid != pg_backend_pid()"
+            )
+            connection.commit()
+        if pauses == 3:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("handbook_assistant.worker.time.sleep", pause)
+    with pytest.raises(KeyboardInterrupt):
+        work(options, FakeEmbeddingModel())
+    assert jobs.jobs() == {}
+    assert store.chunks() == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
+
+
+def test_lost_connection_in_the_middle_of_a_job(
+    settings: Settings, connection: psycopg.Connection, tmp_path: Path
+) -> None:
+    (tmp_path / "pets.md").write_text("Dogs only.")
+    options = settings.model_copy(update={"handbook_folder": tmp_path})
+    jobs = PostgresJobStore(connection)
+    jobs.add("pets.md", is_removal=False)
+
+    with closing(connect(settings)) as lost:
+
+        class Model(FakeEmbeddingModel):
+            def embed_documents(
+                self, texts: list[str], progress: Progress = lambda ready: None
+            ) -> list[Embedding]:
+                connection.execute("SELECT pg_terminate_backend(%s)", [lost.info.backend_pid])
+                connection.commit()
+                return super().embed_documents(texts, progress)
+
+        with pytest.raises(DatabaseError):
+            work_once(options, Model(), PostgresChunkStore(lost), PostgresJobStore(lost))
+    store = PostgresChunkStore(connection)
+    assert store.chunks() == []  # without the lock, the old worker cannot change anything
+    assert jobs.jobs()["pets.md"].status == "running"
+    assert work_once(options, FakeEmbeddingModel(), store, jobs)
+    assert (len(store.chunks()), jobs.jobs()) == (1, {})
+
+
+def test_everybody_knows_if_a_worker_is_running(
+    settings: Settings, connection: psycopg.Connection
+) -> None:
+    jobs = PostgresJobStore(connection)
+    with closing(connect(settings)) as first, closing(connect(settings)) as second:
+        assert not jobs.is_worker_running()
+        PostgresJobStore(first).announce_worker()
+        PostgresJobStore(second).announce_worker()  # a reserve does not have to wait here
+        assert jobs.is_worker_running()
+        first.close()
+        assert jobs.is_worker_running()
+    wait_until(lambda: not jobs.is_worker_running())
+
+
+def test_second_worker_waits_for_the_first(
+    settings: Settings, connection: psycopg.Connection
+) -> None:
+    jobs = PostgresJobStore(connection)
+    jobs.add("pets.md", is_removal=False)
+    with closing(connect(settings)) as other, PostgresChunkStore(other).only_writer():
+        PostgresJobStore(other).take()
+        # The job looks as if somebody has stopped halfway. The lock shows that this is not so.
+        assert not work_once(settings, FakeEmbeddingModel(), PostgresChunkStore(connection), jobs)
+        assert jobs.jobs()["pets.md"].attempts == 1
 
 
 def test_conversations_are_kept_and_deleted(connection: psycopg.Connection) -> None:

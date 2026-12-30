@@ -11,7 +11,7 @@ from handbook_assistant.documents.plain_text import read_plain_text
 from handbook_assistant.documents.sections import Chunk, Section
 from handbook_assistant.documents.splitting import split_section
 from handbook_assistant.documents.word import read_word
-from handbook_assistant.errors import DocumentError
+from handbook_assistant.errors import DocumentError, UnreadableFileError
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def read_document(path: Path, name: str, limit: int) -> list[Chunk]:
     try:
         sections = READERS[path.suffix.lower()](path)
     except OSError:
-        raise DocumentError("The file cannot be opened.") from None
+        raise UnreadableFileError("The file cannot be opened.") from None
     chunks = [chunk for section in sections for chunk in split_section(name, section, limit)]
     if not chunks:
         logger.warning("%s: this document has no text.", name)

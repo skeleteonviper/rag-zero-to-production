@@ -8,21 +8,29 @@ export class Problem extends Error {
   }
 }
 
+/** Return a text that helps the person. */
+export function explain(error) {
+  if (error instanceof Problem) return error.message;
+  console.error(error); // a mistake in our code
+  return "Something went wrong.";
+}
+
 /** Send a request, and return the reply when it is a good one. */
 export async function request(method, address, content, signal) {
+  const isFile = content instanceof Blob; // we send a file as it is
   let response;
   try {
     response = await fetch(address, {
       method,
-      headers: content && { "Content-Type": "application/json" },
-      body: content && JSON.stringify(content),
+      headers: isFile || !content ? undefined : { "Content-Type": "application/json" },
+      body: isFile || !content ? content : JSON.stringify(content),
       signal,
     });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new Problem("The assistant cannot be reached. Please check your connection.");
   }
-  if (!response.ok) throw new Problem(await explain(response), response.status);
+  if (!response.ok) throw new Problem(await reasonOf(response), response.status);
   return response;
 }
 
@@ -50,7 +58,7 @@ export async function* ask(question, conversationId, signal) {
 }
 
 /** Return the server's own explanation, or a general one if something else has replied. */
-async function explain(response) {
+async function reasonOf(response) {
   try {
     const { detail, errors } = await response.json();
     if (detail) return [detail, ...(errors ?? []).map((error) => `(${error.message})`)].join(" ");

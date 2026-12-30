@@ -6,6 +6,7 @@ numbers, even when they share no words. The rest of the application only knows
 """
 
 import math
+from collections.abc import Callable
 from typing import Protocol
 
 import httpx
@@ -16,14 +17,20 @@ from handbook_assistant.settings import Settings
 
 Embedding = list[float]
 
-# Services limit how many texts fit in one request, so we send long lists in parts.
-BATCH_SIZE = 64
+# Called with how many texts are ready, to show progress during a long document.
+Progress = Callable[[int], None]
+
+# We send long lists in parts, because services limit how many texts fit in one request. Small
+# parts also let a question in between: a local model does one request after the other.
+BATCH_SIZE = 16
 
 
 class EmbeddingModel(Protocol):
     """Anything that can turn texts into embeddings. Tests use a fake one."""
 
-    def embed_documents(self, texts: list[str]) -> list[Embedding]:
+    def embed_documents(
+        self, texts: list[str], progress: Progress = lambda ready: None
+    ) -> list[Embedding]:
         """Return one embedding per piece of a document, in the same order."""
         ...
 
@@ -44,12 +51,15 @@ class OpenAIStyleEmbeddingModel:
         self._question_prefix = settings.embedding_question_prefix
         self._document_prefix = settings.embedding_document_prefix
 
-    def embed_documents(self, texts: list[str]) -> list[Embedding]:
+    def embed_documents(
+        self, texts: list[str], progress: Progress = lambda ready: None
+    ) -> list[Embedding]:
         """Return one embedding per piece of a document, in the same order."""
-        embeddings = []
+        embeddings: list[Embedding] = []
         for start in range(0, len(texts), BATCH_SIZE):
             batch = texts[start : start + BATCH_SIZE]
             embeddings.extend(self._embed([self._document_prefix + text for text in batch]))
+            progress(len(embeddings))
         if len({len(embedding) for embedding in embeddings}) > 1:
             raise ModelError("The embedding model sent lists of different lengths. Try again.")
         return embeddings

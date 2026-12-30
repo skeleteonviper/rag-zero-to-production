@@ -12,7 +12,7 @@ from pathlib import Path
 from handbook_assistant.chunk_store import ChunkStore, StoredDocument
 from handbook_assistant.documents import find_documents, read_document
 from handbook_assistant.embedding_model import EmbeddingModel
-from handbook_assistant.errors import DocumentError
+from handbook_assistant.errors import DatabaseError, DocumentError, UnreadableFileError
 from handbook_assistant.settings import Settings
 
 # Raise this number when the readers, the splitting or the stored words change. Then every
@@ -26,6 +26,9 @@ FEW_REMOVALS = 3
 # Called with what happened ("added", "changed" and so on) and the name of the document, but not
 # for failures: those are in the report. So the command can show progress during a long run.
 Progress = Callable[[str, str], None]
+
+# Called with how many pieces of a document are prepared, and how many it has.
+PieceProgress = Callable[[int, int], None]
 
 
 @dataclass
@@ -98,6 +101,39 @@ def ingest(
     return report
 
 
+def update_document(
+    settings: Settings,
+    model: EmbeddingModel,
+    store: ChunkStore,
+    name: str,
+    *,
+    may_remove: bool,
+    progress: PieceProgress,
+) -> str:
+    """Make the stored handbook match one file. Returns what happened.
+
+    The caller must be the only writer. It is safe to do this twice, or later than planned.
+    """
+    path = settings.handbook_folder / name
+    try:
+        path.open("rb").close()
+    except FileNotFoundError:
+        # Perhaps a network drive is missing. That must never delete a rule, so we only remove a
+        # document when somebody has asked for it.
+        if not may_remove:
+            raise
+        store.remove(name)
+        return "removed"
+
+    if store.embedding_models() - {settings.embedding_model_name}:
+        # One document with other embeddings would stop the search for everybody.
+        raise DatabaseError(
+            "The handbook was prepared with another embedding model. First prepare all documents "
+            "again with: uv run handbook ingest"
+        )
+    return _update(name, path, settings, model, store, store.documents().get(name), progress)
+
+
 def _update(
     name: str,
     path: Path,
@@ -105,6 +141,7 @@ def _update(
     model: EmbeddingModel,
     store: ChunkStore,
     old: StoredDocument | None,
+    progress: PieceProgress = lambda done, total: None,
 ) -> str:
     """Bring one document up to date, if needed. Returns what happened."""
     try:
@@ -119,7 +156,10 @@ def _update(
     if new == old:
         return "unchanged"
     chunks = read_document(path, name, settings.chunk_characters)
-    embeddings = model.embed_documents([chunk.text for chunk in chunks])
+    progress(0, len(chunks))
+    embeddings = model.embed_documents(
+        [chunk.text for chunk in chunks], lambda ready: progress(ready, len(chunks))
+    )
     store.replace(name, new, chunks, embeddings, settings.handbook_language)
     return "changed" if old else "added"
 
@@ -134,7 +174,7 @@ def _fingerprint(path: Path, settings: Settings) -> str:
         with path.open("rb") as file:
             content = hashlib.file_digest(file, "sha256").hexdigest()
     except OSError:
-        raise DocumentError("The file cannot be opened.") from None
+        raise UnreadableFileError("The file cannot be opened.") from None
     parts = (
         PREPARATION_VERSION,
         settings.chunk_characters,

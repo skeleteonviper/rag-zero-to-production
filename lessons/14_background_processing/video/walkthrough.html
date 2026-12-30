@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 14 walkthrough: Background processing</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 14: Background processing</b><div id="steps"><span>1 Problem</span><span>2 Hand over</span><span>3 Failures</span><span>4 See it</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">A manual with 1,600 pieces</div><div class="sub">needs many minutes on our laptop</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Who waits in front of a page that long?</div><div class="sub">and what if the connection breaks?</div></div>
+</div>
+
+<!-- 2. Take it, write it down, reply -->
+<div class="scene" id="handover">
+  <div>
+    <div class="label" style="left:20px;top:0px">Web server</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">store the file</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">write down a job</div><div class="sub">in the database</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:44px;width:344px;height:180px"><div class="big good" style="font-size:36px">reply</div><div class="sub">after 0.15 seconds</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Worker, a program of its own</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">take a job</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">prepare the document</div><div class="sub">piece by piece</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">forget the job</div></div>
+  </div>
+</div>
+
+<!-- 3. What if something goes wrong? -->
+<div class="scene" id="failures">
+  <table><tr><th>What happens</th><th>What we do</th></tr>
+    <tr class=""><td>the model is down</td><td>try again, with longer and longer pauses</td></tr>
+    <tr class=""><td>the document is damaged</td><td>say why, and do not try again</td></tr>
+    <tr class="on" data-in="1:0"><td>the worker crashes</td><td>the next start does the job again</td></tr>
+    <tr class="on" data-in="1:0"><td>no worker is running</td><td>the page says so</td></tr>
+  </table>
+</div>
+
+<!-- 4. Doing it twice must be harmless -->
+<div class="scene" id="twice">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">Every job can run twice</div><div class="sub">a program can stop at any moment</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">A missing file is not a wish to delete</div><div class="sub">the worker removes only what a person has deleted</div></div>
+</div>
+
+<!-- 5. The page with the documents -->
+<div class="scene" id="page">
+  <img src="../documents.png" alt="The page with the documents: one is being prepared with a progress bar, one could not be read, and the others are ready" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -380px">
+</div>
+
+<!-- 6. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Write it down, reply, do it later</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Plan for every failure</div><div class="sub">and show it to the person</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 15: a login</div><div class="sub">so that not everybody can change the handbook</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 14", title: "Background processing", line: "Large documents, without waiting" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Large documents take time.", say: "Somebody adds a large manual to the handbook. Preparing it takes many minutes on our laptop.", seconds: 7.5 },
+    { show: "Nobody should wait for that.", say: "Nobody wants to wait in front of a page that long. And if the connection breaks, is the document stored or not?", seconds: 8.25 }] },
+  { id: "handover", step: 2, captions: [
+    { show: "The server only writes down the work.", say: "So the web server only stores the file, writes down a job in the database, and replies. For our manual, that took less than a second.", seconds: 10.5 },
+    { show: "The worker does it later.", say: "A second program, the worker, takes the job and prepares the document. Meanwhile, everybody can go on asking questions.", seconds: 9.75 }] },
+  { id: "failures", step: 3, captions: [
+    { show: "Background work must not fail silently.", say: "Most of the code is for failures. If the model is down, the worker tries again. If the document is damaged, the page says what is wrong.", seconds: 10.5 },
+    { show: "The job stays in the list.", say: "If the worker crashes, nothing is lost. The job is still in the database, and the next start does it again.", seconds: 8.75 }] },
+  { id: "twice", step: 3, captions: [
+    { show: "A job may run twice.", say: "For this, every job must be harmless when it runs twice. Our fingerprints from lesson seven take care of that.", seconds: 8.75 },
+    { show: "Never delete because a file is missing.", say: "And if a file is missing, perhaps only a network drive is gone. So the worker removes a document only when a person has asked for it.", seconds: 9.75 }] },
+  { id: "page", step: 4, captions: [
+    { show: "You see how far the work is.", say: "This is the page. You see how far each document is, and what went wrong with another one. You can close it, and the work goes on.", seconds: 10 }] },
+  { id: "takeaway", captions: [
+    { show: "Write it down, and do it later.", say: "Remember: write down the slow work, reply at once, and do it later.", seconds: 6.25 },
+    { show: "Plan for every failure.", say: "And plan for every failure, because nobody is watching in the background.", seconds: 5.75 },
+    { show: "Next, lesson 15: a login.", say: "Next, in lesson fifteen, we add a login, so that not everybody can change the handbook.", seconds: 7.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
