@@ -30,7 +30,7 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
                                            connections             conversation_store.py
 ```
 
-`handbook work` prepares uploaded documents in the background. It is a program of its own, next to the server. The two only share the folder with the documents and the list of jobs in the database:
+`handbook work` prepares uploaded documents in the background. It is a program of its own, next to the server. The two share only the folder with the documents and the database:
 
 ```
 document page  ->  api/application.py  ->  document_library.py  ->  the folder, and a job in the database
@@ -106,4 +106,4 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 8. **Published names in the API stay.** Other programs depend on them. A change that would break one gets a new version of the address, such as `/api/v2`.
 9. **The pages show texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.
 10. **An answer comes only from the handbook, never from an earlier answer.** The conversation is used to understand a question, and for nothing else.
-11. **Slow work never happens in a request.** The request writes down a job, and the worker does it. Every job may run twice without harm, because a program can stop at any moment.
+11. **Documents are never prepared in a request.** The request writes down a job, and the worker does it. Every job may run twice without harm, because a program can stop at any moment.

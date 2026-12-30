@@ -2,7 +2,7 @@
 
 This is a program of its own, so a large document never slows down the web server. It may stop at
 any moment, also in the middle of a document: the next start begins that one again. You can start
-a second worker as a reserve. It waits, and takes over when the first one stops.
+a second worker as a reserve. Only one works at a time, and if one stops, the other goes on.
 """
 
 import logging

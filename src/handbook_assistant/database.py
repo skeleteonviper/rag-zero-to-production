@@ -26,8 +26,12 @@ def connect(settings: Settings) -> psycopg.Connection:
     """Open a connection. The caller must close it."""
     try:
         connection = psycopg.connect(**_connection_options(settings))
-        with connection.transaction():
-            connection.execute(NOTICE_LOST_COMPUTERS)
+        try:
+            with connection.transaction():
+                connection.execute(NOTICE_LOST_COMPUTERS)
+        except psycopg.Error:
+            connection.close()
+            raise
         return connection
     except psycopg.OperationalError:
         # Leave out the original message: it is long, technical and names the user.
