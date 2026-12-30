@@ -1216,9 +1216,13 @@ def test_leave_goes_from_step_to_step(connection: psycopg.Connection, settings: 
     with pytest.raises(OwnRequestError):
         store.decide(anna, first, approved=True, reason="")
     store.decide(carla, first, approved=True, reason="")
-    (waiting, _) = store.waiting(carla)
+    (waiting, other) = store.waiting(carla)
     assert (waiting.request.id, waiting.approved_days) == (second, 5)
+    assert (other.request.id, other.approved_days) == (of_ben, 0)
     assert (waiting.name, waiting.email) == ("Anna", "anna@example.com")
+
+    with pytest.raises(WrongLeaveError, match="already approved"):
+        store.create(anna, uuid4(), FRIDAY, date(2027, 5, 12))  # one waits, and one is approved
 
     # Every other way out of a decision is closed.
     with pytest.raises(LeaveConflictError, match="already decided"):
@@ -1545,7 +1549,7 @@ def test_the_web_api_waits_for_a_database_that_is_not_running(
         service.check_ready()
 
 
-def test_the_version_before_leave_can_still_read_a_conversation(
+def test_going_back_before_leave_keeps_the_conversations(
     connection: psycopg.Connection, settings: Settings
 ) -> None:
     store = PostgresConversationStore(connection)
@@ -1566,4 +1570,4 @@ def test_the_version_before_leave_can_still_read_a_conversation(
     left = connection.execute("SELECT question FROM exchanges").fetchall()
     connection.commit()
     command.upgrade(alembic_config(), "head")
-    assert left == [("Open a ticket",)]
+    assert left == [("Open a ticket",), ("I need leave on 3 May",)]

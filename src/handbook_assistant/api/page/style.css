@@ -330,8 +330,16 @@ select {
   gap: 0.75rem;
 }
 
+.list li > div:first-child {
+  flex-basis: 12rem; /* with less than this, a long name breaks in the middle */
+}
+
 .list .buttons {
   flex: none;
+}
+
+.list .confirm {
+  flex: 1 1 100%;
 }
 
 .list details {

@@ -33,9 +33,10 @@ CALENDAR_DAYS = 21
 # Whoever asks for leave says when. "How many days of leave do I get?" has none of these, so it
 # does not wait for a second call to the model.
 WHEN = re.compile(
-    r"\d|\b(today|tomorrow|next|this|mon|tues|wednes|thurs|fri|satur|sun)(day)?s?\b"
-    r"|\b(january|february|march|april|may|june|july|august|september|october|november|december"
-    r"|christmas|easter)\b",
+    r"\d|\b(today|tomorrow|next|this|christmas|easter)\b"
+    r"|\b(mon|tue|wed|thu|thur|fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)days?)\b"
+    r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june"
+    r"|july|august|september|october|november|december)\b",
     re.IGNORECASE,
 )
 
@@ -70,8 +71,10 @@ def propose_leave(
     if written is None:
         return None
     first_day, last_day = (_read_day(written.get(name, "")) for name in LEAVE.fields)
-    # Better an empty field than a wrong date, which is easy to overlook.
-    if first_day and last_day and wrong_dates(first_day, last_day, today):
+    # Better an empty field than a wrong date, which is easy to overlook. If one day is missing, we
+    # can still check the other one.
+    known = first_day or last_day
+    if known and wrong_dates(first_day or known, last_day or known, today):
         first_day = last_day = None
     return LeaveProposal(uuid4(), first_day, last_day)
 

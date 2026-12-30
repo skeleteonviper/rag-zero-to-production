@@ -1,7 +1,8 @@
 """What people can do with requests for leave, and who may do it.
 
 Every rule is checked when somebody presses a button, and not when they open the page. In between,
-a person may have lost their right, or somebody else was faster.
+somebody else may have been faster. The groups of a person are those of their last login. If a
+manager must lose this right at once, block them: "uv run handbook block".
 """
 
 from collections.abc import Callable, Sequence
@@ -54,11 +55,12 @@ class LeaveDesk:
             return None
         return propose_leave(self._chat_model, self._words, message, earlier, date.today())
 
-    def read(self, user: User) -> tuple[list[LeaveRequest], list[WaitingRequest]]:
+    def read(self, user: User, only_own: bool) -> tuple[list[LeaveRequest], list[WaitingRequest]]:
         """Return the requests of this person. A manager also gets those that wait for them."""
+        may_decide = self.is_approver(user) and not only_own
         with self._store() as store:
             own = store.of_user(user.id)
-            to_decide = store.waiting(user.id) if self.is_approver(user) else []
+            to_decide = store.waiting(user.id) if may_decide else []
         if to_decide:
             self._record(user, Action.SAW_LEAVE)
         return own, to_decide

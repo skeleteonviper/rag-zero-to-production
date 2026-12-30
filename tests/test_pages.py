@@ -822,7 +822,7 @@ def test_a_prepared_ticket_waits_for_the_person(chunks: list[Chunk], open_page: 
     expect(page.get_by_text("Ticket 1 is done.")).to_be_visible()
 
     # If only the tickets cannot be read, the conversation is still there.
-    page.route("**/api/v1/tickets", lambda route: route.abort())
+    page.route(re.compile("/api/v1/tickets"), lambda route: route.abort())
     page.reload()
     expect(page.locator(".answer")).to_be_visible()
     expect(page.get_by_text("We cannot see what you have already sent.")).to_be_visible()
@@ -1112,6 +1112,31 @@ def test_a_manager_declines_with_a_reason(chunks: list[Chunk], open_page: OpenPa
 
 
 @pytest.mark.browser
+def test_a_reason_is_not_lost_when_the_manager_does_something_else(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    leave = FakeLeaveStore()
+    for person in (BEN, DANA):
+        leave.create(person.id, uuid4(), MONDAY, FRIDAY)
+    page = open_page(make_service(chunks, leave=leave))
+    page.goto(f"{page.url}leave")
+    page.get_by_role("button", name="Decline the leave of Ben Costa").click()
+    reason = page.get_by_label("Why?")
+    reason.fill("Too many are away.")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Approve the leave of Dana").click()
+    expect(page.get_by_text("It is approved.")).to_be_visible()
+    expect(reason).to_have_value("Too many are away.")
+    page.route("**/decision", lambda route: route.abort(), times=1)
+    page.get_by_role("button", name="Decline it").click()
+    expect(page.get_by_text("The assistant cannot be reached.")).to_be_visible()
+    expect(reason).to_have_value("Too many are away.")
+    page.get_by_role("button", name="Decline it").click()
+    expect(page.get_by_text("It is declined.")).to_be_visible()
+    assert leave.of_user(BEN.id)[0].reason == "Too many are away."
+
+
+@pytest.mark.browser
 def test_a_person_asks_for_leave_without_the_chat(chunks: list[Chunk], open_page: OpenPage) -> None:
     leave = FakeLeaveStore()
     page = open_page(make_service(chunks, leave=leave))
@@ -1124,7 +1149,7 @@ def test_a_person_asks_for_leave_without_the_chat(chunks: list[Chunk], open_page
     expect(page.get_by_text("The last day is before the first day.")).to_be_visible()
     page.get_by_label("Last day").fill(str(FRIDAY))
     send.click()
-    expect(page.get_by_text("Your request waits for a manager:")).to_be_focused()
+    expect(page.get_by_text("waits for a manager.")).to_be_focused()
     expect(page.get_by_label("First day")).to_have_value("")  # ready for the next one
     withdraw = page.get_by_role("button", name="Withdraw")
     page.once("dialog", lambda dialog: dialog.accept())
@@ -1150,8 +1175,14 @@ def test_days_that_are_free_again_can_be_sent_from_the_same_form(
     send.click()
     sent = page.get_by_text("waits for a manager.")
     expect(sent).to_be_visible()
+    asked: list[str] = []
+    page.on("request", lambda request: asked.append(request.url))
     page.reload()
     expect(sent).to_be_visible()  # and not a second form
+    # Anna is a manager. But this page shows nothing about others, so it does not ask for it.
+    about_leave = [url for url in asked if "/api/v1/leave" in url]
+    assert about_leave
+    assert all(url.endswith("?only_own=true") for url in about_leave)
     expect(send).to_have_count(0)
 
 
@@ -1201,5 +1232,11 @@ def test_leave_on_a_small_phone(
     expect(page.get_by_label("First day")).to_be_visible()
     check_for_everybody(page)
     page.goto(f"{page.url.split('#')[0]}leave")
+    # The buttons are below the text, and not beside it. There, a name would break in the middle.
+    text = page.locator("#to-decide li > div").first.bounding_box()
+    buttons = page.locator("#to-decide .buttons").bounding_box()
+    assert text and buttons
+    assert buttons["y"] >= text["y"] + text["height"]
+    check_for_everybody(page)
     page.get_by_role("button", name="Decline the leave of Ben Costa").click()
     check_for_everybody(page)

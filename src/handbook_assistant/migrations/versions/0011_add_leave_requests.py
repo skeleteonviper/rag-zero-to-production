@@ -34,9 +34,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Undo the change. This deletes all requests, and the questions that prepared one.
+    """Undo the change. This deletes all requests.
 
-    The version before does not know such an answer, so it could not show the conversation.
+    The conversations stay. The version before shows the text of a prepared request, but no form.
     """
-    op.execute("DELETE FROM exchanges WHERE answer->>'leave' IS NOT NULL")
     op.execute("DROP TABLE leave_requests")

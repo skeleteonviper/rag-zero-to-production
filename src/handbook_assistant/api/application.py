@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx2
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.concurrency import contextmanager_in_threadpool, run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
@@ -105,6 +105,10 @@ WRONG_LEAVE: dict[int | str, dict[str, Any]] = {
 APPROVERS_ONLY: dict[int | str, dict[str, Any]] = {
     403: {"model": ProblemOut, "description": "Only a manager decides, and never about their own"}
 }
+OnlyOwn = Annotated[
+    bool,
+    Query(description="Leave out what others have sent. Then nothing about it is in the record"),
+]
 UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such document"}
 }
@@ -329,10 +333,10 @@ def create_app(
             store.delete_all(user.id)
 
     @app.get("/api/v1/tickets", tags=["tickets"], responses=UNAVAILABLE | NO_TICKET)
-    def list_tickets(user: SignedIn, response: Response) -> TicketsOut:
+    def list_tickets(user: SignedIn, response: Response, only_own: OnlyOwn = False) -> TicketsOut:
         """Return the tickets of this person. The IT desk also gets the open ones of everybody."""
         response.headers["Cache-Control"] = "no-store"
-        return TicketsOut.from_stored(*service.read_tickets(user))
+        return TicketsOut.from_stored(*service.read_tickets(user, only_own))
 
     @app.put(
         "/api/v1/tickets/{ticket_id}",
@@ -359,10 +363,10 @@ def create_app(
         service.close_ticket(user, ticket_id)
 
     @app.get("/api/v1/leave", tags=["leave"], responses=UNAVAILABLE | NO_LEAVE)
-    def list_leave(user: SignedIn, response: Response) -> LeaveListOut:
+    def list_leave(user: SignedIn, response: Response, only_own: OnlyOwn = False) -> LeaveListOut:
         """Return this person's requests for leave. A manager also gets what waits for them."""
         response.headers["Cache-Control"] = "no-store"
-        return LeaveListOut.from_stored(*service.leave.read(user))
+        return LeaveListOut.from_stored(*service.leave.read(user, only_own))
 
     @app.put(
         "/api/v1/leave/{request_id}",

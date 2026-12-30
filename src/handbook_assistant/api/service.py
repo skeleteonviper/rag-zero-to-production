@@ -205,7 +205,7 @@ class QuestionService:
     def _count_leave_request(self, user: User) -> None:
         """Count a new request for leave. A manager has to read each one."""
         most = LEAVE_REQUESTS_PER_DAY
-        reason = f"You have sent {most} requests for leave in a day, and more are not possible."
+        reason = f"You can try to send {most} requests for leave in a day, and not more."
         self._count([Limit("leave request", user.id, most, DAY, reason)])
 
     def _count(self, limits: list[Limit]) -> None:
@@ -265,11 +265,11 @@ class QuestionService:
         """Does this person handle the tickets of others?"""
         return bool(self._help_desk & user.reader.groups)
 
-    def read_tickets(self, user: User) -> tuple[list[Ticket], list[OpenTicket]]:
+    def read_tickets(self, user: User, only_own: bool) -> tuple[list[Ticket], list[OpenTicket]]:
         """Return the tickets of this person. The IT desk also gets the open ones of everybody."""
         with self._tickets() as store:
             own = store.of_user(user.id)
-            to_do = store.open_tickets() if self.is_help_desk(user) else []
+            to_do = store.open_tickets() if self.is_help_desk(user) and not only_own else []
         if to_do:
             self.record(user, Action.SAW_TICKETS)
         return own, to_do
@@ -314,8 +314,8 @@ class QuestionService:
             # Only what the person has typed. "understood_as" may hold words from an answer, and so
             # from a document.
             earlier = [one.question for one in stored]
-        # One after the other, each with its own short prompt. A message has seldom the words of
-        # both, so the model is asked once at most. In most cases, it is not asked at all.
+        # One after the other, each with its own short prompt. A message seldom has the words of
+        # both, so the model is seldom asked twice. In most cases, it is not asked at all.
         if self.has_help_desk:
             ticket = propose_ticket(self._chat_model, self._ticket_words, message, earlier)
             if ticket:

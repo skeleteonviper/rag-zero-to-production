@@ -131,7 +131,7 @@ async function alreadySent(exchanges) {
   ];
   for (const [address] of wanted.filter(([, needed]) => needed)) {
     try {
-      const { own } = await (await request("GET", address)).json();
+      const { own } = await (await request("GET", `${address}?only_own=true`)).json();
       for (const one of own) sent.set(one.id, one);
     } catch (error) {
       // The conversation is more important. Sending something again would not make a second one.
@@ -290,6 +290,7 @@ function leaveParts(proposal, question, sent) {
   const leave = sent.get(proposal.id);
   const button = element("button", "", "Ask for leave");
   button.type = "button";
+  button.setAttribute("aria-label", `Ask for leave: ${question}`);
   return formParts(place, leave, readDraft(place), leaveForm, leaveLine, proposal, button);
 }
 

@@ -29,6 +29,8 @@ def serve(settings: Settings, port: int) -> None:
         log.warning("Nobody may change documents on the page, because LOGIN_EDITORS is empty.")
     if not split_names(settings.login_help_desk):
         log.warning("Nobody can send tickets to the IT desk, because LOGIN_HELP_DESK is empty.")
+    if not split_names(settings.login_leave_approvers):
+        log.warning("Nobody can ask for leave, because LOGIN_LEAVE_APPROVERS is empty.")
     with open_service(settings) as service:
         try:
             service.check_ready()

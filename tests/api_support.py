@@ -38,6 +38,7 @@ from handbook_assistant.leave_store import (
     CHANGED,
     DECIDED,
     OVERLAP,
+    TAKEN,
     LeaveRequest,
     LeaveState,
     WaitingRequest,
@@ -285,7 +286,8 @@ class FakeLeaveStore:
         for one in self.of_user(owner):
             taken = one.state in (LeaveState.WAITING, LeaveState.APPROVED)
             if taken and one.first_day <= last_day and one.last_day >= first_day:
-                raise WrongLeaveError(OVERLAP)
+                is_approved = one.state is LeaveState.APPROVED
+                raise WrongLeaveError(TAKEN if is_approved else OVERLAP)
         now = datetime.now(UTC)
         new = LeaveRequest(request_id, first_day, last_day, LeaveState.WAITING, now, None, "", "")
         self.requests[request_id] = (owner, new)

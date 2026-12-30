@@ -3,13 +3,17 @@
 import { showUser } from "/page/account.js";
 import { explain, request } from "/page/api.js";
 import { element } from "/page/elements.js";
-import { days, LEAVE, leaveForm } from "/page/leave_form.js";
+import { days, LEAVE, leaveForm, leaveText, workingDays } from "/page/leave_form.js";
 
 const notice = document.getElementById("notice");
 const news = document.getElementById("news");
 const place = document.getElementById("new");
 
 let user = null; // who is signed in
+
+// Why a manager wants to decline a request, by its id, until it is sent. The list is built again
+// after every change, and the text must not be lost then.
+const reasons = new Map();
 
 /** Get the requests, and show them. */
 async function show() {
@@ -48,7 +52,7 @@ function waitingRequest(leave) {
   const year = leave.first_day.slice(0, 4);
   const item = entry(
     `${leave.name}: ${days(leave)}`,
-    `From ${from}. Already approved in ${year}: ${leave.approved_days} working days.`,
+    `From ${from}. Already approved in ${year}: ${workingDays(leave.approved_days)}.`,
   );
   const decide = (approved, reason, done) =>
     act(item, "to-decide-title", `${LEAVE}/${leave.id}/decision`, { approved, reason }, done);
@@ -63,17 +67,19 @@ function waitingRequest(leave) {
     leave,
     (reason) => decide(false, reason, "It is declined."),
     () => {
+      reasons.delete(leave.id);
       form.replaceWith(buttons);
       decline.focus();
     },
   );
   decline.addEventListener("click", () => {
+    reasons.set(leave.id, form.querySelector("input").value);
     buttons.replaceWith(form);
     form.querySelector("input").focus();
   });
   const buttons = element("div", "buttons");
   buttons.append(approve, decline);
-  item.append(buttons);
+  item.append(reasons.has(leave.id) ? form : buttons);
   return item;
 }
 
@@ -83,6 +89,8 @@ function reasonForm(leave, onDecline, onBack) {
   form.setAttribute("aria-label", `Decline the leave of ${leave.name}`);
   const label = element("label", "", "Why? The person will read this.");
   const reason = Object.assign(element("input"), { required: true, maxLength: 500 });
+  reason.value = reasons.get(leave.id) ?? "";
+  reason.addEventListener("input", () => reasons.set(leave.id, reason.value));
   label.append(reason);
   const back = button("Back");
   back.addEventListener("click", onBack);
@@ -135,7 +143,7 @@ function offerForm() {
     leaveForm({ owner: user.id, key: "leave", label }, {}, async (leave) => {
       offerForm();
       notice.textContent = "";
-      news.textContent = `Your request waits for a manager: ${days(leave)}.`;
+      news.textContent = leaveText(leave); // after a lost reply, it may be decided already
       news.focus();
       await refresh();
     }),

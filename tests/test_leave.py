@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from api_support import ANNA, BEN, FakeAuditStore, FakeLeaveStore, make_service, visit
 from handbook_assistant.answer_check import LeaveProposal
+from handbook_assistant.api.schemas import PrivacyOut
 from handbook_assistant.api.service import LEAVE_REQUESTS_PER_DAY, QuestionService
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import (
@@ -79,6 +80,8 @@ def test_the_model_prepares_the_days() -> None:
         {"first_day": "2027-05-07", "last_day": "2027-05-03"},  # the wrong way round
         {"first_day": "2026-05-03", "last_day": "2026-05-07"},  # in the past
         {"first_day": "2027-02-30", "last_day": "2027-02-31"},
+        {"first_day": "2026-05-03", "last_day": ""},
+        {"first_day": "", "last_day": "9999-12-31"},
     ],
 )
 def test_a_wrong_day_becomes_an_empty_field(written: dict[str, str]) -> None:
@@ -98,6 +101,9 @@ def test_one_clear_day_is_kept() -> None:
         ("A day off on Monday, please", True),
         ("holidays next week pls", True),
         ("I need a DAY-OFF tomorrow", True),
+        ("Leave from Wed to Thu, please", True),
+        ("Vacation in Aug pls", True),
+        ("I am on leave because of my wedding", False),
         ("My laptop shows VPN-821", False),
         ("Leave in the mayor's office", False),  # "may" is only a part of a word
     ],
@@ -313,6 +319,9 @@ def test_sending_twice_makes_one_request(chunks: list[Chunk]) -> None:
     assert (taken.status_code, "for some of these days" in taken.text) == (422, True)
     assert send(anna, request_id, MONDAY, FRIDAY).status_code == 404  # it is not theirs
     ask_for_leave(anna)  # the same days, but another person
+    decide(anna, request_id, True)
+    taken = send(ben, str(uuid4()), FRIDAY, FRIDAY + timedelta(days=5))
+    assert (taken.status_code, "already approved" in taken.text) == (422, True)
 
 
 def test_wrong_days_are_refused_and_do_not_count(chunks: list[Chunk]) -> None:
@@ -360,13 +369,20 @@ def test_without_managers_nobody_asks_for_leave(chunks: list[Chunk]) -> None:
         "public_url": "https://handbook.example.com",
     }
     model = FakeChatModel("On Fridays [1]", WRITTEN)
-    anna = visit(make_service(chunks, model, **own_login))
+    leave = FakeLeaveStore()
+    leave.create(ANNA.id, uuid4(), MONDAY, FRIDAY)  # from a time with managers
+    anna = visit(make_service(chunks, model, leave=leave, **own_login))
     me = anna.get("/api/v1/me").json()
     assert (me["has_leave"], me["approves_leave"]) == (False, False)
     assert anna.post("/api/v1/answers", json={"question": REQUEST}).json()["leave"] is None
     assert model.tool_prompts == []
     assert anna.get(LEAVE).status_code == 404
     assert send(anna, str(uuid4()), MONDAY, FRIDAY).status_code == 404
+    # What we still keep is not hidden, neither on the page "Your data" nor in the download.
+    settings = Settings(**own_login)
+    assert PrivacyOut.from_settings(settings, 0, False, has_leave=True).leave_days == 365
+    assert PrivacyOut.from_settings(settings, 0, False, has_leave=False).leave_days is None
+    assert len(anna.post("/api/v1/me/data").json()["leave"]) == 1
 
 
 def test_who_sees_the_requests_of_others_is_written_down(chunks: list[Chunk]) -> None:
@@ -377,6 +393,8 @@ def test_who_sees_the_requests_of_others_is_written_down(chunks: list[Chunk]) ->
     ask_for_leave(ben)
     ben.get(LEAVE)
     assert audit.events == []
+    chat = anna.get(LEAVE, params={"only_own": True})  # the chat needs nothing about others
+    assert (chat.json()["to_decide"], audit.events) == ([], [])
     anna.get(LEAVE)
     (seen,) = audit.events
     assert (seen.user_id, seen.action) == (ANNA.id, "saw the waiting leave requests")

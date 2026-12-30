@@ -6,12 +6,15 @@ import { confirmForm, sentLine } from "/page/confirm_form.js";
 
 export const LEAVE = "/api/v1/leave";
 
+// Without the last possible day, some browsers accept a year with six digits.
+const DAY = { type: "date", max: "9999-12-31" };
+
 const REQUEST = {
   address: LEAVE,
   className: "confirm",
   fields: [
-    { name: "first_day", label: "First day", options: { type: "date" } },
-    { name: "last_day", label: "Last day", options: { type: "date" } },
+    { name: "first_day", label: "First day", options: DAY },
+    { name: "last_day", label: "Last day", options: DAY },
   ],
   send: "Send to a manager",
   cancel: "Do not send it",
@@ -34,14 +37,23 @@ export function leaveForm(place, prepared, onSent, onCancel) {
 
 /** Say what became of a request, and where to find it. */
 export function leaveLine(leave) {
-  return sentLine(`Your leave, ${days(leave)}, ${STATES[leave.state]}.`, "/leave", "Your leave");
+  return sentLine(leaveText(leave), "/leave", "Your leave");
+}
+
+/** The same without the link. */
+export function leaveText(leave) {
+  return `Your leave, ${days(leave)}, ${STATES[leave.state]}.`;
 }
 
 /** Return the days as people say them: "3 May 2027 to 7 May 2027 (5 working days)". */
 export function days({ first_day, last_day, working_days }) {
   const period =
     first_day === last_day ? shortDay(first_day) : `${shortDay(first_day)} to ${shortDay(last_day)}`;
-  return `${period} (${working_days} working ${working_days === 1 ? "day" : "days"})`;
+  return `${period} (${workingDays(working_days)})`;
+}
+
+export function workingDays(count) {
+  return `${count} working ${count === 1 ? "day" : "days"}`;
 }
 
 function shortDay(day) {

@@ -5,7 +5,7 @@ import json
 import time
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx2
 import pytest
@@ -561,6 +561,17 @@ def test_our_address_is_written_as_browsers_do(typed: str, expected: str) -> Non
     assert Settings(**settings).public_url == expected
 
 
+@pytest.mark.parametrize("page", ["/", "/documents", "/tickets", "/leave", "/privacy", "/docs"])
+def test_every_page_leads_to_the_login_and_back(
+    open_browser: OpenBrowser, login_service: LoginService, page: str
+) -> None:
+    browser = open_browser()
+    reply = browser.get(page)
+    assert reply.status_code == 303
+    assert reply.headers["location"].endswith(f"/login?{urlencode({'page': page})}")
+    assert sign_in(browser, login_service, page).headers["location"] == page
+
+
 @pytest.mark.parametrize(
     ("settings", "problem"),
     [
@@ -575,6 +586,7 @@ def test_our_address_is_written_as_browsers_do(typed: str, expected: str) -> Non
         ({"PUBLIC_URL": "https://b\u00fccher.example"}, "as browsers send it"),
         ({"LOGIN_EDITORS": "office"}, "LOGIN_ISSUER is missing"),
         ({"LOGIN_HELP_DESK": "office"}, "LOGIN_ISSUER is missing"),
+        ({"LOGIN_LEAVE_APPROVERS": "office"}, "LOGIN_ISSUER is missing"),
         ({"LOGIN_CLIENT_SECRET": "secret"}, "LOGIN_ISSUER is missing"),
         (
             {

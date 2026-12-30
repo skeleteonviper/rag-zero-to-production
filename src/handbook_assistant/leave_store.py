@@ -10,6 +10,8 @@ The steps can be days apart, and the server may restart in between. So the state
 and not in a conversation or in the memory of a model. The days of a request never change: a manager
 approves exactly what they have seen.
 
+Nobody can cancel an approved leave here: the manager has planned with it, so they need to talk.
+
 A company that already has a system for leave can connect it here, like in ticket_store.py.
 """
 
@@ -42,6 +44,7 @@ EARLIEST = 730  # days before the leave
 
 CHANGED = "You have already sent this request, with other days. Look at your requests first."
 OVERLAP = "You already have a request for some of these days. Withdraw it first."
+TAKEN = "Some of these days are already approved. Ask only for the others, or talk to your manager."
 DECIDED = "Somebody has already decided about this request, or it was withdrawn."
 
 
@@ -186,12 +189,15 @@ class PostgresLeaveStore:
                 if sent[1:] != (first_day, last_day):
                     raise LeaveConflictError(CHANGED)
                 return
-            if self._connection.execute(
-                "SELECT 1 FROM leave_requests WHERE user_id = %s"
+            others = self._connection.execute(
+                "SELECT state FROM leave_requests WHERE user_id = %s"
                 " AND state IN ('waiting', 'approved') AND first_day <= %s AND last_day >= %s",
                 [owner, last_day, first_day],
-            ).fetchone():
-                raise WrongLeaveError(OVERLAP)
+            ).fetchall()
+            if others:
+                # Nobody can withdraw what is approved, so do not tell them to.
+                is_approved = (LeaveState.APPROVED.value,) in others
+                raise WrongLeaveError(TAKEN if is_approved else OVERLAP)
             self._connection.execute(
                 "INSERT INTO leave_requests (id, user_id, first_day, last_day)"
                 " VALUES (%s, %s, %s, %s)",

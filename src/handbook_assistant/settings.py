@@ -161,8 +161,8 @@ class Settings(BaseSettings):
     # Who approves requests for leave. Empty turns them off, because nobody would answer.
     login_leave_approvers: str = ""
 
-    # The same for a request for leave. The message must also say when: a number, a weekday or a
-    # month. So the many questions about leave do not wait.
+    # The same for a request for leave. The message must also say when: a number, a weekday, a
+    # month or a word such as "tomorrow". So the many questions about leave do not wait.
     leave_words: str = "leave, holiday, vacation, day off, days off, time off"
 
     # A session ends when the person does nothing for a time, and in any case after some hours.

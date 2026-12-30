@@ -31,6 +31,7 @@ export function confirmForm(place, what, prepared, onSent, onCancel) {
   const content = () => Object.fromEntries(inputs.map(([name, input]) => [name, input.value]));
 
   const description = element("p", "status");
+  description.id = `about-${id}`;
   const problem = element("p", "warning");
   problem.setAttribute("role", "status"); // a screen reader reads out a new text here
   const send = element("button", "main", what.send);
@@ -45,7 +46,11 @@ export function confirmForm(place, what, prepared, onSent, onCancel) {
     });
     buttons.append(cancel);
   }
-  if (what.describe) form.append(description);
+  if (what.describe) {
+    form.append(description);
+    // A screen reader reads it out together with the button, just before the person sends it.
+    send.setAttribute("aria-describedby", description.id);
+  }
   form.append(problem, buttons);
   const describe = () => (description.textContent = what.describe?.(content()) ?? "");
   describe();
