@@ -271,21 +271,30 @@ def test_nobody_ever_gets_something_that_they_may_not_read(
         assert {*got, "rules"} == READING
 
 
-def test_hidden_documents_do_not_change_the_order(connection: psycopg.Connection) -> None:
+@pytest.mark.parametrize(
+    ("texts", "hidden", "question"),
+    [
+        # Hidden pieces with the same words would change how rare each word is.
+        (["dogs and cats", "dogs", "cats, birds and fish", "a fish"], "dogs fish", "dogs or fish"),
+        # Hidden pieces about something else would change of how many pieces we count.
+        (["sugar, bread, milk", *["bread, milk"] * 3], "paper", "sugar, bread, milk"),
+    ],
+)
+def test_hidden_documents_do_not_change_the_order(
+    connection: psycopg.Connection, texts: list[str], hidden: str, question: str
+) -> None:
     store = PostgresChunkStore(connection)
-    texts = ["dogs and cats", "dogs and dogs", "cats, birds and fish", "birds", "a fish"]
-    pieces = [Chunk(text, text) for text in texts]
-    store.replace("pets.md", DOCUMENT, pieces, [[1.0, 0.0]] * 5, "english")
-    question = "dogs or fish"
-    before = store.read_as(GUEST).find_words(question, "english", 10)
+    pieces = [Chunk(f"{number}", text) for number, text in enumerate(texts)]
+    store.replace("a.md", DOCUMENT, pieces, [[1.0, 0.0]] * len(texts), "english")
+    before = find_words(store, question, "english", 100)
     assert before
-    # These would change how rare each word is.
-    hidden = [Chunk("secret", "dogs fish")] * 30
-    store.replace("managers/pets.md", DOCUMENT, hidden, [[1.0, 0.0]] * 30, "english")
+    many = [Chunk(f"hidden {number}", hidden) for number in range(40)]
+    store.replace("managers/a.md", DOCUMENT, many, [[1.0, 0.0]] * 40, "english")
     store.set_rules({**OPEN, "managers": ("managers",)})
-    assert before == store.read_as(GUEST).find_words(question, "english", 10)
-    manager = Reader(frozenset({"managers"}))
-    assert before != store.read_as(manager).find_words(question, "english", 10)
+    assert find_words(store, question, "english", 100) == before
+    # Somebody who may read them does get another result.
+    manager = store.read_as(Reader(frozenset({"managers"})))
+    assert [one.chunk for one in manager.find_words(question, "english", 100)] != before
 
 
 def test_rules_change_all_at_once(settings: Settings, connection: psycopg.Connection) -> None:

@@ -415,7 +415,38 @@ def test_upload_follow_and_delete(chunks: list[Chunk], open_page: OpenPage, fold
     jobs.take()
     jobs.finish("b #2.txt")
     expect(row(page, "Delete b #2.txt")).to_have_count(0)
-    expect(page.get_by_role("heading", name="All documents")).to_be_focused()
+    expect(page.get_by_role("heading", name="Documents that you may read")).to_be_focused()
+
+
+@pytest.mark.browser
+def test_an_editor_must_choose_who_can_read_a_new_document(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path
+) -> None:
+    (folder / "managers").mkdir()
+    store = filled_store(chunks)
+    store.set_rules({".": ("everyone",), "managers": ("managers",)})
+    page = open_page(make_service(chunks, store=store, handbook_folder=folder))
+    page.goto(f"{page.url}documents")
+    select = page.get_by_label("Folder")
+    expect(select).to_contain_text("can be read by: managers")
+    expect(select).to_have_value("")
+    expect(page.get_by_label("Choose files")).to_be_disabled()
+    check_for_everybody(page)
+
+    select.select_option("managers")
+    choose(page, ("bands.txt", b"x"))
+    expect(page.get_by_text("1 of 1 received.")).to_be_visible()
+    assert (folder / "managers" / "bands.txt").read_bytes() == b"x"
+    expect(row(page, "Delete managers/bands.txt")).to_contain_text("Waiting")
+    expect(select).to_have_value("managers")  # the list came again, and the choice is still there
+
+    # Somebody closes the folder. Then nothing may go to another one without a new choice.
+    store.set_rules({".": ("everyone",), "managers": ("others",), "people": ("managers",)})
+    (folder / "people").mkdir()
+    expect(select).to_contain_text("people")
+    expect(select).to_have_value("")
+    expect(page.get_by_label("Choose files")).to_be_disabled()
+    expect(row(page, "Delete managers/bands.txt")).to_have_count(0)
 
 
 @pytest.mark.browser
@@ -479,7 +510,7 @@ def test_documents_page_leaves_a_busy_person_alone(
     jobs.take()
     jobs.finish("0.md")
     expect(row(page, "Delete 0.md")).to_have_count(0)
-    expect(page.get_by_text("0.md is deleted.")).to_be_visible()
+    expect(page.get_by_text("0.md is no longer in the list.")).to_be_visible()
     expect(page.get_by_role("button", name="Delete z.md")).to_be_focused()
 
     # An upload takes long. In the meantime, the person deletes something and moves on.

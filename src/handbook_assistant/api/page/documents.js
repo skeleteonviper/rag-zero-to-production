@@ -145,7 +145,7 @@ function show(documents) {
     if (names.has(name)) continue;
     if (row.contains(document.activeElement)) heading.focus();
     row.remove();
-    changes.push(`${name} is deleted.`);
+    changes.push(`${name} is no longer in the list.`); // deleted, or not for us any more
   }
   documents.forEach((one, place) => {
     const old = rows.get(one.name);

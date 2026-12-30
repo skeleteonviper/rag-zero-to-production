@@ -366,6 +366,32 @@ def test_codes_do_not_reach_the_log() -> None:
 
 
 @pytest.mark.parametrize(
+    ("claims", "claim", "groups"),
+    [
+        ({"groups": ["office", "sales"]}, "groups", {"office", "sales"}),
+        ({"groups": "office"}, "groups", {"office"}),  # some services send a single text
+        ({"groups": None}, "groups", set()),
+        ({"groups": ["office", 7, None, "a\0"]}, "groups", {"office"}),
+        ({"roles": ["sales"]}, "roles", {"sales"}),
+        ({"email_verified": True}, "email", {"anna@example.com"}),
+        ({}, "email", set()),  # with some services, people can type any address
+    ],
+)
+def test_groups_decide_what_a_person_may_read(
+    open_browser: OpenBrowser,
+    login_service: LoginService,
+    sessions: FakeSessionStore,
+    claims: dict[str, Any],
+    claim: str,
+    groups: set[str],
+) -> None:
+    login_service.claims |= claims
+    browser = open_browser(login_groups_claim=claim)
+    sign_in(browser, login_service)
+    assert sessions.people[0].groups == groups
+
+
+@pytest.mark.parametrize(
     ("claims", "settings", "may_edit"),
     [
         ({"groups": ["office", "sales"]}, {}, True),
