@@ -121,7 +121,7 @@ Yes. Smaller parts must not change the result, so we prepared the handbook again
 
 ## Limits
 
-- **Everybody who can open the page can change the handbook.** That is fine while only this computer can use it. [Lesson 15](../../README.md#lessons) adds a login.
+- **Everybody who can open the page can change the handbook.** That is fine while only this computer can use it. [Lesson 15](../15_login/README.md) adds a login.
 - **One document after the other.** A small one waits behind a large one. On a server with a strong model or a hosted one, this is a matter of seconds.
 - **Nobody restarts a crashed worker automatically.** Lesson 23 does this. Until then, the page tells you when no worker is running.
 - **After a crash, a document starts from its beginning**, also when it was almost ready.
@@ -136,4 +136,4 @@ Yes. Smaller parts must not change the result, so we prepared the handbook again
 2. Give a text file a name that ends with `.pdf`, and upload it. What does the page say, and does the worker try again?
 3. Upload a large document, and ask a question while it is prepared. How much longer does the answer take?
 
-**Next:** Lesson 15 adds a login, so that not everybody can read and change everything.
+**Next:** [Lesson 15](../15_login/README.md) adds a login, so that not everybody can read and change everything.

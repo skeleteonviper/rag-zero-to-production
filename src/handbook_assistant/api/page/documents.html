@@ -15,10 +15,16 @@
       <h1>Documents</h1>
       <p>Everything that the assistant knows comes from these.</p>
       <nav><a href="/">Back to the questions</a></nav>
+      <!-- An ordinary form, so it also works when a script fails. -->
+      <form class="account" method="post" action="/logout">
+        <span id="user"></span>
+        <button type="submit">Sign out</button>
+      </form>
     </header>
 
     <main>
-      <section aria-labelledby="add">
+      <!-- Only for people who may change the documents. The server checks that too. -->
+      <section id="editing" aria-labelledby="add" hidden>
         <h2 id="add">Add or replace a document</h2>
         <label for="files">Choose files</label>
         <input type="file" id="files" multiple disabled aria-describedby="kinds">

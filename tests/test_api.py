@@ -10,12 +10,19 @@ from typing import Any
 import httpx
 import pytest
 import uvicorn
-from fastapi.testclient import TestClient
 
-from api_support import FakeConversationStore, SlowModel, make_service, running, wait_until
+from api_support import (
+    OWN_PAGE,
+    FakeConversationStore,
+    FakeSessionStore,
+    SlowModel,
+    make_service,
+    running,
+    visit,
+    wait_until,
+)
 from handbook_assistant import cli
 from handbook_assistant.api import server
-from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, ModelError
@@ -26,13 +33,6 @@ from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_sto
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
 STREAM = "/api/v1/answers/stream"
-
-
-def visit(service: QuestionService) -> TestClient:
-    """A visitor who gets the reply that a real one would get, also after a mistake in our code."""
-    return TestClient(
-        create_app(service), base_url="http://127.0.0.1", raise_server_exceptions=False
-    )
 
 
 def read_events(text: str) -> list[tuple[str, Any]]:
@@ -229,6 +229,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         borrow_store,
         lambda: nullcontext(conversations),
         lambda: nullcontext(FakeJobStore()),
+        lambda: nullcontext(FakeSessionStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),
@@ -363,7 +364,11 @@ def test_deleting_while_the_model_writes_is_no_problem(chunks: list[Chunk]) -> N
 def test_pages_arrive_early_and_a_person_who_leaves_frees_the_place(chunks: list[Chunk]) -> None:
     model = SlowModel()
     service = make_service(chunks, model, questions_at_once=1)
-    with running(service) as address, httpx.Client(base_url=address, timeout=20) as client:
+    signed_in: Any = {"cookies": {"handbook": "anna"}, "headers": OWN_PAGE}
+    with (
+        running(service) as address,
+        httpx.Client(base_url=address, timeout=20, **signed_in) as client,
+    ):
         with client.stream("POST", STREAM, json=QUESTION) as reply:
             lines = reply.iter_lines()
             assert "event: pages" in lines  # the model has not finished

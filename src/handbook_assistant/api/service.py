@@ -27,6 +27,7 @@ from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.model_service import open_client
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match
+from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ class QuestionService:
         borrow_store: Callable[[], AbstractContextManager[ChunkStore]],
         borrow_conversations: Callable[[], AbstractContextManager[ConversationStore]],
         borrow_jobs: Callable[[], AbstractContextManager[JobStore]],
+        borrow_sessions: Callable[[], AbstractContextManager[SessionStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -48,6 +50,7 @@ class QuestionService:
         self._settings = settings
         self._borrow_store = borrow_store
         self._borrow_conversations = borrow_conversations
+        self._borrow_sessions = borrow_sessions
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
         self._embedding_model = embedding_model
         self._reranker = reranker
@@ -68,27 +71,44 @@ class QuestionService:
         finally:
             self._free_places.release()
 
+    def sign_in(self, person: Person, old_token: str | None) -> str:
+        """Start a new session, and return its token. The old one of this browser ends."""
+        with self._borrow_sessions() as store:
+            if old_token:
+                store.end(old_token)
+            return store.start(person)
+
+    def find_user(self, token: str, is_active: bool) -> User | None:
+        """Return who is signed in with this token. An active person stays signed in."""
+        with self._borrow_sessions() as store:
+            return store.user(token, is_active=is_active)
+
+    def sign_out(self, token: str) -> None:
+        """End the session."""
+        with self._borrow_sessions() as store:
+            store.end(token)
+
     def conversations(self) -> AbstractContextManager[ConversationStore]:
         """Borrow a connection to start, read or delete a conversation."""
         return self._borrow_conversations()
 
-    def understand(self, conversation_id: UUID | None, question: str) -> str:
+    def understand(self, owner: UUID, conversation_id: UUID | None, question: str) -> str:
         """Before step 2: complete a follow-up question with the help of its conversation."""
         if conversation_id is None:
             return question
         with self._borrow_conversations() as store:
-            stored = store.exchanges(conversation_id, last=EXCHANGES_TO_READ)
+            stored = store.exchanges(owner, conversation_id, last=EXCHANGES_TO_READ)
         # The completed questions, because "And in Vienna?" would not help with the next one.
         earlier = [Exchange(one.understood_as, one.answer.text) for one in stored]
         return complete_question(self._chat_model, earlier, question)
 
-    def remember(self, conversation_id: UUID | None, exchange: StoredExchange) -> None:
+    def remember(self, owner: UUID, conversation_id: UUID | None, exchange: StoredExchange) -> None:
         """At the end: keep the answer, if the question belongs to a conversation."""
         if conversation_id is None:
             return
         try:
             with self._borrow_conversations() as store:
-                store.add(conversation_id, exchange)
+                store.add(owner, conversation_id, exchange)
         except UnknownConversationError:
             pass  # deleted while the model still wrote, so there is nothing to keep
         except DatabaseError as error:
@@ -110,11 +130,13 @@ class QuestionService:
         return write_answer(self._chat_model, question, matches, typed)
 
     def check_ready(self) -> None:
-        """Raise an error when we could not search, keep conversations or accept documents."""
+        """Raise an error when we could not do everything that needs the database."""
         with self._open_search():
             pass  # opening it already checks the database and the stored handbook
         with self._borrow_conversations() as store:
             store.check_ready()
+        with self._borrow_sessions() as sessions:
+            sessions.check_ready()
         self.library.check_ready()
 
     @contextmanager
@@ -130,9 +152,9 @@ class QuestionService:
 @contextmanager
 def open_service(settings: Settings) -> Iterator[QuestionService]:
     """Open everything that the requests share, and close it when the server stops."""
-    # One connection for each question, and two more for everything else, such as the health check
-    # and the list of documents. Those only need it for a moment.
-    connections = settings.questions_at_once + 2
+    # One connection for each question, and four more for everything else, such as finding out who
+    # is signed in, and the list of documents. Those only need it for a moment.
+    connections = settings.questions_at_once + 4
     with (
         open_client(settings) as client,
         open_pool(settings, connections) as pool,
@@ -142,6 +164,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_chunk_store(pool, settings),
             lambda: borrow_conversation_store(pool, settings),
             lambda: borrow_job_store(pool, settings),
+            lambda: borrow_session_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

@@ -19,8 +19,11 @@ from handbook_assistant.errors import (
     BusyError,
     DocumentNameError,
     DocumentTooLargeError,
+    ForeignRequestError,
     HandbookAssistantError,
     ModelError,
+    NotAllowedError,
+    NotSignedInError,
     SameNameError,
     StorageError,
     UnknownConversationError,
@@ -52,6 +55,15 @@ REFUSED_DOCUMENTS: dict[type[Exception], HTTPStatus] = {
 
 def describe(error: Exception) -> ProblemOut:
     """Return what the person may know about this error, and write the rest to the log."""
+    if isinstance(error, NotSignedInError):
+        detail = "You are not signed in any more. Load this page again to sign in."
+        return _problem(HTTPStatus.UNAUTHORIZED, detail)
+    if isinstance(error, NotAllowedError):
+        log.warning("Refused: %s", error)
+        return _problem(HTTPStatus.FORBIDDEN, "You may read the documents, but not change them.")
+    if isinstance(error, ForeignRequestError):
+        log.warning("Refused: %s", error)
+        return _problem(HTTPStatus.FORBIDDEN, "This request does not come from our own page.")
     if isinstance(error, UnknownConversationError):
         return _problem(HTTPStatus.NOT_FOUND, "This conversation does not exist any more.")
     if isinstance(error, UnknownDocumentError):
@@ -84,23 +96,21 @@ def add_problem_handlers(app: FastAPI) -> None:
     # "async" keeps these in the main thread: they do no slow work.
     @app.exception_handler(HandbookAssistantError)
     async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
-        problem = describe(error)
-        may_try_again = problem.status == HTTPStatus.SERVICE_UNAVAILABLE
-        return _reply(problem, {"Retry-After": str(TRY_AGAIN_AFTER)} if may_try_again else None)
+        return reply(describe(error))
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, error: Exception) -> JSONResponse:
-        return _reply(OUR_MISTAKE)  # the server itself writes this error to the log
+        return reply(OUR_MISTAKE)  # the server itself writes this error to the log
 
     @app.exception_handler(ClientDisconnect)
     async def _person_left(request: Request, error: ClientDisconnect) -> JSONResponse:
         # Nobody reads this reply. It only keeps a normal event out of the list of errors.
         log.info("Somebody left before their upload was complete.")
-        return _reply(_problem(HTTPStatus.BAD_REQUEST, "The upload is not complete."))
+        return reply(_problem(HTTPStatus.BAD_REQUEST, "The upload is not complete."))
 
     @app.exception_handler(HTTPException)
     async def _wrong_address(request: Request, error: HTTPException) -> JSONResponse:
-        return _reply(_problem(HTTPStatus(error.status_code), error.detail), error.headers)
+        return reply(_problem(HTTPStatus(error.status_code), error.detail), error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _wrong_input(request: Request, error: RequestValidationError) -> JSONResponse:
@@ -114,14 +124,17 @@ def add_problem_handlers(app: FastAPI) -> None:
             for problem in error.errors()
         ]
         problem = _problem(HTTPStatus.UNPROCESSABLE_ENTITY, "Please correct your request.")
-        return _reply(problem.model_copy(update={"errors": errors}))
+        return reply(problem.model_copy(update={"errors": errors}))
 
 
 def _problem(status: HTTPStatus, detail: str) -> ProblemOut:
     return ProblemOut(title=status.phrase, status=status, detail=detail)
 
 
-def _reply(problem: ProblemOut, headers: Any = None) -> JSONResponse:
+def reply(problem: ProblemOut, headers: Any = None) -> JSONResponse:
+    """Send a problem in the standard format."""
+    if problem.status == HTTPStatus.SERVICE_UNAVAILABLE:
+        headers = {"Retry-After": str(TRY_AGAIN_AFTER)}
     return JSONResponse(
         problem.model_dump(mode="json", exclude_none=True),
         problem.status,

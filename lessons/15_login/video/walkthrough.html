@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 15 walkthrough: Login</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 15: Login</b><div id="steps"><span>1 Problem</span><span>2 Sign in</span><span>3 Guard</span><span>4 See it</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">Whoever opens the page can do everything</div><div class="sub">read every answer, delete the whole handbook</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">Our own table of passwords?</div><div class="sub">safe storage, forgotten passwords, second factor, people who leave</div></div>
+</div>
+
+<!-- 2. The company's login service says who it is -->
+<div class="scene" id="signin">
+  <div>
+    <div class="label" style="left:20px;top:0px">Login service</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">the person types</div><div class="sub">the password here</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">a code</div><div class="sub">works only once</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:44px;width:344px;height:180px"><div class="big good" style="font-size:36px">a signed note</div><div class="sub">says who it is</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Our server</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">check the note</div><div class="sub">signature, age, for us?</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">start a session</div><div class="sub">in the database</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">a random text</div><div class="sub">in a cookie</div></div>
+  </div>
+</div>
+
+<!-- 3. A guard in front of everything -->
+<div class="scene" id="guard">
+  <table><tr><th>Who asks</th><th>What happens</th></tr>
+    <tr class=""><td>nobody is signed in</td><td>to the login, and then back</td></tr>
+    <tr class=""><td>Ben wants to delete a document</td><td>refused: he may only read</td></tr>
+    <tr class="on" data-in="1:0"><td>Ben opens a conversation of Anna</td><td>as if it did not exist</td></tr>
+    <tr class="on" data-in="1:0"><td>another web site uses Ben's browser</td><td>refused</td></tr>
+  </table>
+</div>
+
+<!-- 4. Who else gets in? -->
+<div class="scene" id="lies">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">A login service that lies</div><div class="sub">wrong signature, too old, for somebody else, used twice</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">Every lie ends at the login page</div><div class="sub">without a session</div></div>
+</div>
+
+<!-- 5. Ben may read, Anna may change -->
+<div class="scene" id="page">
+  <img src="../two-people.png" alt="The page with the documents twice: Ben sees only the list, and Anna can also add and delete documents" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -110px">
+</div>
+
+<!-- 6. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Never store passwords yourself</div><div class="sub">use the login that the company has</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Everything is closed, except a short list</div><div class="sub">and the server decides, not the page</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 16: document permissions</div><div class="sub">not everybody may read everything</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 15", title: "Login", line: "Who is asking?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Anyone can do everything.", say: "Until now, whoever can open the page can read every answer, and even delete the whole handbook.", seconds: 7.25 },
+    { show: "Do not store passwords yourself.", say: "We could store names and passwords ourselves. But then we also need everything around it. The company already has a service that does this well.", seconds: 10.25 }] },
+  { id: "signin", step: 2, captions: [
+    { show: "We never see the password.", say: "So the person types the password at that service. We never see it. We get a code that works once, and exchange it for a signed note.", seconds: 10 },
+    { show: "After that, a session starts.", say: "Our server checks the note, and starts a session. The browser only gets a long random text, in a cookie that no script can read.", seconds: 9.5 }] },
+  { id: "guard", step: 3, captions: [
+    { show: "Everything needs a login.", say: "One guard stands in front of every address. Only a short list is open. So a new address is protected from its first day.", seconds: 9.5 },
+    { show: "Everybody has their own conversations.", say: "Ben cannot see the conversations of Anna. And another web site cannot send anything in his name.", seconds: 7.25 }] },
+  { id: "lies", step: 3, captions: [
+    { show: "We test with lies.", say: "It is easy to test that the right person gets in. The important question is who else does.", seconds: 7 },
+    { show: "No lie gets in.", say: "So our tests play a login service that lies in many ways. Every lie must end at the login page.", seconds: 7.75 }] },
+  { id: "page", step: 4, captions: [
+    { show: "The same page for two people.", say: "This is the same page for two people. Ben, on the left, sees the list. Anna is in the group of the editors, so she can also add and delete documents.", seconds: 11.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Use the login that exists.", say: "Remember: never store passwords yourself. Use the login that the company already has.", seconds: 7.5 },
+    { show: "Close everything first.", say: "Close everything, and open only what must be open.", seconds: 4.75 },
+    { show: "Next, lesson 16: document permissions.", say: "Next, in lesson sixteen, people get answers only from the documents that they may read.", seconds: 7 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

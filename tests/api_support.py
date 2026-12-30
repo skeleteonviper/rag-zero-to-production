@@ -1,6 +1,7 @@
 """Helpers for the tests of the web API and the pages."""
 
 import socket
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -9,15 +10,52 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import uvicorn
+from fastapi.testclient import TestClient
 
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.chat_model import ChatModel
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import UnknownConversationError
+from handbook_assistant.errors import BlockedUserError, UnknownConversationError
+from handbook_assistant.session_store import Person, User
 from handbook_assistant.settings import Settings
 from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
+
+# Two people, and the tokens of their sessions. Anna may change documents.
+ANNA = User(uuid4(), "Anna Berg", "anna@example.com", may_edit=True)
+BEN = User(uuid4(), "Ben Costa", "ben@example.com", may_edit=False)
+
+# What a browser sends along when our own page asks for something.
+OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
+
+
+class FakeSessionStore:
+    """Keeps sessions in memory. Anna and Ben are already signed in."""
+
+    def __init__(self) -> None:
+        self.sessions = {"anna": ANNA, "ben": BEN}
+        self.people: list[Person] = []  # who has signed in since then
+        self.blocked: set[str] = set()
+        self.last_was_active = False
+
+    def check_ready(self) -> None:
+        """Memory is always ready."""
+
+    def start(self, person: Person) -> str:
+        if person.subject in self.blocked:
+            raise BlockedUserError("User 1 is blocked.")
+        self.people.append(person)
+        token = f"token-{len(self.people)}"
+        self.sessions[token] = User(uuid4(), person.name, person.email, person.may_edit)
+        return token
+
+    def user(self, token: str, *, is_active: bool) -> User | None:
+        self.last_was_active = is_active
+        return self.sessions.get(token)
+
+    def end(self, token: str) -> None:
+        self.sessions.pop(token, None)
 
 
 class FakeConversationStore:
@@ -25,27 +63,31 @@ class FakeConversationStore:
 
     def __init__(self) -> None:
         self.conversations: dict[UUID, list[StoredExchange]] = {}
+        self.owners: dict[UUID, UUID] = {}
 
     def check_ready(self) -> None:
         """Memory is always ready."""
 
-    def create(self) -> UUID:
+    def create(self, owner: UUID) -> UUID:
         conversation_id = uuid4()
+        self.owners[conversation_id] = owner
         self.conversations[conversation_id] = []
         return conversation_id
 
-    def exchanges(self, conversation_id: UUID, last: int | None = None) -> list[StoredExchange]:
-        return self._find(conversation_id)[-last if last else 0 :]
+    def exchanges(
+        self, owner: UUID, conversation_id: UUID, last: int | None = None
+    ) -> list[StoredExchange]:
+        return self._find(owner, conversation_id)[-last if last else 0 :]
 
-    def add(self, conversation_id: UUID, exchange: StoredExchange) -> None:
-        self._find(conversation_id).append(exchange)
+    def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
+        self._find(owner, conversation_id).append(exchange)
 
-    def delete(self, conversation_id: UUID) -> None:
-        self._find(conversation_id)
+    def delete(self, owner: UUID, conversation_id: UUID) -> None:
+        self._find(owner, conversation_id)
         del self.conversations[conversation_id]
 
-    def _find(self, conversation_id: UUID) -> list[StoredExchange]:
-        if conversation_id not in self.conversations:
+    def _find(self, owner: UUID, conversation_id: UUID) -> list[StoredExchange]:
+        if conversation_id not in self.conversations or self.owners[conversation_id] != owner:
             raise UnknownConversationError
         return self.conversations[conversation_id]
 
@@ -55,6 +97,7 @@ def make_service(
     answer: str | Exception | ChatModel = "On Fridays [1]",
     store: FakeChunkStore | None = None,
     jobs: FakeJobStore | None = None,
+    sessions: FakeSessionStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -63,14 +106,32 @@ def make_service(
     model = FakeChatModel(answer) if isinstance(answer, str | Exception) else answer
     conversations = FakeConversationStore()
     open_jobs = jobs or FakeJobStore()
+    open_sessions = sessions or FakeSessionStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
         lambda: nullcontext(conversations),
         lambda: nullcontext(open_jobs),
+        lambda: nullcontext(open_sessions),
         FakeEmbeddingModel(),
         None,
         model,
+    )
+
+
+def visit(service: QuestionService, session: str = "anna") -> TestClient:
+    """A visitor who is signed in, and uses our own page.
+
+    They get the reply that a real one would get, also after a mistake in our code.
+    """
+    address = "http://127.0.0.1"
+    return TestClient(
+        create_app(service, Settings(), address),
+        base_url=address,
+        headers=OWN_PAGE,
+        cookies={"handbook": session},
+        raise_server_exceptions=False,
+        follow_redirects=False,
     )
 
 
@@ -90,16 +151,20 @@ class SlowModel:
 
 
 @contextmanager
-def running(service: QuestionService) -> Iterator[str]:
-    """Run a real server at a free address, and stop it after the test."""
+def running(service: QuestionService, name: str = "127.0.0.1", port: int = 0) -> Iterator[str]:
+    """Run a real server, and stop it after the test. Port 0 means any free one."""
     with socket.socket() as place:
-        place.bind(("127.0.0.1", 0))
-        web = uvicorn.Server(uvicorn.Config(create_app(service), log_config=None))
+        if sys.platform != "win32":  # allow the same port again at once. Windows always does
+            place.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        place.bind(("127.0.0.1", port))
+        address = f"http://{name}:{place.getsockname()[1]}"
+        app = create_app(service, Settings(), address)
+        web = uvicorn.Server(uvicorn.Config(app, log_config=None))
         thread = threading.Thread(target=web.run, kwargs={"sockets": [place]})
         thread.start()
         try:
             wait_until(lambda: web.started)
-            yield f"http://127.0.0.1:{place.getsockname()[1]}"
+            yield address
         finally:
             web.should_exit = True
             thread.join(20)

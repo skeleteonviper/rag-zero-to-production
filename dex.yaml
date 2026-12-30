@@ -1,0 +1,41 @@
+# The login service for your own computer: Dex, a small free program that works like the login of a
+# company. A real installation does not use this file, but the company's own service (see README).
+#
+# Everybody can read this file, so these passwords and the secret protect nothing. The application
+# refuses them when other computers can open the page.
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory # forget everything at a restart
+web:
+  http: 0.0.0.0:5556 # inside the container. compose.yaml lets only this computer in
+
+oauth2:
+  skipApprovalScreen: true # do not ask "may this application see your name?"
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported: ["S256"]
+
+staticClients:
+  - id: handbook
+    name: Handbook assistant
+    secret: only-for-this-computer
+    # Dex sends people back only to these addresses. The second one is for a copy next to the first,
+    # and the third one for our tests. "handbook serve --port 9000" needs another line here.
+    redirectURIs:
+      - http://localhost:8000/login/callback
+      - http://localhost:8001/login/callback
+      - http://localhost:8002/login/callback
+
+# Two people to try it with. Both have the password: try-the-handbook
+enablePasswordDB: true
+staticPasswords:
+  - email: anna@example.com
+    username: Anna Berg
+    userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b01
+    hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
+    groups: ["handbook-editors"] # may change the documents
+  - email: ben@example.com
+    username: Ben Costa
+    userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b02
+    hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
+    groups: []

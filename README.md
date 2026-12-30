@@ -23,7 +23,7 @@ This is the destination. The Status column below shows what exists today.
 
 ## Use the application
 
-This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database, and [Ollama](https://ollama.com) with two free models.
+This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database and a login service, and [Ollama](https://ollama.com) with two free models.
 
 **On a Mac?** With an Apple chip, you need macOS 14 or newer. With an Intel chip, set `RERANKER_PROVIDER=none` and `SEARCH_LIMIT=5` in `.env` (see below), or use a hosted reranker.
 
@@ -45,7 +45,7 @@ The last command reads all documents in `data/handbook` (PDF, Word, Markdown and
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-**Or start the chat page,** and open http://127.0.0.1:8000 in your browser:
+**Or start the chat page,** and open http://localhost:8000 in your browser. Sign in as `anna@example.com` with the password `try-the-handbook`. This test account only works on your own computer. [Lesson 15](lessons/15_login/README.md#use-the-login-of-your-company) shows how to use the accounts of your company:
 
 ```
 uv run handbook serve
@@ -59,7 +59,7 @@ uv run handbook serve
 uv run handbook work
 ```
 
-Other programs can ask too. http://127.0.0.1:8000/docs describes the web API for them.
+http://localhost:8000/docs describes the web API behind the pages.
 
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
 
@@ -140,7 +140,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 13 | [Conversation memory](lessons/13_conversation_memory/README.md) | "And for part-time staff?" makes no sense on its own | Done |
 | 14 | [Background processing](lessons/14_background_processing/README.md) | Big uploads block everyone else | Done |
 | | **Part 4: Make it safe** | | |
-| 15 | Login | Anyone can use it | |
+| 15 | [Login](lessons/15_login/README.md) | Anyone can use it | Done |
 | 16 | Document permissions | Anyone can read anything | |
 | 17 | Defending against attacks | Harmful text hidden in documents, abuse, leaked secrets | |
 | 18 | Privacy | Personal data stays in logs and history for ever | |

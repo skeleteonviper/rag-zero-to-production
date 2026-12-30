@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.14.0"
+version = "0.15.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,6 +21,9 @@ dependencies = [
     # Runs the small reranker. It does not exist for Macs with an Intel chip. There, everything
     # else works, with RERANKER_PROVIDER=none or a hosted reranker.
     "fastembed>=0.10; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "authlib>=1.10.0",         # the login: talks to the login service, and checks its answers
+    "httpx2>=2.18.4",          # the web client that Authlib uses. FastAPI's test client needs it too
+    "itsdangerous>=2.2",       # signs the cookie of a login in progress
 ]
 
 [project.scripts]
@@ -31,7 +34,7 @@ handbook = "handbook_assistant.cli:main"
 # Tools for developers. People who only run the application do not need them.
 dev = [
     "axe-playwright-python>=0.1.4", # finds what people with a disability could not use
-    "httpx2>=2.0", # FastAPI's test client needs it
+    "joserfc>=1.8.0", # signs the notes of the fake login service
     "mypy>=1.19",
     "playwright>=1.50", # opens the chat page in a real browser
     "pytest>=9.0",
@@ -81,7 +84,7 @@ testpaths = ["tests"]
 pythonpath = ["tests"] # lets tests import support.py and api_support.py
 markers = [
     "browser: needs Chrome or Edge on this computer",
-    "database: needs the real database in Docker",
+    "database: needs the programs in compose.yaml: the database and the login service",
 ]
 # Fail when less than 90% of the application is covered by tests.
 addopts = "--import-mode=importlib --strict-markers --cov=handbook_assistant --cov-branch --cov-fail-under=90"

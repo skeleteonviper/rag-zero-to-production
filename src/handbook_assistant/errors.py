@@ -53,6 +53,30 @@ class UnknownConversationError(HandbookAssistantError):
     """There is no conversation with this id. Perhaps somebody has deleted it."""
 
 
+class LoginError(HandbookAssistantError):
+    """The login service gave an answer that we do not accept."""
+
+
+class BlockedUserError(HandbookAssistantError):
+    """This person may not use the assistant any more."""
+
+
+class UnknownUserError(HandbookAssistantError):
+    """There is no user with this id."""
+
+
+class NotSignedInError(HandbookAssistantError):
+    """This needs a login, and there is none, or it has ended."""
+
+
+class NotAllowedError(HandbookAssistantError):
+    """The person is signed in, but has no right to do this."""
+
+
+class ForeignRequestError(HandbookAssistantError):
+    """Another web site tried to change something in the name of a person."""
+
+
 class BusyError(HandbookAssistantError):
     """Too many people are asking at the same moment."""
 

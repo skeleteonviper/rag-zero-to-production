@@ -56,12 +56,14 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Chat page tried with a real screen reader, and in Firefox and Safari. So far: prepared for them, and tested in Chrome (before launch)
 - [x] Follow-up questions are understood, and we measure how well (13)
 - [x] Conversations are kept, and a person can delete them (13)
-- [ ] Each conversation belongs to a user, and nobody else can read it (15)
+- [x] Each conversation belongs to a user, and nobody else can read it (15)
 - [x] Large uploads run in the background, are tried again safely, and show progress (14)
 - [x] A deleted document leaves the search at once, without waiting for other work (14)
 
 **Security and privacy**
-- [ ] Login on everything except health checks (15)
+- [x] Login with the company's own accounts on everything except health checks (15)
+- [x] Only chosen people may change documents, and a person can be shut out at once (15)
+- [ ] Login tried with Google, Microsoft or Okta. So far: with Dex for real, and with a service that lies (when we have an account)
 - [ ] Permissions applied inside the search itself, with tests that try to leak data (16)
 - [ ] Defences against hidden instructions in documents, tested with real attempts (17)
 - [ ] Limits on request size, rate and usage (17)

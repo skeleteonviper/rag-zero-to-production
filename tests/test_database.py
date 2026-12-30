@@ -10,18 +10,18 @@ from contextlib import ExitStack, closing
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
-from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from api_support import wait_until
+from api_support import visit, wait_until
 from handbook_assistant import cli
 from handbook_assistant.answer_check import check_answer
-from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import open_service
 from handbook_assistant.chunk_store import (
     PostgresChunkStore,
@@ -33,12 +33,14 @@ from handbook_assistant.database import connect, open_pool
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import (
+    BlockedUserError,
     DatabaseError,
     DocumentError,
     ModelError,
     UnknownConversationError,
 )
 from handbook_assistant.job_store import Job, PostgresJobStore
+from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
 from handbook_assistant.worker import work, work_once
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
@@ -523,29 +525,138 @@ def test_second_worker_waits_for_the_first(
         assert jobs.jobs()["pets.md"].attempts == 1
 
 
-def test_conversations_are_kept_and_deleted(connection: psycopg.Connection) -> None:
+def person(subject: str, **about: Any) -> Person:
+    """Somebody who comes from the login service."""
+    anna = Person("https://login.example.com", subject, "Anna", "anna@example.com", may_edit=True)
+    return replace(anna, **about)
+
+
+def sign_in(connection: psycopg.Connection, settings: Settings, subject: str) -> UUID:
+    """Return the id of a user who has just signed in."""
+    sessions = PostgresSessionStore(connection, settings)
+    user = sessions.user(sessions.start(person(subject)), is_active=True)
+    assert user
+    return user.id
+
+
+def test_conversations_are_kept_and_deleted(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
     store = PostgresConversationStore(connection)
-    first, second = store.create(), store.create()
+    anna, ben = (sign_in(connection, settings, subject) for subject in "12")
+    first, second = store.create(anna), store.create(anna)
     # "\u0000" is the character that PostgreSQL refuses in texts. A model could write it.
     answer = check_answer("dogs?", "On 9 Fridays [1][7]\0", PIECES)
     exchanges = [StoredExchange(f"dogs {number}?", "dogs?", answer) for number in range(4)]
     for exchange in exchanges:
-        store.add(first, exchange)
-    store.add(second, exchanges[0])
+        store.add(anna, first, exchange)
+    store.add(anna, second, exchanges[0])
 
-    kept = store.exchanges(first)
+    kept = store.exchanges(anna, first)
     assert [one.question for one in kept] == ["dogs 0?", "dogs 1?", "dogs 2?", "dogs 3?"]
-    assert [one.question for one in store.exchanges(first, last=2)] == ["dogs 2?", "dogs 3?"]
+    assert [one.question for one in store.exchanges(anna, first, last=2)] == ["dogs 2?", "dogs 3?"]
     # Everything comes back, only without the text that did not pass our check.
     assert kept[0].answer == replace(answer, model_text="")
     assert kept[0].answer.unknown_numbers == ["9"]
 
-    store.delete(first)
-    assert len(store.exchanges(second)) == 1
+    store.delete(anna, first)
+    assert len(store.exchanges(anna, second)) == 1
     assert connection.execute("SELECT count(*) FROM exchanges").fetchone() == (1,)
-    for use in (store.exchanges, store.delete, lambda gone: store.add(gone, exchanges[0])):
-        with pytest.raises(UnknownConversationError):
-            use(first)
+    # One that is deleted, and one of somebody else, look the same.
+    uses = (store.exchanges, store.delete, lambda who, gone: store.add(who, gone, exchanges[0]))
+    for owner, conversation in ((anna, first), (ben, second)):
+        for use in uses:
+            with pytest.raises(UnknownConversationError):
+                use(owner, conversation)
+    assert len(store.exchanges(anna, second)) == 1
+
+
+def test_a_session_ends(connection: psycopg.Connection, settings: Settings) -> None:
+    store = PostgresSessionStore(connection, settings)
+    token = store.start(person("1"))
+    user = store.user(token, is_active=True)
+    assert user and (user.name, user.may_edit) == ("Anna", True)
+    assert store.user("another token", is_active=True) is None
+    # A stolen copy of the database does not contain the token.
+    kept = connection.execute("SELECT token_hash FROM sessions").fetchone()
+    assert kept and token.encode() not in kept[0]
+
+    # Using it keeps it alive.
+    connection.execute("UPDATE sessions SET last_used_at = now() - interval '29 minutes'")
+    just_used = "SELECT last_used_at > now() - interval '1 minute' FROM sessions"
+    for is_active in (False, True):  # a page that only looks for news does not count
+        assert store.user(token, is_active=is_active)
+        assert connection.execute(just_used).fetchone() == (is_active,)
+
+    # It ends after a time without use, and in any case after some hours.
+    for column, time_ago in (("last_used_at", "31 minutes"), ("created_at", "481 minutes")):
+        token = store.start(person("1"))
+        connection.execute(f"UPDATE sessions SET {column} = now() - interval '{time_ago}'")  # noqa: S608
+        assert store.user(token, is_active=True) is None
+    store.start(person("1"))  # this also removes the ended ones
+    assert connection.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
+
+    token = store.start(person("1"))
+    store.end(token)
+    store.end(token)  # twice is fine
+    assert store.user(token, is_active=True) is None
+
+
+def test_an_active_person_stays_signed_in_with_the_shortest_limit(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresSessionStore(
+        connection, settings.model_copy(update={"session_idle_minutes": 1})
+    )
+    token = store.start(person("1"))
+    for _ in range(3):
+        connection.execute(
+            "UPDATE sessions SET last_used_at = last_used_at - interval '40 seconds'"
+        )
+        assert store.user(token, is_active=True)
+
+
+def test_a_person_stays_the_same_user(connection: psycopg.Connection, settings: Settings) -> None:
+    store = PostgresSessionStore(connection, settings)
+    # A new name and address, but the same number at the same login service.
+    store.start(person("1"))
+    store.start(person("1", name="Anna Berg", email="berg@example.com"))
+    # The same address, but somebody else. Then the same number at another login service.
+    store.start(person("2"))
+    store.start(person("1", issuer="https://other.example.com"))
+    assert [(one.name, one.email) for one in store.accounts()] == [
+        ("Anna", "anna@example.com"),
+        ("Anna", "anna@example.com"),
+        ("Anna Berg", "berg@example.com"),
+    ]
+
+
+def test_a_blocked_user_is_out_at_once(
+    connection: psycopg.Connection,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = PostgresSessionStore(connection, settings)
+    token = store.start(person("1"))
+    user = store.user(token, is_active=True)
+    assert user
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+
+    assert cli.main(["block", str(user.id)]) == 0
+    assert "blocked" in capsys.readouterr().out
+    assert store.user(token, is_active=True) is None
+    with pytest.raises(BlockedUserError):
+        store.start(person("1"))
+
+    assert cli.main(["unblock", str(user.id)]) == 0
+    assert store.user(token, is_active=True) is None  # the old session does not come back
+    assert store.user(store.start(person("1")), is_active=True)
+    capsys.readouterr()
+    assert cli.main(["users"]) == 0
+    assert "Anna <anna@example.com>" in capsys.readouterr().out
+    assert cli.main(["block", str(uuid4())]) == 1
+    assert "There is no user" in capsys.readouterr().err
 
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
@@ -569,7 +680,7 @@ def test_a_conversation_over_the_real_web_api(
     )
     options = {"embedding_model_name": "test-model", "reranker_provider": "none"}
     with open_service(settings.model_copy(update=options)) as service:
-        client = TestClient(create_app(service), base_url="http://127.0.0.1")
+        client = visit(service, service.sign_in(person("1"), None))
         conversation_id = client.post("/api/v1/conversations").json()["id"]
         for question in ("Dogs?", "And now?"):
             body = {"question": question, "conversation_id": conversation_id}

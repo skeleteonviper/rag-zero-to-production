@@ -48,6 +48,16 @@ nav {
   margin-top: 0.5rem;
 }
 
+/* The name of the person, and the button to sign out. */
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere; /* a long name must not make the page wider than a phone */
+}
+
 a {
   display: inline-block;
   padding: 0.3rem 0; /* large enough for a finger */
@@ -180,7 +190,8 @@ progress {
 
 /* --- Buttons and the form --- */
 
-button {
+button,
+.button {
   min-height: 2.75rem; /* large enough for a finger */
   padding: 0.5rem 1rem;
   border: 1px solid var(--line);
@@ -189,6 +200,15 @@ button {
   color: var(--ink);
   font: inherit;
   cursor: pointer;
+}
+
+/* A link that looks like a button. */
+.button {
+  padding: 0.6rem 1.25rem;
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--on-main);
+  text-decoration: none;
 }
 
 button:hover {
@@ -224,7 +244,7 @@ button:hover {
   text-align: left;
 }
 
-form {
+#ask {
   position: sticky;
   bottom: 0;
   padding: 0.75rem 0 1rem;
@@ -269,7 +289,7 @@ textarea {
     scroll-padding-bottom: 0;
   }
 
-  form {
+  #ask {
     position: static;
   }
 }

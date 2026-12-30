@@ -9,4 +9,5 @@ def log_with_time() -> None:
     logging.basicConfig(
         format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO, force=True
     )
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # it reports every request to a model
+    for name in ("httpx", "httpx2"):  # they report every request to a model or the login service
+        logging.getLogger(name).setLevel(logging.WARNING)

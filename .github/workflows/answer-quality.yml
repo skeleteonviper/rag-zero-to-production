@@ -42,7 +42,7 @@ jobs:
           done
       - name: Start the database, create its tables and store the handbook
         run: |
-          docker compose up --detach --wait
+          docker compose up --detach --wait database
           uv run alembic upgrade head
           uv run handbook ingest
       # The report stays visible on the page of this run, also when something goes wrong.

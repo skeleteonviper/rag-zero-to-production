@@ -36,25 +36,28 @@ class ConversationStore(Protocol):
     """Anything that can keep conversations. Fast tests use a fake one.
 
     Functions that take an id raise UnknownConversationError when there is no such conversation.
+    They do the same when it belongs to somebody else: nobody should find out that it exists.
     """
 
     def check_ready(self) -> None:
         """Raise an error when conversations cannot be kept."""
         ...
 
-    def create(self) -> UUID:
-        """Start a new conversation, and return its id."""
+    def create(self, owner: UUID) -> UUID:
+        """Start a new conversation of this user, and return its id."""
         ...
 
-    def exchanges(self, conversation_id: UUID, last: int | None = None) -> list[StoredExchange]:
+    def exchanges(
+        self, owner: UUID, conversation_id: UUID, last: int | None = None
+    ) -> list[StoredExchange]:
         """Return the exchanges, oldest first: all of them, or only the last ones."""
         ...
 
-    def add(self, conversation_id: UUID, exchange: StoredExchange) -> None:
+    def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
         """Add an exchange at the end."""
         ...
 
-    def delete(self, conversation_id: UUID) -> None:
+    def delete(self, owner: UUID, conversation_id: UUID) -> None:
         """Delete a conversation and all its exchanges for good."""
         ...
 
@@ -70,20 +73,23 @@ class PostgresConversationStore:
         with explain_problems(), self._connection.transaction():
             self._connection.execute("SELECT FROM exchanges LIMIT 1")
 
-    def create(self) -> UUID:
-        """Start a new conversation, and return its id."""
-        conversation_id = uuid4()  # random, so nobody can guess the id of another person
+    def create(self, owner: UUID) -> UUID:
+        """Start a new conversation of this user, and return its id."""
+        conversation_id = uuid4()
         with explain_problems(), self._connection.transaction():
             self._connection.execute(
-                "INSERT INTO conversations (id) VALUES (%s)", [conversation_id]
+                "INSERT INTO conversations (id, user_id) VALUES (%s, %s)", [conversation_id, owner]
             )
         return conversation_id
 
-    def exchanges(self, conversation_id: UUID, last: int | None = None) -> list[StoredExchange]:
+    def exchanges(
+        self, owner: UUID, conversation_id: UUID, last: int | None = None
+    ) -> list[StoredExchange]:
         """Return the exchanges, oldest first: all of them, or only the last ones."""
         with explain_problems(), self._connection.transaction():
             if not self._connection.execute(
-                "SELECT 1 FROM conversations WHERE id = %s", [conversation_id]
+                "SELECT 1 FROM conversations WHERE id = %s AND user_id = %s",
+                [conversation_id, owner],
             ).fetchone():
                 raise UnknownConversationError
             rows = self._connection.execute(
@@ -97,25 +103,27 @@ class PostgresConversationStore:
             for question, understood_as, answer in reversed(rows)
         ]
 
-    def add(self, conversation_id: UUID, exchange: StoredExchange) -> None:
+    def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
         """Add an exchange at the end."""
         # What the model really wrote did not pass our check, so nobody should find it here.
         answer = ANSWER_FORMAT.dump_json(replace(exchange.answer, model_text="")).decode()
         with explain_problems(), self._connection.transaction():
-            try:
-                self._connection.execute(
-                    "INSERT INTO exchanges (conversation_id, question, understood_as, answer)"
-                    " VALUES (%s, %s, %s, %s)",
-                    [conversation_id, exchange.question, exchange.understood_as, answer],
-                )
-            except psycopg.errors.ForeignKeyViolation:
-                raise UnknownConversationError from None
+            added = self._connection.execute(
+                "INSERT INTO exchanges (conversation_id, question, understood_as, answer)"
+                # "FOR KEY SHARE" makes a delete at the same moment wait for us.
+                " SELECT id, %s, %s, %s FROM conversations WHERE id = %s AND user_id = %s"
+                " FOR KEY SHARE",
+                [exchange.question, exchange.understood_as, answer, conversation_id, owner],
+            )
+            if not added.rowcount:
+                raise UnknownConversationError
 
-    def delete(self, conversation_id: UUID) -> None:
+    def delete(self, owner: UUID, conversation_id: UUID) -> None:
         """Delete a conversation. The database removes its exchanges with it."""
         with explain_problems(), self._connection.transaction():
             deleted = self._connection.execute(
-                "DELETE FROM conversations WHERE id = %s", [conversation_id]
+                "DELETE FROM conversations WHERE id = %s AND user_id = %s",
+                [conversation_id, owner],
             )
             if not deleted.rowcount:
                 raise UnknownConversationError
