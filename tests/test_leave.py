@@ -1,5 +1,6 @@
 """Leave: a model prepares a request, the person sends it, and a manager decides."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,16 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from api_support import ANNA, BEN, FakeAuditStore, FakeLeaveStore, make_service, visit
+from api_support import (
+    ANNA,
+    BEN,
+    FakeAuditStore,
+    FakeLeaveStore,
+    FakeSessionStore,
+    make_service,
+    visit,
+)
+from handbook_assistant.access import Reader
 from handbook_assistant.answer_check import LeaveProposal
 from handbook_assistant.api.schemas import PrivacyOut
 from handbook_assistant.api.service import LEAVE_REQUESTS_PER_DAY, QuestionService
@@ -83,6 +93,9 @@ def test_the_model_prepares_the_days() -> None:
         {"first_day": "2027-02-30", "last_day": "2027-02-31"},
         {"first_day": "2025-05-03", "last_day": ""},
         {"first_day": "", "last_day": "9999-12-31"},
+        {"first_day": "9999-12-31", "last_day": ""},
+        {"first_day": "0027-05-03", "last_day": "0027-05-07"},
+        {"first_day": "", "last_day": "0001-01-01"},
     ],
 )
 def test_a_wrong_day_becomes_an_empty_field(written: dict[str, str]) -> None:
@@ -95,7 +108,16 @@ def test_a_wrong_day_becomes_an_empty_field(written: dict[str, str]) -> None:
         ("Leave from 3 to 7 May, please", "2026-05-03", "2026-05-07", "2027-05-03 2027-05-07"),
         ("Leave from 3 May, please", "2026-05-03", "", "2027-05-03 None"),
         ("Leave from 3 to 7 May 2026, please", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from 3 to 7 May 2028, please", "2026-05-03", "2026-05-07", "None None"),
         ("Leave from 3.5.26 to 7.5.26, please", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from 3. 5. 28, please", "2026-05-03", "", "None None"),
+        ("Leave from 20260503, please", "2026-05-03", "", "None None"),
+        ("Leave from 3 to 7 May 28, please", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from May 3rd, 28, please", "2026-05-03", "", "None None"),
+        ("Leave from 3 to 7 May '28, please", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from 3 to 7 in May this year", "2026-05-03", "2026-05-07", "None None"),
+        ("Leave from 20-26 May, please", "2026-05-20", "2026-05-26", "2027-05-20 2027-05-26"),
+        ("Leave until 4 January, please", "2025-12-29", "2026-01-04", "2026-12-29 2027-01-04"),
         # The day before yesterday is not meant for the next year.
         ("Leave from 28 to 29 December", "2026-12-28", "2026-12-29", "None None"),
         (
@@ -118,6 +140,9 @@ def test_in_december_a_model_forgets_the_next_year(
 
 def test_one_clear_day_is_kept() -> None:
     assert prepare({**WRITTEN, "last_day": ""}) == (date(2027, 5, 3), None)
+    assert prepare({**WRITTEN, "first_day": ""}) == (None, date(2027, 5, 7))
+    # A Saturday alone is no leave. But here, only the last day is not known yet.
+    assert prepare({"first_day": "2027-05-08", "last_day": ""}) == (date(2027, 5, 8), None)
 
 
 @pytest.mark.parametrize(
@@ -130,6 +155,7 @@ def test_one_clear_day_is_kept() -> None:
         ("holidays next week pls", True),
         ("I need a DAY-OFF tomorrow", True),
         ("Leave from Wed to Thu, please", True),
+        ("Leave from Tues to Thurs, please", True),
         ("Vacation in Aug pls", True),
         ("I am on leave because of my wedding", False),
         ("My laptop shows VPN-821", False),
@@ -301,6 +327,18 @@ def test_declining_needs_a_reason(chunks: list[Chunk]) -> None:
     (own,) = ben.get(LEAVE).json()["own"]
     assert (own["state"], own["reason"]) == ("declined", "Too many are away.")
     ask_for_leave(ben)  # the days are free again
+
+
+def test_somebody_who_is_no_manager_any_more_cannot_decide(chunks: list[Chunk]) -> None:
+    sessions = FakeSessionStore()
+    service = make_service(chunks, sessions=sessions)
+    anna, ben = visit(service), visit(service, "ben")
+    request_id = ask_for_leave(ben)
+    assert len(anna.get(LEAVE).json()["to_decide"]) == 1  # her page is open
+    sessions.sessions["anna"] = replace(sessions.sessions["anna"], reader=Reader(frozenset()))
+    assert decide(anna, request_id, True).status_code == 403
+    assert anna.get(LEAVE).json()["to_decide"] == []
+    assert ben.get(LEAVE).json()["own"][0]["state"] == "waiting"
 
 
 def test_a_reason_is_only_kept_when_it_is_needed(chunks: list[Chunk]) -> None:

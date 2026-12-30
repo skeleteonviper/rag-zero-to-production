@@ -2,7 +2,8 @@
 
 Every rule is checked when somebody presses a button, and not when they open the page. In between,
 somebody else may have been faster. The groups of a person are those of their last login. If a
-manager must lose this right at once, block them: "uv run handbook block".
+manager must lose this right at once, change the group in the login service. Then block and unblock
+them: "uv run handbook block". They have to sign in again, and we learn the new groups.
 """
 
 from collections.abc import Callable, Sequence

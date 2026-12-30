@@ -1149,7 +1149,9 @@ def test_a_person_asks_for_leave_without_the_chat(chunks: list[Chunk], open_page
     expect(page.get_by_text("The last day is before the first day.")).to_be_visible()
     page.get_by_label("Last day").fill(str(FRIDAY))
     send.click()
-    expect(page.get_by_text("waits for a manager.")).to_be_focused()
+    # The list below says "Waits for a manager.", too.
+    news = page.get_by_role("status").filter(has_text="waits for a manager.")
+    expect(news).to_be_focused()
     expect(page.get_by_label("First day")).to_have_value("")  # ready for the next one
     withdraw = page.get_by_role("button", name="Withdraw")
     page.once("dialog", lambda dialog: dialog.accept())

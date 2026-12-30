@@ -172,7 +172,6 @@ details p {
 #documents li,
 .list li {
   display: flex;
-  flex-wrap: wrap; /* on a phone, the buttons go below */
   gap: 1rem;
   align-items: center;
   justify-content: space-between;
@@ -328,6 +327,10 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.list li {
+  flex-wrap: wrap; /* on a phone, the buttons go below */
 }
 
 .list li > div:first-child {

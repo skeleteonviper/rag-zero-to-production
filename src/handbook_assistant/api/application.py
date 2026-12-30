@@ -105,10 +105,6 @@ WRONG_LEAVE: dict[int | str, dict[str, Any]] = {
 APPROVERS_ONLY: dict[int | str, dict[str, Any]] = {
     403: {"model": ProblemOut, "description": "Only a manager decides, and never about their own"}
 }
-OnlyOwn = Annotated[
-    bool,
-    Query(description="Leave out what others have sent. Then nothing about it is in the record"),
-]
 UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such document"}
 }
@@ -118,6 +114,10 @@ REFUSED_DOCUMENT: dict[int | str, dict[str, Any]] = {
     422: {"model": ProblemOut, "description": "The document is empty, or we cannot use its name"},
 }
 
+OnlyOwn = Annotated[
+    bool,
+    Query(description="Leave out what others have sent. Then nothing about it is in the record"),
+]
 
 # The most bytes of a request, except for documents. The longest is a ticket with 4,000 letters. As
 # JSON, a letter can need 12 bytes.

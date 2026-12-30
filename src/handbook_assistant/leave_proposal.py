@@ -30,15 +30,32 @@ PREPARED = (
 # Models are bad at counting days. So they get a small calendar, for "from Monday to Wednesday".
 CALENDAR_DAYS = 21
 
+# The model has probably taken the wrong year when a day is longer ago than this.
 LONG_AGO = timedelta(days=60)
+
+A_WEEK = timedelta(days=6)  # from the first to the last day
+
+MONTH = (
+    r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june"
+    r"|july|august|september|october|november|december)"
+)
 
 # Whoever asks for leave says when. "How many days of leave do I get?" has none of these, so it
 # does not wait for a second call to the model.
 WHEN = re.compile(
     r"\d|\b(today|tomorrow|next|this|christmas|easter)\b"
-    r"|\b(mon|tue|wed|thu|thur|fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)days?)\b"
-    r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june"
-    r"|july|august|september|october|november|december)\b",
+    r"|\b(mon|tues?|weds?|thu(rs?)?|fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)days?)\b"
+    rf"|\b{MONTH}\b",
+    re.IGNORECASE,
+)
+
+# The usual ways to write a year: 2027, 20270503, '27, "3 May 27", "May 3, 27", 3.5.27 or "this
+# year". It also finds too much, such as "May 26". That is harmless: then we do not touch the date
+# of the model.
+YEAR = re.compile(
+    r"\d{4}|['\u2018\u2019]\d\d|\byears?\b"
+    rf"|\b{MONTH}[\s.,/-]*(\d{{1,2}}(st|nd|rd|th)?[\s.,/-]+)?\d\d(?!\d)"
+    r"|\d[\s./-]+\d{1,2}[\s./-]+\d",
     re.IGNORECASE,
 )
 
@@ -77,9 +94,9 @@ def propose_leave(
     if _has_old_year(first_day or last_day, [*earlier, message], today):
         first_day, last_day = _year_later(first_day), _year_later(last_day)
     # Better an empty field than a wrong date, which is easy to overlook. If one day is missing, we
-    # can still check the other one.
-    known = first_day or last_day
-    if known and wrong_dates(first_day or known, last_day or known, today):
+    # can still check the other one, as if the person wanted a week or started today.
+    start = first_day or today
+    if wrong_dates(start, last_day or start + A_WEEK, today):
         first_day = last_day = None
     return LeaveProposal(uuid4(), first_day, last_day)
 
@@ -97,9 +114,10 @@ def may_want_leave(words: Collection[str], message: str) -> bool:
 
 def _read_day(text: str) -> date | None:
     try:
-        return date.fromisoformat(text.strip())
+        day = date.fromisoformat(text.strip())
     except ValueError:
         return None
+    return day if 2000 < day.year < 3000 else None  # a model can also write the year 27
 
 
 def _has_old_year(day: date | None, typed: Sequence[str], today: date) -> bool:
@@ -110,8 +128,7 @@ def _has_old_year(day: date | None, typed: Sequence[str], today: date) -> bool:
     """
     if not day or today - day < LONG_AGO:
         return False
-    year = re.compile(rf"\b{day.year}\b|[./-]{day:%y}\b")
-    return not any(year.search(text) for text in typed)
+    return not any(YEAR.search(text) for text in typed)
 
 
 def _year_later(day: date | None) -> date | None:
