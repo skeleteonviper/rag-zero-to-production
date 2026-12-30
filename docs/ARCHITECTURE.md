@@ -40,7 +40,7 @@ browser  ->  api/guard.py  ->  session_store.py    who has this cookie?
 The session also knows the groups of the person. Everything that reads the handbook goes through one gate, so it only gets what this person may read:
 
 ```
-search.py, document_library.py, api/service.py  ->  store.read_as(reader)  ->  chunk_store.py
+search.py, document_library.py, cli.py          ->  store.read_as(reader)  ->  chunk_store.py
                                                                                every SQL command compares
                                                                                the folder of a document with
 data/handbook/access.toml  ->  access.py  ->  a table with the rules  ------>  the rules and the groups

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 16 walkthrough: Document permissions</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 16: Document permissions</b><div id="steps"><span>1 Problem</span><span>2 Rules</span><span>3 Search</span><span>4 See it</span></div></div>
+
+<!-- 1. The problem -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">Ben asks: What is the salary for band C?</div><div class="sub">and the assistant tells him</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">"Model, please do not say it"</div><div class="sub">the model has already read the secret, and we only hope</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">Search first, then remove hidden results</div><div class="sub">the good result may be on place 51</div></div>
+</div>
+
+<!-- 2. One rule for each folder -->
+<div class="scene" id="rules">
+  <table><tr><th>Folder</th><th>Who may read it</th></tr>
+    <tr class=""><td>documents in no folder</td><td>everyone</td></tr>
+    <tr class=""><td>managers</td><td>the group of the managers</td></tr>
+    <tr class=""><td>people-team</td><td>the group of the People team</td></tr>
+    <tr class="on" data-in="1:0"><td>a folder without a rule</td><td>nobody</td></tr>
+  </table>
+</div>
+
+<!-- 3. The database looks only at what Ben may read -->
+<div class="scene" id="gate">
+  <div>
+    <div class="label" style="left:20px;top:0px">Who is it?</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">Ben</div><div class="sub">signs in</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">his groups</div><div class="sub">from the login service</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">his session</div><div class="sub">remembers them</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Search</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">every piece</div><div class="sub">in which folder?</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">a rule for Ben?</div><div class="sub">no: it does not exist</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">the model</div><div class="sub">never sees a secret</div></div>
+  </div>
+</div>
+
+<!-- 4. A secret has more ways out -->
+<div class="scene" id="places">
+  <table><tr><th>Place</th><th>What Ben sees</th></tr>
+    <tr class=""><td>the list of documents</td><td>only his documents</td></tr>
+    <tr class=""><td>a hidden folder</td><td>the same reply as for one that does not exist</td></tr>
+    <tr class="on" data-in="1:0"><td>old answers, after he leaves a group</td><td>they disappear</td></tr>
+    <tr class="on" data-in="1:0"><td>a follow-up question</td><td>uses only what he may still read</td></tr>
+  </table>
+</div>
+
+<!-- 5. The same question, two people -->
+<div class="scene" id="page">
+  <img src="../two-answers.png" alt="The same question about band C: Ben gets no answer, and Anna gets the numbers with the source" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -60px">
+</div>
+
+<!-- 6. How do we know that nothing gets out? -->
+<div class="scene" id="test">
+  <div class="box mid goodbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big good">The computer invents documents, rules and people</div><div class="sub">and compares the search with a simple calculation</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">We break our own locks</div><div class="sub">and check that a test notices each one</div></div>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Check rights inside the search</div><div class="sub">not in the model, and not afterwards</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">No rule means closed</div><div class="sub">a mistake must not open anything</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 17: attacks</div><div class="sub">text in a document can try to give orders</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 16", title: "Document permissions", line: "Who may read what?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Now everybody can read everything.", say: "Since the last lesson, everybody has to sign in. But then Ben asks about salaries, which are only for managers, and the assistant tells him.", seconds: 10.5 },
+    { show: "A model is not a lock.", say: "We could tell the model to stay silent. But then it has already read the secret. A model is not a lock.", seconds: 8.25 },
+    { show: "Removing results later is not enough.", say: "We could also search first, and then remove what is hidden. But then maybe nothing is left, although there was a good answer.", seconds: 8.75 }] },
+  { id: "rules", step: 2, captions: [
+    { show: "The rules stand next to the documents.", say: "So we write down who may read each folder. The groups come from the login service, where the company already keeps them.", seconds: 8.75 },
+    { show: "No rule means closed.", say: "And a folder without a rule is closed for everybody. So when somebody forgets a rule, no secret gets out.", seconds: 8.25 }] },
+  { id: "gate", step: 3, captions: [
+    { show: "The session knows the groups.", say: "When Ben signs in, the login service names his groups, and we remember them.", seconds: 6.25 },
+    { show: "The check is inside the search.", say: "The database then compares every piece with the rules. A piece that Ben may not read does not exist for him. So it can never reach the model.", seconds: 10.25 }] },
+  { id: "places", step: 3, captions: [
+    { show: "Search is only one way out.", say: "Search is only one way out. The list of documents, and even an error message, could show that a secret exists.", seconds: 9 },
+    { show: "Old answers count too.", say: "And when somebody leaves a group, old answers from those documents disappear as well.", seconds: 6.25 }] },
+  { id: "page", step: 4, captions: [
+    { show: "Ben and Anna ask the same question.", say: "Here are Ben and Anna, with the same question. Ben, on the left, reads that the assistant could not find it. Anna is a manager, and gets the numbers, with the page they come from.", seconds: 13 }] },
+  { id: "test", step: 4, captions: [
+    { show: "The computer invents the cases.", say: "How do we know that nothing gets out? One test invents documents, rules and people, and compares the result with a simple calculation.", seconds: 10 },
+    { show: "We break our own locks.", say: "And we removed each protection once, to check that our tests notice.", seconds: 5.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Check rights inside the search.", say: "Remember: check the rights inside the search. Not in the model, and not afterwards.", seconds: 7 },
+    { show: "No rule means closed.", say: "And when nobody has made a rule, keep the door closed.", seconds: 4.75 },
+    { show: "Next, lesson 17: attacks.", say: "Next, in lesson seventeen, we defend the assistant against attacks.", seconds: 6.25 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

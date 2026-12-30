@@ -169,7 +169,8 @@ def _run(options: argparse.Namespace) -> None:
                 jobs.settle([name for name in failed if name in fine - report.failed.keys()])
             closed = {folder_of(name) for name in store.documents()} - store.rules().keys()
             if closed:
-                print(f"NOBODY can read: {', '.join(sorted(closed))}. See: uv run handbook access")
+                names = ", ".join(sorted(closed))
+                print(f"NOBODY can read these folders: {names} (see: uv run handbook access)")
             _print_report(report, store.count_chunks())
             return
 

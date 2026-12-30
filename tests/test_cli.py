@@ -91,7 +91,7 @@ def test_access_uses_the_rules_and_points_out_mistakes(
     (folder / "managers").mkdir()
     (folder / "managers" / "bands.md").write_text("Band Z: 99 euros for dogs")
     assert cli.main(["ingest"]) == 0
-    assert "NOBODY can read: managers." in capsys.readouterr().out
+    assert "NOBODY can read these folders: managers " in capsys.readouterr().out
     assert cli.main(["access"]) == 0
     output = capsys.readouterr().out
     assert "NOBODY, because there is no rule for it" in output

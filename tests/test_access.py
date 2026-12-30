@@ -281,7 +281,7 @@ def test_old_answers_disappear_with_the_right_to_read(
         return [one["question"] for one in reply["exchanges"]]
 
     ask("Dogs?")  # the answer names only one piece, but the model got both
-    # The rule changes for the next question. But the fake model completes it with the first answer.
+    # The rule changes. The old answer disappears, and the next question cannot use it either.
     store.set_rules({**RULES, "managers": ("nobody",)})
     assert questions() == []
     ask("And now?")
