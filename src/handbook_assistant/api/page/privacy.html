@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- The page where people see, download and delete what we keep about them. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Your data – Handbook assistant</title>
+    <link rel="icon" href="/page/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/page/style.css">
+    <script type="module" src="/page/privacy.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Your data</h1>
+      <p>What the assistant keeps about you, and for how long.</p>
+      <nav><a href="/">Back to the questions</a> <a href="/documents">Documents</a></nav>
+      <!-- An ordinary form, so it also works when a script fails. -->
+      <form class="account" method="post" action="/logout">
+        <span id="user"></span>
+        <button type="submit">Sign out</button>
+      </form>
+    </header>
+
+    <main>
+      <!-- "status" tells a screen reader to read out a new text here. -->
+      <p id="notice" role="status"></p>
+
+      <section aria-labelledby="kept">
+        <h2 id="kept">What we keep</h2>
+        <!-- privacy.js adds the lines, because the times are settings of the server. -->
+        <ul id="things"></ul>
+        <p id="model"></p>
+      </section>
+
+      <section aria-labelledby="rights">
+        <h2 id="rights">What you can do</h2>
+        <p>The file has your questions, the answers, and what is written down about you.</p>
+        <button type="button" id="download">Download my data</button>
+        <p>Deleted conversations cannot be brought back.</p>
+        <button type="button" id="delete" disabled>Delete all my conversations</button>
+      </section>
+      <noscript><p>Please turn on JavaScript to use this page.</p></noscript>
+    </main>
+  </body>
+</html>

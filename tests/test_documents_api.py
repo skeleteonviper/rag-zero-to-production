@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from api_support import make_service, running, visit, wait_until
+from api_support import ANNA, FakeAuditStore, make_service, running, visit, wait_until
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError
 from support import FakeJobStore
@@ -165,3 +165,45 @@ def test_upload_that_breaks_off_leaves_nothing(
         wait_until(lambda: "Somebody left" in caplog.text)
         wait_until(lambda: not any(folder.iterdir()))
     assert "Traceback" not in caplog.text
+
+
+def test_uploads_and_deletes_are_written_down(folder: Path) -> None:
+    audit = FakeAuditStore()
+    client = visit(make_service([], audit=audit, handbook_folder=folder))
+    assert client.put(f"{DOCUMENTS}/leave.txt", content=b"24 days").status_code == 202
+    assert client.put(f"{DOCUMENTS}/LEAVE.txt", content=b"24 days").status_code == 409
+    assert client.put(f"{DOCUMENTS}/empty.txt", content=b"").status_code == 422
+    assert client.delete(f"{DOCUMENTS}/unknown.txt").status_code == 404
+    assert client.delete(f"{DOCUMENTS}/leave.txt").status_code == 202
+    # Only what really happened.
+    assert [(event.user_id, event.action, event.about) for event in audit.events] == [
+        (ANNA.id, "uploaded", ["leave.txt"]),
+        (ANNA.id, "deleted", ["leave.txt"]),
+    ]
+
+
+def test_nothing_changes_when_it_cannot_be_written_down(folder: Path) -> None:
+    audit = FakeAuditStore()
+    client = visit(make_service([], audit=audit, handbook_folder=folder))
+    assert client.put(f"{DOCUMENTS}/leave.txt", content=b"old").status_code == 202
+    audit.problem = DatabaseError("down")
+    assert client.put(f"{DOCUMENTS}/leave.txt", content=b"new").status_code == 503
+    assert client.delete(f"{DOCUMENTS}/leave.txt").status_code == 503
+    assert [path.name for path in folder.iterdir()] == ["leave.txt"]
+    assert (folder / "leave.txt").read_bytes() == b"old"
+
+
+def test_the_log_of_the_server_names_no_document(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def in_use(self: Path, target: Path) -> None:
+        raise PermissionError(13, "Permission denied", str(target))
+
+    caplog.set_level(logging.INFO)
+    client = visit(make_service([], handbook_folder=folder))
+    assert client.put(f"{DOCUMENTS}/warning-anna.txt", content=b"1").status_code == 202
+    assert client.delete(f"{DOCUMENTS}/warning-anna.txt").status_code == 202
+    monkeypatch.setattr(Path, "replace", in_use)
+    assert client.put(f"{DOCUMENTS}/warning-anna.txt", content=b"1").status_code == 503
+    ours = [line.message for line in caplog.records if line.name.startswith("handbook")]
+    assert ours == ["The handbook folder cannot be changed: Permission denied"]

@@ -186,7 +186,7 @@ class FakeReadableHandbook:
 
     def _rows(self) -> list[tuple[Found, Embedding]]:
         return [
-            (Found(chunk, folder_of(name)), embedding)
+            (Found(chunk, folder_of(name), name), embedding)
             for name, rows in sorted(self._store.rows().items())
             if folder_of(name) in self.rules()
             for chunk, embedding in rows

@@ -33,6 +33,7 @@ class Match:
 
     chunk: Chunk
     folder: str  # whoever sees something from this piece must be allowed to read this folder
+    document: str = ""  # its name. Empty for a text that is not from the handbook
     meaning_place: int | None = None  # its place in the search by meaning. 1 is the best
     words_place: int | None = None  # its place in the search by words
     reranker_place: int | None = None  # its place after the reranker read it
@@ -78,7 +79,10 @@ class HandbookSearch:
         for name, results in (("meaning_place", by_meaning), ("words_place", by_words)):
             for place, found in enumerate(results, 1):
                 places[found].setdefault(name, place)
-        matches = [Match(found.chunk, found.folder, **where) for found, where in places.items()]
+        matches = [
+            Match(found.chunk, found.folder, found.document, **where)
+            for found, where in places.items()
+        ]
         matches.sort(key=lambda match: match.score, reverse=True)
         if self._reranker:
             candidates = matches[: max(limit, RERANK_CANDIDATES)]

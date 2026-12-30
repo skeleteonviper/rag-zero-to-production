@@ -45,6 +45,9 @@ header {
 }
 
 nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem; /* far enough apart for a finger */
   margin-top: 0.5rem;
 }
 

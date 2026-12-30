@@ -40,7 +40,7 @@ class _PageFiles(StaticFiles):
 
 
 def add_pages(app: FastAPI) -> None:
-    """Show the chat page at the first address of the server, and the documents next to it."""
+    """Show the chat page at the first address of the server, and the other pages next to it."""
 
     @app.get("/", include_in_schema=False)
     async def chat_page() -> FileResponse:
@@ -53,5 +53,9 @@ def add_pages(app: FastAPI) -> None:
     @app.get("/documents", include_in_schema=False)
     async def documents_page() -> FileResponse:
         return FileResponse(FOLDER / "documents.html", headers=HEADERS)
+
+    @app.get("/privacy", include_in_schema=False)
+    async def privacy_page() -> FileResponse:
+        return FileResponse(FOLDER / "privacy.html", headers=HEADERS)
 
     app.mount("/page", _PageFiles(directory=FOLDER))

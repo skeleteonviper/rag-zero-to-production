@@ -9,6 +9,7 @@ from uuid import UUID
 from handbook_assistant.access import EVERYONE, Reader, folder_of, read_rules
 from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
+from handbook_assistant.audit_store import open_audit_store
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
 from handbook_assistant.documents import ReadingProcess, find_documents
@@ -66,7 +67,9 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
     commands.add_parser("access", help="use the rules in access.toml, and show who may read what")
 
-    commands.add_parser("work", help="prepare uploaded documents in the background")
+    commands.add_parser(
+        "work", help="prepare uploaded documents in the background, and delete what is too old"
+    )
 
     ask = commands.add_parser("ask", help="answer a question")
     ask.add_argument("question", type=_question)
@@ -94,15 +97,28 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     for command, about in (
         ("block", "shut a user out at once, for example when somebody leaves the company"),
         ("unblock", "let a user in again"),
+        ("forget", "delete everything about a user, for example after they have left"),
     ):
         change = commands.add_parser(command, help=about)
         change.add_argument("user", type=UUID, help='the id that "handbook users" shows')
+
+    audit = commands.add_parser("audit", help="show who did what")
+    audit.add_argument("--user", type=UUID, help="only this user")
+    audit.add_argument("--days", type=_count, default=7, help="how far back (default: 7)")
+    audit.add_argument("--most", type=_count, default=200, help="how many lines (default: 200)")
 
     server = commands.add_parser(
         "serve", help="start the chat page and the web API on this computer"
     )
     server.add_argument("--port", type=_port, default=8000, help="its number (default: 8000)")
     return parser.parse_args(arguments)
+
+
+def _count(text: str) -> int:
+    """Accept a useful number only."""
+    if not text.isascii() or not text.isdigit() or not 1 <= int(text) <= 100_000:
+        raise argparse.ArgumentTypeError("must be a number from 1 to 100000")
+    return int(text)
 
 
 def _question(text: str) -> str:
@@ -136,7 +152,10 @@ def _run(options: argparse.Namespace) -> None:
             work(settings, create_embedding_model(settings, client))
         return
 
-    if options.command in ("users", "block", "unblock"):
+    if options.command == "audit":
+        _print_audit(settings, options)
+        return
+    if options.command in ("users", "block", "unblock", "forget"):
         _manage_users(settings, options)
         return
 
@@ -222,14 +241,33 @@ def _print_rules(store: ChunkStore) -> None:
 
 
 def _manage_users(settings: Settings, options: argparse.Namespace) -> None:
-    """Show the users, or change if one of them may sign in."""
+    """Show the users, or change something about one of them."""
     with open_session_store(settings) as store:
-        if options.command != "users":
+        if options.command == "forget":
+            store.forget(options.user)
+            print(
+                "The account and all conversations are deleted. The record keeps only the id. "
+                "If the login service still knows them, they can come back as a new user."
+            )
+        elif options.command != "users":
             store.block(options.user, blocked=options.command == "block")
         for account in store.accounts():
             state = "blocked" if account.is_blocked else "       "
             seen = f"{account.last_login_at:%Y-%m-%d}"
             print(f"{account.id}  {state}  {seen}  {account.name} <{account.email}>")
+
+
+def _print_audit(settings: Settings, options: argparse.Namespace) -> None:
+    """Show the record, newest line last. Names are only in the list of users."""
+    with open_audit_store(settings) as store:
+        events = store.latest(options.days, options.user, options.most)
+    for event in events:
+        who = event.user_id or "a command or the worker"
+        when = event.happened_at.astimezone()  # the time on this computer
+        line = f"{when:%Y-%m-%d %H:%M}  {who}  {event.action}  {', '.join(event.about)}"
+        print(line.rstrip())
+    if len(events) == options.most:
+        print(f"There may be more. These are the newest {options.most}. See: --most")
 
 
 def _print_answer(answer: Answer) -> None:

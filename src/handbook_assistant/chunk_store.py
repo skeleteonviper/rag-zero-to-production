@@ -18,6 +18,7 @@ import psycopg
 from psycopg_pool import ConnectionPool
 
 from handbook_assistant.access import Reader, Rules
+from handbook_assistant.audit_store import Action, insert_event
 from handbook_assistant.database import (
     borrow_connection,
     connect,
@@ -88,8 +89,8 @@ FIND_WORDS = """
         CROSS JOIN (SELECT count(*) AS total FROM readable)
         CROSS JOIN LATERAL (SELECT count(*) AS found FROM readable WHERE words @@ word)
     )
-    SELECT source, text, folder FROM readable JOIN weighted ON words @@ word
-    GROUP BY id, source, text, folder, words
+    SELECT source, text, folder, name FROM readable JOIN weighted ON words @@ word
+    GROUP BY id, source, text, folder, name, words
     HAVING words @@ ANY(%(codes)s::tsquery[])
         OR sum(weight) >= 0.5 * (SELECT sum(weight) FROM weighted)
     ORDER BY words @@ ANY(%(codes)s::tsquery[]) DESC, sum(weight) DESC, id
@@ -111,6 +112,7 @@ class Found:
 
     chunk: Chunk
     folder: str  # whoever sees something from this piece must be allowed to read this folder
+    document: str  # its name, with the folder
 
 
 class ReadableHandbook(Protocol):
@@ -197,9 +199,12 @@ class PostgresChunkStore:
     def rules(self) -> Rules:
         """Return all rules about who may read which folder."""
         with explain_problems(), self._connection.transaction():
-            rows = self._connection.execute(
-                "SELECT folder, readers FROM access_rules ORDER BY folder"
-            ).fetchall()
+            return self._stored_rules()
+
+    def _stored_rules(self) -> Rules:
+        rows = self._connection.execute(
+            "SELECT folder, readers FROM access_rules ORDER BY folder"
+        ).fetchall()
         return {folder: tuple(readers) for folder, readers in rows}
 
     def set_rules(self, rules: Rules) -> None:
@@ -208,11 +213,17 @@ class PostgresChunkStore:
         with explain_problems(), self._connection.transaction():
             # Two programs may do this at once. Searches do not have to wait for this lock.
             self._connection.execute("LOCK TABLE access_rules IN SHARE ROW EXCLUSIVE MODE")
+            old = self._stored_rules()
+            changed = [one for one in sorted(old.keys() | rules) if old.get(one) != rules.get(one)]
+            if not changed:
+                return  # nothing to write down
             self._connection.execute("DELETE FROM access_rules")
             self._connection.cursor().executemany(
                 "INSERT INTO access_rules (folder, readers) VALUES (%s, %s)",
                 [(folder, list(readers)) for folder, readers in rules.items()],
             )
+            # Not who may read them now: with Google, these are the addresses of people.
+            insert_event(self._connection, None, Action.CHANGED_RULES, changed)
 
     @contextmanager
     def only_writer(self) -> Iterator[None]:
@@ -316,18 +327,18 @@ class PostgresReadableHandbook:
         # "<=>" is the cosine distance: 0 means the same direction, so the same meaning.
         # The database compares with every piece, so it never misses the closest one.
         rows = self._read(
-            "SELECT source, text, folder FROM readable"
+            "SELECT source, text, folder, name FROM readable"
             " ORDER BY embedding <=> %(asked)s::vector, id LIMIT %(limit)s",
             asked=str(embedding),
             limit=limit,
         )
-        return [Found(Chunk(source, text), folder) for source, text, folder in rows]
+        return [Found(Chunk(source, text), folder, name) for source, text, folder, name in rows]
 
     def find_words(self, question: str, language: str, limit: int) -> list[Found]:
         """Return the pieces that share the most telling words with the question, best first."""
         words, codes = _words_of_question(question)
         rows = self._read(FIND_WORDS, question=words, codes=codes, language=language, limit=limit)
-        return [Found(Chunk(source, text), folder) for source, text, folder in rows]
+        return [Found(Chunk(source, text), folder, name) for source, text, folder, name in rows]
 
     def chunks(self) -> list[Chunk]:
         """Return every piece."""

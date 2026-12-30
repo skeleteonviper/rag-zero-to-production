@@ -7,7 +7,7 @@ import uvicorn
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import open_service
 from handbook_assistant.errors import DatabaseError
-from handbook_assistant.logs import log_with_time
+from handbook_assistant.logs import PrivateRequests, log_with_time
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -20,22 +20,10 @@ HOST = "127.0.0.1"
 FINISH_SECONDS = 30
 
 
-class _WithoutQuery(logging.Filter):
-    """Keeps what comes after "?" out of the log: after a login, that is a secret code."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        """Shorten the address in uvicorn's line about a request."""
-        if isinstance(record.args, tuple):
-            record.args = tuple(
-                part.split("?")[0] if isinstance(part, str) else part for part in record.args
-            )
-        return True
-
-
 def serve(settings: Settings, port: int) -> None:
     """Open what the requests share, then answer them."""
     log_with_time()
-    logging.getLogger("uvicorn.access").addFilter(_WithoutQuery())
+    logging.getLogger("uvicorn.access").addFilter(PrivateRequests())
     public_url = settings.public_url or f"http://localhost:{port}"
     if not settings.login_editors:
         log.warning("Nobody may change documents on the page, because LOGIN_EDITORS is empty.")
