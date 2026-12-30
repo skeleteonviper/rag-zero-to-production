@@ -4,6 +4,7 @@ These tests need Docker: "docker compose up --detach --wait". They create a sepa
 and remove it afterwards, so they never touch the stored handbook.
 """
 
+import random
 import time
 from collections.abc import Iterator
 from contextlib import ExitStack, closing
@@ -21,10 +22,12 @@ from pydantic import SecretStr
 
 from api_support import visit, wait_until
 from handbook_assistant import cli
+from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
 from handbook_assistant.answer_check import check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.chunk_store import (
     PostgresChunkStore,
+    PostgresReadableHandbook,
     StoredDocument,
     borrow_chunk_store,
 )
@@ -52,6 +55,8 @@ TEST_DATABASE = "handbook_test"
 PIECES = [Chunk("a.md > Dogs", "Dogs"), Chunk("b.md > Coffee", "Coffee"), Chunk("c.md > Tea", "T")]
 DOCUMENT = StoredDocument("fingerprint", "test-model")
 EMBEDDINGS = [[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]
+GUEST = Reader(frozenset())  # may read what everyone may
+OPEN: Rules = {MAIN_FOLDER: (EVERYONE,)}
 
 
 def alembic_config() -> Config:
@@ -84,10 +89,26 @@ def settings(monkeypatch: pytest.MonkeyPatch, server: Settings) -> Iterator[Sett
 
 @pytest.fixture
 def connection(settings: Settings) -> Iterator[psycopg.Connection]:
-    """A connection to a database that has its tables."""
+    """A connection to a database that has its tables, and lets everyone read the main folder."""
     command.upgrade(alembic_config(), "head")
     with closing(connect(settings)) as connection:
+        PostgresChunkStore(connection).set_rules(OPEN)
         yield connection
+
+
+def find_closest(store: PostgresChunkStore, embedding: Embedding, limit: int) -> list[Chunk]:
+    """Search as somebody without any group."""
+    return [found.chunk for found in store.read_as(GUEST).find_closest(embedding, limit)]
+
+
+def find_words(store: PostgresChunkStore, question: str, language: str, limit: int) -> list[Chunk]:
+    """Search as somebody without any group."""
+    return [found.chunk for found in store.read_as(GUEST).find_words(question, language, limit)]
+
+
+def pieces_in(store: PostgresChunkStore) -> list[Chunk]:
+    """Read everything that somebody without any group may read."""
+    return store.read_as(GUEST).chunks()
 
 
 def store_pieces(connection: psycopg.Connection) -> PostgresChunkStore:
@@ -99,7 +120,7 @@ def store_pieces(connection: psycopg.Connection) -> PostgresChunkStore:
 
 def test_closest_piece_comes_first(connection: psycopg.Connection) -> None:
     # The length of an embedding does not matter, only its direction.
-    assert store_pieces(connection).find_closest([5.0, 0.0], limit=2) == [PIECES[0], PIECES[2]]
+    assert find_closest(store_pieces(connection), [5.0, 0.0], limit=2) == [PIECES[0], PIECES[2]]
 
 
 def test_search_by_words(connection: psycopg.Connection) -> None:
@@ -114,7 +135,7 @@ def test_search_by_words(connection: psycopg.Connection) -> None:
     store.replace("help.md", DOCUMENT, pieces, [[1.0, 0.0]] * 4, "english")
 
     def find(question: str) -> list[str]:
-        return [chunk.source for chunk in store.find_words(question, "english", limit=2)]
+        return [chunk.source for chunk in find_words(store, question, "english", limit=2)]
 
     assert find("What is the error VPN-821?")[0] == "Error VPN-821"  # rare words count more
     assert find("my printer") == ["Error PRT-17:"]  # "printer" also finds "printers"
@@ -155,7 +176,7 @@ def test_codes_are_found_however_people_write_them(
         Chunk("right", "See VPN-821, the forms F-22/P-41, NET\u00a0555 or INV-2026-0042."),
     ]
     store.replace("help.md", DOCUMENT, pieces, [[1.0, 0.0]] * 2, "english")
-    assert store.find_words(question.format(code), "english", limit=1) == pieces[1:]
+    assert find_words(store, question.format(code), "english", limit=1) == pieces[1:]
 
 
 def test_only_the_first_codes_of_a_very_long_question_count(
@@ -165,7 +186,7 @@ def test_only_the_first_codes_of_a_very_long_question_count(
     pieces = [Chunk("first", "ABC-100"), Chunk("last", "ABC-199")]
     store.replace("help.md", DOCUMENT, pieces, [[1.0, 0.0]] * 2, "english")
     question = " ".join(f"ABC-{number}" for number in range(100, 200))
-    assert store.find_words(question, "english", limit=2) == pieces[:1]
+    assert find_words(store, question, "english", limit=2) == pieces[:1]
 
 
 def test_the_whole_code_must_match(connection: psycopg.Connection) -> None:
@@ -175,14 +196,16 @@ def test_the_whole_code_must_match(connection: psycopg.Connection) -> None:
         Chunk("right", "INV-2026-0042"),
     ]
     store.replace("invoices.md", DOCUMENT, pieces, [[1.0, 0.0]] * 2, "english")
-    assert store.find_words(LONG_QUESTION.format("INV-2026-0042"), "english", limit=1) == pieces[1:]
+    assert (
+        find_words(store, LONG_QUESTION.format("INV-2026-0042"), "english", limit=1) == pieces[1:]
+    )
 
 
 @pytest.mark.parametrize(
     "question", ["x" * 3000 + "1", "x1" * 3000, "a-1 " * 3000, "\u0130\u00df-1"]
 )
 def test_strange_questions_are_no_problem(connection: psycopg.Connection, question: str) -> None:
-    assert store_pieces(connection).find_words(question, "english", limit=1) == []
+    assert find_words(store_pieces(connection), question, "english", limit=1) == []
 
 
 def test_similar_codes_and_numbers_are_not_mixed_up(connection: psycopg.Connection) -> None:
@@ -190,14 +213,144 @@ def test_similar_codes_and_numbers_are_not_mixed_up(connection: psycopg.Connecti
     pieces = [Chunk("form", "Form S-05"), Chunk("price", "0.05 euros"), Chunk("time", "after 5")]
     store.replace("help.md", DOCUMENT, pieces, [[1.0, 0.0]] * 3, "english")
     question = "Somebody at reception told me yesterday to bring {}, where is it?"
-    assert store.find_words(question.format("S-05"), "english", limit=3) == pieces[:1]
+    assert find_words(store, question.format("S-05"), "english", limit=3) == pieces[:1]
     for other in ("T-05", "after 5"):
-        assert store.find_words(question.format(other), "english", limit=3) == []
+        assert find_words(store, question.format(other), "english", limit=3) == []
+
+
+READING = {name for name in vars(PostgresReadableHandbook) if not name.startswith("_")}
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_nobody_ever_gets_something_that_they_may_not_read(
+    connection: psycopg.Connection, seed: int
+) -> None:
+    """Try random documents, rules and people, and compare with a simple calculation."""
+    chance = random.Random(seed)  # noqa: S311 - always the same "random" values, so we can repeat it
+    groups = ["office", "managers", "people team", "Ünï 'code\"", EVERYONE]
+    folders = [MAIN_FOLDER, "managers", "people-team", "Managers", "50%_\\"]
+    store = PostgresChunkStore(connection)
+    names = {
+        (f"{folder}/" if folder != MAIN_FOLDER else "") + f"{'north/' * deeper}{number}.md"
+        for folder in folders
+        for number, deeper in enumerate((0, 0, folder != MAIN_FOLDER))
+    }
+    for name in names:
+        pieces = [Chunk(f"{name} > {number}", f"dogs {number}") for number in range(2)]
+        embeddings = [[chance.random(), 1.0] for _ in pieces]
+        store.replace(name, DOCUMENT, pieces, embeddings, "english")
+
+    for _ in range(10):
+        rules = {
+            folder: tuple(chance.sample(groups, chance.randint(0, 2)))
+            for folder in chance.sample(folders, chance.randint(0, len(folders)))
+        }
+        store.set_rules(rules)
+        assert store.rules() == rules
+        reader = Reader(frozenset(chance.sample(groups[:-1], chance.randint(0, 3))))
+        allowed = {folder for folder, who in rules.items() if {*who} & {*reader.groups, EVERYONE}}
+        expected = {
+            f"{name} > {number}"
+            for name in names
+            if folder_of(name) in allowed
+            for number in (0, 1)
+        }
+
+        handbook = store.read_as(reader)
+        got = {
+            "chunks": handbook.chunks(),
+            "find_closest": [one.chunk for one in handbook.find_closest([1.0, 0.0], 1000)],
+            "find_words": [one.chunk for one in handbook.find_words("dogs", "english", 1000)],
+        }
+        for name, chunks in got.items():
+            assert {chunk.source for chunk in chunks} == expected, name
+        for found in handbook.find_closest([1.0, 0.0], 1000):
+            assert found.folder == folder_of(found.chunk.source)
+        assert handbook.rules() == {folder: rules[folder] for folder in allowed}
+        # Whoever adds another function to this class must add it here too.
+        assert {*got, "rules"} == READING
+
+
+def test_hidden_documents_do_not_change_the_order(connection: psycopg.Connection) -> None:
+    store = PostgresChunkStore(connection)
+    texts = ["dogs and cats", "dogs and dogs", "cats, birds and fish", "birds", "a fish"]
+    pieces = [Chunk(text, text) for text in texts]
+    store.replace("pets.md", DOCUMENT, pieces, [[1.0, 0.0]] * 5, "english")
+    question = "dogs or fish"
+    before = store.read_as(GUEST).find_words(question, "english", 10)
+    assert before
+    # These would change how rare each word is.
+    hidden = [Chunk("secret", "dogs fish")] * 30
+    store.replace("managers/pets.md", DOCUMENT, hidden, [[1.0, 0.0]] * 30, "english")
+    store.set_rules({**OPEN, "managers": ("managers",)})
+    assert before == store.read_as(GUEST).find_words(question, "english", 10)
+    manager = Reader(frozenset({"managers"}))
+    assert before != store.read_as(manager).find_words(question, "english", 10)
+
+
+def test_rules_change_all_at_once(settings: Settings, connection: psycopg.Connection) -> None:
+    store = store_pieces(connection)
+    with closing(connect(settings)) as other:
+        # Stop in the middle of a change: the old rules are deleted, but not yet for good.
+        other.execute("DELETE FROM access_rules")
+        assert pieces_in(store) == PIECES
+    with pytest.raises(DatabaseError):  # the second rule is wrong, so the first does not count
+        store.set_rules({MAIN_FOLDER: ("nobody",), "a": ("\0",)})
+    assert store.rules() == OPEN
+
+
+def test_an_update_closes_everything_until_there_are_rules(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = store_pieces(connection)
+    store.replace("managers/a.md", DOCUMENT, PIECES[:1], EMBEDDINGS[:1], "english")
+    conversations = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = conversations.create(anna)
+    answer = check_answer("dogs?", "On Fridays [1]", PIECES)
+    exchange = StoredExchange("dogs?", "dogs?", answer, frozenset({MAIN_FOLDER}))
+    conversations.add(anna, conversation, exchange)
+
+    command.downgrade(alembic_config(), "0006")
+    command.upgrade(alembic_config(), "head")
+    assert pieces_in(store) == []
+    assert connection.execute("SELECT count(*) FROM sessions").fetchone() == (0,)
+    # Nobody knows where the old answer came from, so it needs the right to read everything.
+    manager = Reader(frozenset({"managers"}))
+    store.set_rules({**OPEN, "managers": ("managers",)})
+    assert conversations.exchanges(anna, GUEST, conversation) == []
+    (kept,) = conversations.exchanges(anna, manager, conversation)
+    assert kept.folders == {MAIN_FOLDER, "managers"}
+
+
+def test_old_answers_need_the_right_to_read_all_their_folders(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    handbook = PostgresChunkStore(connection)
+    handbook.set_rules({**OPEN, "managers": ("managers",)})
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    answer = check_answer("dogs?", "On Fridays [1]", PIECES)
+    for question, folders in (
+        ("public", {MAIN_FOLDER}),
+        ("nothing found", set[str]()),
+        ("both", {MAIN_FOLDER, "managers"}),
+        ("closed", {"people"}),  # a folder without a rule
+    ):
+        store.add(anna, conversation, StoredExchange(question, "", answer, frozenset(folders)))
+
+    def questions(reader: Reader, last: int | None = None) -> list[str]:
+        return [one.question for one in store.exchanges(anna, reader, conversation, last)]
+
+    assert questions(GUEST) == ["public", "nothing found"]
+    assert questions(GUEST, last=1) == ["nothing found"]  # the last one that they may read
+    assert questions(Reader(frozenset({"managers"}))) == ["public", "nothing found", "both"]
 
 
 def test_unknown_language_is_explained(connection: psycopg.Connection) -> None:
     with pytest.raises(DatabaseError, match="HANDBOOK_LANGUAGE"):
-        PostgresChunkStore(connection).find_words("dogs", "klingon", limit=1)
+        find_words(PostgresChunkStore(connection), "dogs", "klingon", limit=1)
 
 
 def test_what_is_stored_is_saved_for_good(
@@ -206,7 +359,7 @@ def test_what_is_stored_is_saved_for_good(
     store_pieces(connection)
     with closing(connect(settings)) as other:
         store = PostgresChunkStore(other)
-        assert store.chunks() == PIECES
+        assert pieces_in(store) == PIECES
         assert store.count_chunks() == len(PIECES)
         assert store.documents() == {"a.md": DOCUMENT}
         assert store.embedding_models() == {"test-model"}
@@ -216,15 +369,15 @@ def test_forgetting_fingerprints_keeps_the_pieces(connection: psycopg.Connection
     store = store_pieces(connection)
     store.forget_fingerprints()
     assert store.documents() == {"a.md": StoredDocument("", "test-model")}
-    assert store.chunks() == PIECES
+    assert pieces_in(store) == PIECES
 
 
 def test_text_is_never_run_as_a_command(connection: psycopg.Connection) -> None:
     store = PostgresChunkStore(connection)
     trick = "'); DROP TABLE chunks; -- %s 日本語"
     store.replace(trick, DOCUMENT, [Chunk(trick, trick)], [[1.0, 0.0]], "english")
-    assert store.find_closest([1.0, 0.0], limit=1) == [Chunk(trick, trick)]
-    assert store.find_words(trick, "english", limit=1) == [Chunk(trick, trick)]
+    assert find_closest(store, [1.0, 0.0], limit=1) == [Chunk(trick, trick)]
+    assert find_words(store, trick, "english", limit=1) == [Chunk(trick, trick)]
 
 
 def test_a_new_version_replaces_only_its_own_document(connection: psycopg.Connection) -> None:
@@ -233,14 +386,14 @@ def test_a_new_version_replaces_only_its_own_document(connection: psycopg.Connec
     store.replace("b.md", DOCUMENT, [other], [[1.0, 0.0]], "english")
     new = Chunk("a.md > Cats", "Cats")
     store.replace("a.md", StoredDocument("new", "test-model"), [new], [[1.0, 0.0]], "english")
-    assert store.chunks() == [new, other]
+    assert pieces_in(store) == [new, other]
     assert store.documents()["a.md"].fingerprint == "new"
 
 
 def test_a_removed_document_takes_its_pieces_with_it(connection: psycopg.Connection) -> None:
     store = store_pieces(connection)
     store.remove("a.md")
-    assert store.chunks() == []
+    assert pieces_in(store) == []
     assert connection.execute("SELECT count(*) FROM chunks").fetchone() == (0,)
 
 
@@ -249,7 +402,7 @@ def test_a_failed_change_keeps_the_old_version(connection: psycopg.Connection) -
     with pytest.raises(DatabaseError, match="reported a problem"):
         # The second embedding is empty, which the database refuses.
         store.replace("a.md", StoredDocument("new", "x"), PIECES[:2], [[1.0, 0.0], []], "english")
-    assert store.chunks() == PIECES
+    assert pieces_in(store) == PIECES
     assert store.documents() == {"a.md": DOCUMENT}
 
 
@@ -260,7 +413,7 @@ def test_people_can_search_while_a_document_is_replaced(
     with closing(connect(settings)) as other:
         # Stop in the middle of a change: everything is deleted, but not yet final.
         other.execute("DELETE FROM documents")
-        assert len(store.find_closest([1.0, 0.0], limit=10)) == len(PIECES)
+        assert len(find_closest(store, [1.0, 0.0], limit=10)) == len(PIECES)
 
 
 def test_only_one_program_changes_the_handbook(
@@ -272,7 +425,7 @@ def test_only_one_program_changes_the_handbook(
         with store.only_writer():
             with pytest.raises(DatabaseError, match="Someone else"), other.only_writer():
                 pass
-            assert other.chunks() == PIECES  # reading is always possible
+            assert pieces_in(other) == PIECES  # reading is always possible
         with pytest.raises(DocumentError), other.only_writer():
             raise DocumentError("Something went wrong.")
         with store.only_writer():
@@ -294,7 +447,7 @@ def test_a_lost_connection_does_not_hide_the_real_problem(
 def test_embedding_of_another_length_is_explained(connection: psycopg.Connection) -> None:
     store = store_pieces(connection)
     with pytest.raises(DatabaseError, match="ingest --all"):
-        store.find_closest([1.0, 0.0, 0.0], limit=1)
+        find_closest(store, [1.0, 0.0, 0.0], limit=1)
 
 
 def test_missing_tables_are_explained(settings: Settings) -> None:
@@ -302,7 +455,7 @@ def test_missing_tables_are_explained(settings: Settings) -> None:
         closing(connect(settings)) as connection,
         pytest.raises(DatabaseError, match="alembic upgrade head"),
     ):
-        PostgresChunkStore(connection).chunks()
+        pieces_in(PostgresChunkStore(connection))
 
 
 def test_tables_of_an_older_version_are_explained(connection: psycopg.Connection) -> None:
@@ -317,7 +470,8 @@ def test_stored_pieces_can_be_searched_right_after_an_update(
     store = store_pieces(connection)
     command.downgrade(alembic_config(), "0002")
     command.upgrade(alembic_config(), "head")
-    assert store.find_words("coffee", "english", limit=1) == [PIECES[1]]
+    store.set_rules(OPEN)
+    assert find_words(store, "coffee", "english", limit=1) == [PIECES[1]]
     # The next "ingest" must prepare everything again, to store codes and the right language.
     assert store.documents()["a.md"].fingerprint == ""
 
@@ -330,7 +484,7 @@ def test_table_changes_can_be_undone_and_repeated(connection: psycopg.Connection
     assert connection.execute("SELECT to_regclass('chunks')").fetchone() == (None,)
     connection.rollback()
     command.upgrade(alembic_config(), "head")
-    assert PostgresChunkStore(connection).chunks() == []
+    assert pieces_in(PostgresChunkStore(connection)) == []
 
 
 def test_wrong_password_is_explained_without_showing_it(settings: Settings) -> None:
@@ -469,7 +623,7 @@ def test_worker_prepares_documents_in_the_real_database(
     with pytest.raises(KeyboardInterrupt):
         work(options, FakeEmbeddingModel())
     assert jobs.jobs() == {}
-    assert store.chunks() == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
+    assert pieces_in(store) == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
 
 
 def test_lost_connection_in_the_middle_of_a_job(
@@ -493,10 +647,10 @@ def test_lost_connection_in_the_middle_of_a_job(
         with pytest.raises(DatabaseError):
             work_once(options, Model(), PostgresChunkStore(lost), PostgresJobStore(lost))
     store = PostgresChunkStore(connection)
-    assert store.chunks() == []  # without the lock, the old worker cannot change anything
+    assert pieces_in(store) == []  # without the lock, the old worker cannot change anything
     assert jobs.jobs()["pets.md"].status == "running"
     assert work_once(options, FakeEmbeddingModel(), store, jobs)
-    assert (len(store.chunks()), jobs.jobs()) == (1, {})
+    assert (len(pieces_in(store)), jobs.jobs()) == (1, {})
 
 
 def test_everybody_knows_if_a_worker_is_running(
@@ -527,7 +681,14 @@ def test_second_worker_waits_for_the_first(
 
 def person(subject: str, **about: Any) -> Person:
     """Somebody who comes from the login service."""
-    anna = Person("https://login.example.com", subject, "Anna", "anna@example.com", may_edit=True)
+    anna = Person(
+        "https://login.example.com",
+        subject,
+        "Anna",
+        "anna@example.com",
+        True,
+        frozenset({"office"}),
+    )
     return replace(anna, **about)
 
 
@@ -547,28 +708,38 @@ def test_conversations_are_kept_and_deleted(
     first, second = store.create(anna), store.create(anna)
     # "\u0000" is the character that PostgreSQL refuses in texts. A model could write it.
     answer = check_answer("dogs?", "On 9 Fridays [1][7]\0", PIECES)
-    exchanges = [StoredExchange(f"dogs {number}?", "dogs?", answer) for number in range(4)]
+    exchanges = [
+        StoredExchange(f"dogs {number}?", "dogs?", answer, frozenset({MAIN_FOLDER}))
+        for number in range(4)
+    ]
     for exchange in exchanges:
         store.add(anna, first, exchange)
     store.add(anna, second, exchanges[0])
 
-    kept = store.exchanges(anna, first)
+    kept = store.exchanges(anna, GUEST, first)
     assert [one.question for one in kept] == ["dogs 0?", "dogs 1?", "dogs 2?", "dogs 3?"]
-    assert [one.question for one in store.exchanges(anna, first, last=2)] == ["dogs 2?", "dogs 3?"]
+    assert [one.question for one in store.exchanges(anna, GUEST, first, last=2)] == [
+        "dogs 2?",
+        "dogs 3?",
+    ]
     # Everything comes back, only without the text that did not pass our check.
     assert kept[0].answer == replace(answer, model_text="")
     assert kept[0].answer.unknown_numbers == ["9"]
 
     store.delete(anna, first)
-    assert len(store.exchanges(anna, second)) == 1
+    assert len(store.exchanges(anna, GUEST, second)) == 1
     assert connection.execute("SELECT count(*) FROM exchanges").fetchone() == (1,)
     # One that is deleted, and one of somebody else, look the same.
-    uses = (store.exchanges, store.delete, lambda who, gone: store.add(who, gone, exchanges[0]))
+    uses = (
+        lambda who, gone: store.exchanges(who, GUEST, gone),
+        store.delete,
+        lambda who, gone: store.add(who, gone, exchanges[0]),
+    )
     for owner, conversation in ((anna, first), (ben, second)):
         for use in uses:
             with pytest.raises(UnknownConversationError):
                 use(owner, conversation)
-    assert len(store.exchanges(anna, second)) == 1
+    assert len(store.exchanges(anna, GUEST, second)) == 1
 
 
 def test_a_session_ends(connection: psycopg.Connection, settings: Settings) -> None:
@@ -576,6 +747,7 @@ def test_a_session_ends(connection: psycopg.Connection, settings: Settings) -> N
     token = store.start(person("1"))
     user = store.user(token, is_active=True)
     assert user and (user.name, user.may_edit) == ("Anna", True)
+    assert user.reader == Reader(frozenset({"office"}))
     assert store.user("another token", is_active=True) is None
     # A stolen copy of the database does not contain the token.
     kept = connection.execute("SELECT token_hash FROM sessions").fetchone()

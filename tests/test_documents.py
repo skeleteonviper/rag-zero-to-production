@@ -43,7 +43,8 @@ def test_every_kind_of_file_is_read_also_in_folders(tmp_path: Path) -> None:
 def test_real_handbook_can_be_read(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
         names = {chunk.source.split(" > ")[0] for chunk in read_folder(REAL_HANDBOOK)}
-    assert len(names) == len(list(REAL_HANDBOOK.iterdir()))
+    documents = [path for path in REAL_HANDBOOK.rglob("*.*") if path.name != "access.toml"]
+    assert len(names) == len(documents)
     assert caplog.text == ""
 
 

@@ -151,7 +151,11 @@ class FakeChunkStore:
         self._rows.pop(name, None)
 
     def count_chunks(self) -> int:
-        return sum(len(rows) for rows in self._rows.values())
+        return len(self.everything())
+
+    def everything(self) -> list[Chunk]:
+        """Only for tests: all pieces, whoever may read them."""
+        return [chunk for name in sorted(self._rows) for chunk, _ in self._rows[name]]
 
 
 class FakeReadableHandbook:

@@ -34,7 +34,7 @@ EXAMPLE = f'[readers]\n"{MAIN_FOLDER}" = ["{EVERYONE}"]'
 
 # The database cannot store the character \0, and a "/" would look like a folder in a folder.
 Folder = Annotated[str, StringConstraints(pattern=r"^[^\x00/\\]+$")]
-Group = Annotated[str, StringConstraints(pattern=r"^[^\x00]*\S[^\x00]*$")]
+Group = Annotated[str, StringConstraints(pattern=r"^[^\x00\s][^\x00]*$")]
 
 
 @dataclass(frozen=True)

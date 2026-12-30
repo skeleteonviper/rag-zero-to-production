@@ -40,7 +40,7 @@ def run(folder: Path, store: FakeChunkStore, **change: Any) -> IngestReport:
 def test_first_run_adds_everything(folder: Path, store: FakeChunkStore) -> None:
     report = run(folder, store)
     assert report.added == ["coffee.txt", "pets.md", "rules/summer.txt"]
-    assert [chunk.text for chunk in store.chunks()] == [
+    assert [chunk.text for chunk in store.everything()] == [
         "Coffee is free.",
         "Pets\nDogs only.",
         "Closed in August.",
@@ -60,7 +60,7 @@ def test_only_the_changed_document_is_prepared_again(folder: Path, store: FakeCh
     (folder / "pets.md").write_text("## Pets\nCats only.")
     report = run(folder, store)
     assert (report.changed, len(report.unchanged)) == (["pets.md"], 2)
-    texts = [chunk.text for chunk in store.chunks()]
+    texts = [chunk.text for chunk in store.everything()]
     assert "Pets\nCats only." in texts
     assert "Pets\nDogs only." not in texts
 
@@ -69,7 +69,7 @@ def test_deleted_document_disappears_from_search(folder: Path, store: FakeChunkS
     run(folder, store)
     (folder / "pets.md").unlink()
     assert run(folder, store).removed == ["pets.md"]
-    assert not any("Dogs" in chunk.text for chunk in store.chunks())
+    assert not any("Dogs" in chunk.text for chunk in store.everything())
 
 
 def test_moved_document_is_stored_once(folder: Path, store: FakeChunkStore) -> None:
@@ -77,7 +77,7 @@ def test_moved_document_is_stored_once(folder: Path, store: FakeChunkStore) -> N
     (folder / "pets.md").rename(folder / "rules" / "pets.md")
     report = run(folder, store)
     assert (report.removed, report.added) == (["pets.md"], ["rules/pets.md"])
-    assert len(store.chunks()) == 3
+    assert len(store.everything()) == 3
 
 
 @pytest.mark.parametrize(
@@ -102,7 +102,7 @@ def test_broken_document_keeps_its_old_version(folder: Path, store: FakeChunkSto
     report = run(folder, store)
     assert "UTF-8" in report.failed["coffee.txt"]
     assert report.changed == ["pets.md"]  # the others go on
-    assert "Coffee is free." in [chunk.text for chunk in store.chunks()]
+    assert "Coffee is free." in [chunk.text for chunk in store.everything()]
 
 
 def test_old_version_goes_when_search_can_no_longer_use_it(
@@ -141,7 +141,7 @@ def test_next_run_also_continues_when_everything_was_asked(
     run(folder, store)
     with pytest.raises(ModelError):
         ingest(settings_for(folder), TiredModel(), store, everything=True)
-    assert len(store.chunks()) == 3  # people can still search the old version
+    assert len(store.everything()) == 3  # people can still search the old version
     report = run(folder, store)
     assert (len(report.unchanged), len(report.changed)) == (2, 1)
 
@@ -201,7 +201,7 @@ def test_empty_folder_does_not_delete_the_handbook(folder: Path, store: FakeChun
         path.unlink()
     with pytest.raises(DocumentError, match="No documents"):
         run(folder, store)
-    assert len(store.chunks()) == 3
+    assert len(store.everything()) == 3
 
 
 def test_many_missing_documents_need_a_clear_yes(tmp_path: Path, store: FakeChunkStore) -> None:
@@ -212,7 +212,7 @@ def test_many_missing_documents_need_a_clear_yes(tmp_path: Path, store: FakeChun
         (tmp_path / f"{number}.txt").unlink()
     with pytest.raises(DocumentError, match="4 of 6 stored documents"):
         run(tmp_path, store)
-    assert len(store.chunks()) == 6
+    assert len(store.everything()) == 6
 
     settings = settings_for(tmp_path)
     assert len(ingest(settings, FakeEmbeddingModel(), store, remove_many=True).removed) == 4
