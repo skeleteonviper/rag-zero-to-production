@@ -1,0 +1,136 @@
+"""The guard in front of every address: who is asking, and does the request come from our page?
+
+Everything needs a login, except the few addresses in PUBLIC. So a new address is protected from
+its first day, also when somebody forgets to think about it.
+"""
+
+from collections.abc import Callable
+from typing import Annotated
+from urllib.parse import urlencode
+
+import anyio
+from fastapi import Depends, Request
+from fastapi.responses import RedirectResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from handbook_assistant.api.problems import describe, reply
+from handbook_assistant.errors import (
+    ForeignRequestError,
+    HandbookAssistantError,
+    NotAllowedError,
+    NotSignedInError,
+)
+from handbook_assistant.session_store import User
+
+# The pages that people open. Without a login, we send them to the login page, and afterwards back.
+PAGES = ("/", "/documents", "/docs")
+
+PUBLIC = (
+    "/login",
+    "/login/start",
+    "/login/callback",
+    "/logout",  # also when the session has already ended
+    "/health/live",
+    "/health/ready",
+)
+PUBLIC_FILES = "/page/"  # the files of the pages. They are the same for everybody
+
+# Our pages send this with requests that they make by themselves, for example to look for news.
+AUTOMATIC = "handbook-automatic"
+
+# So many requests at once may ask the database who somebody is. When it does not answer, the
+# others wait here, and leave enough threads for the login page and the health check.
+LOOKUPS_AT_ONCE = 10
+
+READING = ("GET", "HEAD", "OPTIONS")  # these never change anything
+
+
+def cookie_name(public_url: str) -> str:
+    """Return the name of the cookie with the token of the session.
+
+    With this beginning, a browser only accepts the cookie over https, and from nobody but us. On
+    your own computer there is no https, and also nobody in between who could listen.
+    """
+    return "__Host-handbook" if public_url.startswith("https:") else "handbook"
+
+
+class Guard:
+    """Looks at each request before the application does."""
+
+    def __init__(
+        self, app: ASGIApp, find_user: Callable[[str, bool], User | None], public_url: str
+    ) -> None:
+        self._app = app
+        self._find_user = find_user
+        self._public_url = public_url
+        self._cookie = cookie_name(public_url)
+        self._lookups = anyio.CapacityLimiter(LOOKUPS_AT_ONCE)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass the request on, or answer it with a problem."""
+        if scope["type"] == "lifespan":  # the start and the end of the server, not a request
+            await self._app(scope, receive, send)
+            return
+        request = Request(scope, receive)
+        path = request.url.path
+        try:
+            if request.method not in READING:
+                self._check_sender(request)
+            is_public = path in PUBLIC or path.startswith(PUBLIC_FILES)
+            if not is_public:
+                request.state.user = await self._ask_who_it_is(request)
+        except HandbookAssistantError as error:
+            if isinstance(error, NotSignedInError) and path in PAGES and request.method == "GET":
+                # The full address, because the login works at only one: also when somebody typed
+                # 127.0.0.1 instead of localhost.
+                login = f"{self._public_url}/login?{urlencode({'page': path})}"
+                await RedirectResponse(login, 303)(scope, receive, send)
+            else:
+                await reply(describe(error))(scope, receive, send)
+            return
+        await self._app(scope, receive, send)
+
+    async def _ask_who_it_is(self, request: Request) -> User:
+        """Return who is signed in. Raise NotSignedInError if nobody is."""
+        user = None
+        if token := request.cookies.get(self._cookie):
+            is_active = AUTOMATIC not in request.headers
+            user = await anyio.to_thread.run_sync(
+                self._find_user, token, is_active, limiter=self._lookups
+            )
+        if not user:
+            raise NotSignedInError("Nobody is signed in.")
+        return user
+
+    def _check_sender(self, request: Request) -> None:
+        """Refuse a change that another web site sends with the help of a signed-in browser.
+
+        A browser adds our cookie to requests that other sites start. But it also says where a
+        request comes from, and no page can change that.
+        """
+        site = request.headers.get("sec-fetch-site")
+        if site:
+            is_ours = site == "same-origin"
+        else:  # an old browser
+            is_ours = request.headers.get("origin") == self._public_url
+        if not is_ours:
+            raise ForeignRequestError(f"A change came from another site ({site or 'unknown'}).")
+
+
+def _signed_in(request: Request) -> User:
+    """Return the person that the guard has found."""
+    user: User = request.state.user
+    return user
+
+
+SignedIn = Annotated[User, Depends(_signed_in)]
+
+
+def _editor(user: SignedIn) -> User:
+    """Let only the people pass who may change the documents."""
+    if not user.may_edit:
+        raise NotAllowedError(f"User {user.id} may not change documents.")
+    return user
+
+
+Editor = Depends(_editor)

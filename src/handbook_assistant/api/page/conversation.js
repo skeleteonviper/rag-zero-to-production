@@ -1,33 +1,42 @@
 // Remember which conversation this browser is in. The conversation itself is on the server.
+//
+// First call "rememberFor" with the person who is signed in. Several people may share a browser,
+// so it remembers a conversation for each of them.
 
 import { Problem, request } from "/page/api.js";
 
 const ADDRESS = "/api/v1/conversations";
 // Where the browser keeps the id, also after it was closed. Other programs on this computer may
-// use the same address, so the name says whose it is.
-const NAME = "handbook-conversation";
+// use the same address, so the name says that it is ours. The id of the person comes at the end.
+const NAME = "handbook-conversation-";
 
 // Some people forbid pages to store anything. Then we only remember it until the page is closed.
 let id = null;
-restore();
+let place = null;
+
+/** From now on, this is about the conversation of this person. */
+export function rememberFor(userId) {
+  place = NAME + userId;
+  restore();
+}
 
 function restore() {
   try {
-    id = localStorage.getItem(NAME);
+    id = localStorage.getItem(place);
   } catch {}
 }
 
 function remember(newId) {
   id = newId;
   try {
-    localStorage.setItem(NAME, id);
+    localStorage.setItem(place, id);
   } catch {}
 }
 
 function forget() {
   try {
     // Another tab may already be in a new conversation. Leave that one alone.
-    if (localStorage.getItem(NAME) === id) localStorage.removeItem(NAME);
+    if (localStorage.getItem(place) === id) localStorage.removeItem(place);
   } catch {}
   id = null;
 }

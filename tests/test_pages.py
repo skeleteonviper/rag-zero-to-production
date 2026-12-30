@@ -2,12 +2,12 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from fastapi.testclient import TestClient
 from playwright.sync_api import (
     Browser,
     Error,
@@ -19,8 +19,16 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from api_support import FakeConversationStore, SlowModel, make_service, running, wait_until
-from handbook_assistant.api.application import create_app
+from api_support import (
+    ANNA,
+    FakeConversationStore,
+    FakeSessionStore,
+    SlowModel,
+    make_service,
+    running,
+    visit,
+    wait_until,
+)
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import ModelError
@@ -51,6 +59,7 @@ def open_page(browser: Browser) -> Iterator[OpenPage]:
             address = until_the_end.enter_context(running(service))
             # Pages of one context share what the browser stores, like tabs of one window.
             context = until_the_end.enter_context(browser.new_context())
+            context.add_cookies([{"name": "handbook", "value": "anna", "url": address}])
             page = context.new_page()
             page.on("pageerror", lambda error: mistakes.append(str(error)))
             page.on(
@@ -70,10 +79,11 @@ def ask(page: Page, question: str = "When may dogs come?") -> None:
 
 
 def test_the_page_may_only_load_our_own_files(chunks: list[Chunk]) -> None:
-    client = TestClient(create_app(make_service(chunks)), base_url="http://127.0.0.1")
+    client = visit(make_service(chunks))
     types = {
         "": "text/html",
         "documents": "text/html",
+        "login": "text/html",
         "page/documents.js": "text/javascript",
         "page/style.css": "text/css",
     }
@@ -491,13 +501,130 @@ def test_documents_page_leaves_a_busy_person_alone(
 
 
 @pytest.mark.browser
+def test_a_reader_sees_the_documents_only(
+    chunks: list[Chunk], open_page: OpenPage, folder: Path
+) -> None:
+    page = open_page(make_service(chunks, handbook_folder=folder))
+    cookie = page.context.cookies()[0]
+    page.context.add_cookies([{**cookie, "value": "ben"}])  # type: ignore[typeddict-item]
+    page.goto(f"{page.url}documents")
+    expect(page.get_by_text("Ben Costa")).to_be_visible()
+    expect(page.get_by_text("a.md", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Delete a.md")).to_have_count(0)
+    expect(page.locator("#editing")).to_be_hidden()
+
+
+# --- The login ---
+
+
+@pytest.mark.browser
+@pytest.mark.database
+def test_a_real_login(chunks: list[Chunk], browser: Browser) -> None:
+    """With the login service of compose.yaml, which only knows certain addresses of ours."""
+    service = make_service(chunks)
+    with running(service, "localhost", 8002) as address, browser.new_context() as context:
+        page = context.new_page()
+        page.goto(f"{address}/documents")
+        expect(page.get_by_role("heading", name="Handbook assistant")).to_be_visible()
+        page.get_by_role("link", name="Sign in").click()
+
+        # This is the page of the login service, not ours.
+        page.get_by_label("Email Address").fill("anna@example.com")
+        page.get_by_label("Password").fill("try-the-handbook")
+        page.get_by_role("button", name="Login").click()
+
+        page.wait_for_url(f"{address}/documents")  # the page that we wanted to see at first
+        expect(page.get_by_text("Anna Berg")).to_be_visible()
+        expect(page.locator("#editing")).to_be_visible()  # Anna is in the group of the editors
+        assert page.evaluate("document.cookie") == ""  # no script can read our cookies
+
+        page.get_by_role("button", name="Sign out").click()
+        expect(page.get_by_text("You are signed out.")).to_be_visible()
+        page.go_back()
+        expect(page.get_by_role("link", name="Sign in")).to_be_visible()
+
+
+def use_as(page: Page, session: str | None) -> None:
+    """From now on, somebody else is signed in with this browser, or nobody."""
+    (cookie,) = page.context.cookies()
+    page.context.clear_cookies()
+    if session:
+        page.context.add_cookies([{"name": "handbook", "value": session, "url": page.url}])
+    else:
+        assert cookie
+
+
+@pytest.mark.browser
+def test_a_session_that_ends_does_not_lose_the_question(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    address = page.url
+    expect(page.get_by_text("Anna Berg")).to_be_visible()
+    use_as(page, None)
+    ask(page, "May dogs come?")
+    expect(page.get_by_text("You are not signed in any more.")).to_be_visible()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # looks at it again
+    page.wait_for_url("**/login?page=%2F")
+
+    page.context.add_cookies([{"name": "handbook", "value": "anna", "url": address}])
+    page.goto(address)  # in the same tab, after signing in again
+    expect(page.get_by_label("Your question")).to_have_value("May dogs come?")
+    page.get_by_role("button", name="Send").click()
+    expect(page.locator(".answer")).to_have_text("On Fridays 1")
+
+
+@pytest.mark.browser
+def test_two_people_share_a_browser(chunks: list[Chunk], open_page: OpenPage) -> None:
+    page = open_page(make_service(chunks))
+    ask(page, "The question of Anna?")
+    expect(page.locator(".answer")).to_be_visible()
+    page.get_by_label("Your question").fill("Not sent yet")
+
+    # Ben signs in at another tab, and then finds the old one.
+    use_as(page, "ben")
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    expect(page.get_by_text("Ben Costa")).to_be_visible()
+    expect(page.locator(".question")).to_have_count(0)
+    expect(page.get_by_label("Your question")).to_have_value("")
+    ask(page, "The question of Ben?")
+    expect(page.locator(".answer")).to_be_visible()
+
+    # Anna's conversation is still there for her. A page from the memory of the browser is loaded
+    # again. The browser of our tests has no such memory, so we only send the event.
+    use_as(page, "anna")
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+    expect(page.get_by_text("Anna Berg")).to_be_visible()
+    expect(page.locator(".question")).to_have_text(["The question of Anna?"])
+
+    page.get_by_role("button", name="Sign out").click()
+    expect(page.get_by_text("You are signed out.")).to_be_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("message", ["ended", "failed", "blocked", "later", "constructor", ""])
+def test_login_page_for_everybody(chunks: list[Chunk], open_page: OpenPage, message: str) -> None:
+    page = open_page(make_service(chunks))
+    page.set_viewport_size({"width": 320, "height": 490})
+    page.goto(f"{page.url}login?message={message}&page=/documents")
+    link = page.get_by_role("link", name="Sign in")
+    expect(link).to_have_attribute("href", "/login/start?page=%2Fdocuments")
+    # Only our own messages are shown.
+    is_ours = message not in ("constructor", "")
+    assert bool(page.locator("#notice").inner_text()) is is_ours
+    check_for_everybody(page)
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_documents_page_on_a_small_phone(
     chunks: list[Chunk], open_page: OpenPage, folder: Path, scheme: Literal["light", "dark"]
 ) -> None:
     jobs = FakeJobStore()
     jobs.add("a-very-long-name-" * 9 + ".txt", is_removal=False)
-    page = open_page(make_service(chunks, jobs=jobs, handbook_folder=folder))
+    sessions = FakeSessionStore()
+    sessions.sessions["anna"] = replace(ANNA, name="somebody.with.a.very.long.address@example.com")
+    page = open_page(make_service(chunks, jobs=jobs, sessions=sessions, handbook_folder=folder))
     page.emulate_media(color_scheme=scheme)
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}documents")

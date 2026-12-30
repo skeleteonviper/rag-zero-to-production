@@ -4,6 +4,7 @@ import argparse
 import logging
 import sys
 from collections.abc import Sequence
+from uuid import UUID
 
 from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
@@ -19,7 +20,8 @@ from handbook_assistant.model_service import open_client
 from handbook_assistant.prompt import build_prompt
 from handbook_assistant.reranker import create_reranker
 from handbook_assistant.search import HandbookSearch, Match
-from handbook_assistant.settings import load_settings
+from handbook_assistant.session_store import open_session_store
+from handbook_assistant.settings import Settings, load_settings
 from handbook_assistant.worker import work
 
 
@@ -75,6 +77,14 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
 
+    commands.add_parser("users", help="show everybody who has signed in")
+    for command, about in (
+        ("block", "shut a user out at once, for example when somebody leaves the company"),
+        ("unblock", "let a user in again"),
+    ):
+        change = commands.add_parser(command, help=about)
+        change.add_argument("user", type=UUID, help='the id that "handbook users" shows')
+
     server = commands.add_parser(
         "serve", help="start the chat page and the web API on this computer"
     )
@@ -110,6 +120,10 @@ def _run(options: argparse.Namespace) -> None:
         with open_client(settings) as client:
             log_with_time()
             work(settings, create_embedding_model(settings, client))
+        return
+
+    if options.command in ("users", "block", "unblock"):
+        _manage_users(settings, options)
         return
 
     # "with" closes both connections when we are done, also after an error.
@@ -151,6 +165,17 @@ def _run(options: argparse.Namespace) -> None:
     if options.explain and answer.outcome is not Outcome.ANSWERED:
         print(f"The model wrote: {answer.model_text}\n")
     _print_answer(answer)
+
+
+def _manage_users(settings: Settings, options: argparse.Namespace) -> None:
+    """Show the users, or change if one of them may sign in."""
+    with open_session_store(settings) as store:
+        if options.command != "users":
+            store.block(options.user, blocked=options.command == "block")
+        for account in store.accounts():
+            state = "blocked" if account.is_blocked else "       "
+            seen = f"{account.last_login_at:%Y-%m-%d}"
+            print(f"{account.id}  {state}  {seen}  {account.name} <{account.email}>")
 
 
 def _print_answer(answer: Answer) -> None:

@@ -33,6 +33,18 @@ DEFAULT_LOCAL_RERANKER = "Xenova/ms-marco-MiniLM-L-6-v2"
 
 THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 
+# The login service in compose.yaml. Its test users have a password that everybody can read, so
+# it only works for a server that nobody else can reach.
+LOCAL_LOGIN = {
+    "login_issuer": "http://127.0.0.1:5556/dex",
+    "login_client_id": "handbook",
+    "login_client_secret": SecretStr("only-for-this-computer"),
+    "login_scopes": "openid profile email groups",
+    "login_editors_claim": "groups",
+    "login_editors": "handbook-editors",
+}
+GOOGLE = "https://accounts.google.com"
+
 
 class Settings(BaseSettings):
     """Every setting, with its type and default. Wrong values are refused at the start."""
@@ -95,6 +107,58 @@ class Settings(BaseSettings):
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
 
+    # The address that people type to open the pages. Empty means this computer.
+    public_url: str = ""
+
+    # The login service of the company, and how it knows us. Empty means the local one for tests.
+    login_issuer: str = ""
+    login_client_id: str = ""
+    login_client_secret: SecretStr = SecretStr("")
+    login_scopes: str = "openid profile email"  # what we want to know about a person
+    login_google_domain: str = ""
+
+    # Who may change the documents: people for whom the login service names one of these groups.
+    login_editors_claim: str = "groups"
+    login_editors: str = ""
+
+    # A session ends when the person does nothing for a time, and in any case after some hours.
+    session_idle_minutes: int = Field(default=30, ge=1, le=1440)
+    session_hours: int = Field(default=8, ge=1, le=168)
+
+    @model_validator(mode="after")
+    def complete_and_check_login(self) -> Self:
+        """Use the local login service, or check the settings of a real one."""
+        self.public_url = _checked_public_url(self.public_url)
+        is_private = not self.public_url or urlsplit(self.public_url).hostname in THIS_COMPUTER
+
+        if not self.login_issuer:
+            own = (self.login_client_id, self.login_editors, self.login_google_domain)
+            if any(own) or self.login_client_secret.get_secret_value():
+                raise ValueError("LOGIN_ISSUER is missing, but there are other LOGIN settings")
+            for name, value in LOCAL_LOGIN.items():
+                setattr(self, name, value)
+        issuer = urlsplit(self.login_issuer)
+        if issuer.hostname in THIS_COMPUTER:
+            if not is_private:
+                raise ValueError(
+                    "LOGIN_ISSUER is needed when other computers can open the page. The local "
+                    "login has test users with a password that everybody knows"
+                )
+        elif issuer.scheme != "https":
+            raise ValueError("LOGIN_ISSUER must start with https:// unless it is on this computer")
+        if not self.login_client_id or not self.login_client_secret.get_secret_value():
+            raise ValueError(
+                "LOGIN_CLIENT_ID and LOGIN_CLIENT_SECRET are needed with your own LOGIN_ISSUER"
+            )
+        if "openid" not in self.login_scopes.split():
+            raise ValueError('LOGIN_SCOPES must contain "openid"')
+        if self.login_issuer.rstrip("/") == GOOGLE and not self.login_google_domain:
+            raise ValueError(
+                "LOGIN_GOOGLE_DOMAIN is needed with Google, or everybody with a Google account "
+                "could sign in"
+            )
+        return self
+
     @model_validator(mode="after")
     def complete_and_check_model(self) -> Self:
         """Fill in what is missing for the answer model, then check it."""
@@ -152,6 +216,26 @@ class Settings(BaseSettings):
             local = self.database_host in THIS_COMPUTER
             self.database_sslmode = "prefer" if local else "verify-full"
         return self
+
+
+def _checked_public_url(address: str) -> str:
+    """Return our own address exactly as a browser writes it, or raise ValueError."""
+    if not address:
+        return ""
+    page = urlsplit(address.rstrip("/"))
+    name = page.hostname  # always in small letters
+    if not name or page.path or page.query or page.fragment or page.username or ":" in name:
+        raise ValueError("PUBLIC_URL must look like https://handbook.example.com")
+    if not name.isascii():
+        raise ValueError(
+            "Write PUBLIC_URL as browsers send it, such as https://xn--bcher-kva.example"
+        )
+    # Over plain http, anyone on the network could take over a session.
+    if page.scheme != "https" and not (page.scheme == "http" and name in THIS_COMPUTER):
+        raise ValueError("PUBLIC_URL must start with https:// unless it is on this computer")
+    usual_port = 443 if page.scheme == "https" else 80
+    port = f":{page.port}" if page.port not in (None, usual_port) else ""
+    return f"{page.scheme}://{name}{port}"
 
 
 def _checked_url(setting: str, provider: str, name: str, key: SecretStr, custom_url: str) -> str:

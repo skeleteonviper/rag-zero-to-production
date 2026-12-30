@@ -7,8 +7,10 @@ runs each in its own thread, so a slow model never stops the others.
 from collections.abc import Iterator
 from importlib.metadata import version
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
+import httpx2
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.concurrency import contextmanager_in_threadpool, run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -16,6 +18,8 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from handbook_assistant.answer_check import Source
+from handbook_assistant.api.guard import PUBLIC, Editor, Guard, SignedIn
+from handbook_assistant.api.login import add_login
 from handbook_assistant.api.pages import add_pages
 from handbook_assistant.api.problems import PROBLEM_TYPE, add_problem_handlers, describe
 from handbook_assistant.api.schemas import (
@@ -28,15 +32,13 @@ from handbook_assistant.api.schemas import (
     QuestionIn,
     QuestionOut,
     StatusOut,
+    UserOut,
 )
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.documents import READERS
 from handbook_assistant.job_store import Job
-
-# Without a login (lesson 15), only this computer may use the API. This also stops a trick where
-# a web page in your browser pretends that its own name belongs to this computer.
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+from handbook_assistant.settings import THIS_COMPUTER, Settings
 
 UNAVAILABLE: dict[int | str, dict[str, Any]] = {
     503: {"model": ProblemOut, "description": "Too busy, or a model or the database is down"}
@@ -50,6 +52,10 @@ WRONG_INPUT: dict[int | str, dict[str, Any]] = {
 }
 UNKNOWN: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such conversation"}
+}
+
+NOT_ALLOWED: dict[int | str, dict[str, Any]] = {
+    403: {"model": ProblemOut, "description": "This person may not change the documents"}
 }
 
 UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
@@ -94,14 +100,29 @@ EVENTS: dict[int | str, dict[str, Any]] = {
 }
 
 
-def create_app(service: QuestionService) -> FastAPI:
-    """Connect the addresses with the service that does the work."""
+def create_app(
+    service: QuestionService,
+    settings: Settings,
+    public_url: str,
+    login_transport: httpx2.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Connect the addresses with the service that does the work.
+
+    People open the pages at public_url. Tests give a transport, to be the login service.
+    """
     app = FastAPI(
         title="Handbook assistant",
         version=version("handbook-assistant"),
         description="Answers employees' questions from the company handbook, with sources.",
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+    # A request passes these from the bottom to the top: first the name of our server, then the
+    # cookie of a login in progress, then the guard.
+    app.add_middleware(Guard, find_user=service.find_user, public_url=public_url)
+    add_login(app, service, settings, public_url, login_transport)
+    # Accept only our own names. This stops a trick where a web page pretends that its name belongs
+    # to our server.
+    allowed = [urlsplit(public_url).hostname or "", *THIS_COMPUTER]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed)
     add_problem_handlers(app)
     add_pages(app)
 
@@ -118,11 +139,12 @@ def create_app(service: QuestionService) -> FastAPI:
         dependencies=[place],
         responses=UNAVAILABLE | UNKNOWN | WRONG_INPUT,
     )
-    def ask(asked: QuestionIn) -> AnswerOut:
+    def ask(user: SignedIn, asked: QuestionIn) -> AnswerOut:
         """Answer a question. The reply comes when everything is ready."""
-        question = service.understand(asked.conversation_id, asked.question)
+        question = service.understand(user.id, asked.conversation_id, asked.question)
         answer = service.answer(question, service.search(question), typed=asked.question)
-        service.remember(asked.conversation_id, StoredExchange(asked.question, question, answer))
+        exchange = StoredExchange(asked.question, question, answer)
+        service.remember(user.id, asked.conversation_id, exchange)
         return AnswerOut.from_answer(question, answer)
 
     @app.post(
@@ -132,7 +154,7 @@ def create_app(service: QuestionService) -> FastAPI:
         responses=EVENTS | UNAVAILABLE | WRONG_INPUT,
         response_class=EventSourceResponse,
     )
-    def ask_and_follow(asked: QuestionIn) -> Iterator[ServerSentEvent]:
+    def ask_and_follow(user: SignedIn, asked: QuestionIn) -> Iterator[ServerSentEvent]:
         """Answer a question in steps, so that nobody waits in silence.
 
         First comes the event `question`: how we understood it. Then `pages` with the closest
@@ -143,7 +165,7 @@ def create_app(service: QuestionService) -> FastAPI:
         # The reply has already started, so an error can no longer change its status. It must
         # travel inside the reply.
         try:
-            question = service.understand(asked.conversation_id, asked.question)
+            question = service.understand(user.id, asked.conversation_id, asked.question)
             yield ServerSentEvent(event="question", data=QuestionOut(understood_as=question))
             matches = service.search(question)
             pages = [
@@ -156,9 +178,8 @@ def create_app(service: QuestionService) -> FastAPI:
             answer = service.answer(question, matches, typed=asked.question)
             # Before we send it: a person who left while the model was writing finds the answer
             # when they come back.
-            service.remember(
-                asked.conversation_id, StoredExchange(asked.question, question, answer)
-            )
+            exchange = StoredExchange(asked.question, question, answer)
+            service.remember(user.id, asked.conversation_id, exchange)
             yield ServerSentEvent(event="answer", data=AnswerOut.from_answer(question, answer))
         except Exception as error:
             problem = describe(error).model_dump(mode="json", exclude_none=True)
@@ -167,21 +188,24 @@ def create_app(service: QuestionService) -> FastAPI:
     @app.post(
         "/api/v1/conversations", tags=["conversations"], status_code=201, responses=UNAVAILABLE
     )
-    def start_conversation() -> ConversationOut:
+    def start_conversation(user: SignedIn) -> ConversationOut:
         """Start a conversation. Send its `id` with each question that belongs to it."""
         with service.conversations() as store:
-            return ConversationOut(id=store.create(), exchanges=[])
+            return ConversationOut(id=store.create(user.id), exchanges=[])
 
     @app.get(
         "/api/v1/conversations/{conversation_id}",
         tags=["conversations"],
         responses=UNAVAILABLE | UNKNOWN,
     )
-    def read_conversation(conversation_id: UUID, response: Response) -> ConversationOut:
+    def read_conversation(
+        user: SignedIn, conversation_id: UUID, response: Response
+    ) -> ConversationOut:
         """Return all questions and answers of a conversation."""
         response.headers["Cache-Control"] = "no-store"  # private, so no browser keeps a copy
         with service.conversations() as store:
-            return ConversationOut.from_stored(conversation_id, store.exchanges(conversation_id))
+            exchanges = store.exchanges(user.id, conversation_id)
+        return ConversationOut.from_stored(conversation_id, exchanges)
 
     @app.delete(
         "/api/v1/conversations/{conversation_id}",
@@ -189,10 +213,16 @@ def create_app(service: QuestionService) -> FastAPI:
         status_code=204,
         responses=UNAVAILABLE | UNKNOWN,
     )
-    def delete_conversation(conversation_id: UUID) -> None:
+    def delete_conversation(user: SignedIn, conversation_id: UUID) -> None:
         """Delete a conversation for good."""
         with service.conversations() as store:
-            store.delete(conversation_id)
+            store.delete(user.id, conversation_id)
+
+    @app.get("/api/v1/me", tags=["user"])
+    def read_user(user: SignedIn, response: Response) -> UserOut:
+        """Return who is signed in."""
+        response.headers["Cache-Control"] = "no-store"
+        return UserOut(id=user.id, name=user.name, email=user.email, may_edit=user.may_edit)
 
     @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
     def list_documents(response: Response) -> DocumentsOut:
@@ -212,7 +242,8 @@ def create_app(service: QuestionService) -> FastAPI:
         "/api/v1/documents/{name:path}",
         tags=["documents"],
         status_code=202,
-        responses=UNAVAILABLE | REFUSED_DOCUMENT,
+        dependencies=[Editor],
+        responses=UNAVAILABLE | NOT_ALLOWED | REFUSED_DOCUMENT,
         openapi_extra={
             "requestBody": {"required": True, "content": {"application/octet-stream": {}}}
         },
@@ -236,7 +267,8 @@ def create_app(service: QuestionService) -> FastAPI:
         "/api/v1/documents/{name:path}",
         tags=["documents"],
         status_code=202,
-        responses=UNAVAILABLE | UNKNOWN_DOCUMENT,
+        dependencies=[Editor],
+        responses=UNAVAILABLE | NOT_ALLOWED | UNKNOWN_DOCUMENT,
     )
     def delete_document(name: str) -> None:
         """Delete a document. New answers no longer use it.
@@ -270,8 +302,12 @@ def create_app(service: QuestionService) -> FastAPI:
 def _describe_problems(description: dict[str, Any]) -> dict[str, Any]:
     """Correct how the API describes its failures: they have their own type of content."""
     content = {PROBLEM_TYPE: {"schema": _schema(ProblemOut)}}
-    for address in description["paths"].values():
-        for operation in address.values():
+    for address, operations in description["paths"].items():
+        for operation in operations.values():
+            if address not in PUBLIC:
+                operation["responses"]["401"] = {
+                    "description": "Nobody is signed in, or the session has ended"
+                }
             for status, reply in operation["responses"].items():
                 if int(status) >= 400:
                     reply["content"] = content

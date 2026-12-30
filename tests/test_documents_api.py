@@ -9,8 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from api_support import make_service, running, wait_until
-from handbook_assistant.api.application import create_app
+from api_support import make_service, running, visit, wait_until
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError
 from support import FakeJobStore
@@ -33,7 +32,7 @@ def jobs() -> FakeJobStore:
 @pytest.fixture
 def client(chunks: list[Chunk], folder: Path, jobs: FakeJobStore) -> TestClient:
     service = make_service(chunks, jobs=jobs, handbook_folder=folder, upload_megabytes=1)
-    return TestClient(create_app(service), base_url="http://127.0.0.1")
+    return visit(service)
 
 
 def documents(client: TestClient) -> dict[str, Any]:
@@ -151,6 +150,7 @@ def test_upload_that_breaks_off_leaves_nothing(
         with socket.create_connection((place.hostname, place.port)) as line:
             line.sendall(
                 f"PUT {DOCUMENTS}/new.txt HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                "Cookie: handbook=anna\r\nSec-Fetch-Site: same-origin\r\n"
                 "Content-Length: 1000\r\n\r\nHalf a rule".encode()
             )
             wait_until(lambda: any(folder.iterdir()))

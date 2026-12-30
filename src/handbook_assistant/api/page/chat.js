@@ -3,12 +3,14 @@
 // Texts from the model and the handbook are always added as text, never as HTML. So nothing that
 // somebody hides in a document can run in the browser of the person who asks.
 
+import { showUser } from "/page/account.js";
 import { ask, explain } from "/page/api.js";
 import {
   deleteConversation,
   isGone,
   openConversation,
   readConversation,
+  rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
 
@@ -21,6 +23,10 @@ const stop = document.getElementById("stop");
 const remove = document.getElementById("delete");
 const notice = document.getElementById("notice");
 
+// Where the browser keeps a question that is not sent yet, until the tab is closed.
+const DRAFT = "handbook-question";
+
+let user = null; // who is signed in
 let running = null; // the question that is being answered, so that "Stop" can end it
 
 form.addEventListener("submit", (event) => {
@@ -28,8 +34,11 @@ form.addEventListener("submit", (event) => {
   const question = field.value.trim();
   if (!question || running) return;
   field.value = "";
+  keepDraft();
   answer(question);
 });
+
+field.addEventListener("input", keepDraft);
 
 field.addEventListener("keydown", (event) => {
   // While a person chooses a letter, for example in Japanese, Enter only confirms that letter.
@@ -65,9 +74,34 @@ remove.addEventListener("click", async () => {
 
 showEarlier();
 
+/** Find out who is signed in, if we do not know it yet. */
+async function knowUser() {
+  if (user) return;
+  user = await showUser();
+  rememberFor(user.id);
+  restoreDraft();
+}
+
+/** Keep the text in the field, so that a person finds it again after they had to sign in. */
+function keepDraft() {
+  try {
+    if (user) sessionStorage.setItem(DRAFT, JSON.stringify({ owner: user.id, text: field.value }));
+  } catch {} // some people forbid pages to store anything
+}
+
+/** Put it back, but only for the person who has written it. */
+function restoreDraft() {
+  try {
+    const { owner, text } = JSON.parse(sessionStorage.getItem(DRAFT)) ?? {};
+    if (owner === user.id) field.value ||= text;
+    else sessionStorage.removeItem(DRAFT);
+  } catch {}
+}
+
 /** After the page is loaded again, show the conversation as it was. */
 async function showEarlier() {
   try {
+    await knowUser();
     const exchanges = await readConversation();
     if (!exchanges.length) return;
     // At the start, because a fast person may have asked something in the meantime.
@@ -110,6 +144,7 @@ async function answer(question) {
   let understood = [];
   const { signal } = running;
   try {
+    await knowUser();
     const conversationId = await openConversation(signal);
     for await (const { name, data } of ask(question, conversationId, signal)) {
       if (name === "question") understood = understoodAs(data.understood_as, question);
@@ -121,6 +156,10 @@ async function answer(question) {
     }
   } catch (error) {
     const stopped = signal.aborted;
+    if (error.status === 401) {
+      field.value ||= question; // it is still there after signing in again
+      keepDraft();
+    }
     // If the conversation was deleted somewhere else, "Ask again" starts a new one.
     isGone(error);
     const again = element("button", "", "Ask again");

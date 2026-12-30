@@ -2,7 +2,8 @@
 //
 // Names of files are always added as text, never as HTML.
 
-import { explain, Problem, request } from "/page/api.js";
+import { showUser } from "/page/account.js";
+import { explain, look, Problem, request } from "/page/api.js";
 import { element } from "/page/elements.js";
 
 const ADDRESS = "/api/v1/documents";
@@ -18,6 +19,7 @@ const news = document.getElementById("news");
 const list = document.getElementById("documents");
 const heading = document.getElementById("all");
 
+let user = null; // who is signed in. The server only has to tell us once
 let mostBytes = 0; // the server tells us, and before that nobody can choose files
 let sending = false;
 let timer;
@@ -76,7 +78,9 @@ async function refresh() {
   const mine = ++latest;
   let busy = false;
   try {
-    const reply = await (await request("GET", ADDRESS)).json();
+    user ??= await showUser();
+    document.getElementById("editing").hidden = !user.may_edit;
+    const reply = await (await look(ADDRESS)).json();
     if (mine !== latest) return;
     mostBytes = reply.most_bytes;
     files.accept = reply.kinds.join(",");
@@ -162,7 +166,7 @@ function newRow(name) {
   button.addEventListener("click", () => remove(name));
   const about = element("div");
   about.append(element("strong", "", name), element("p", "status"), bar);
-  row.append(about, button);
+  row.append(about, ...(user.may_edit ? [button] : []));
   return row;
 }
 

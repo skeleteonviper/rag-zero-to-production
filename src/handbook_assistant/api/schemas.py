@@ -165,6 +165,15 @@ class DocumentsOut(BaseModel):
     )
 
 
+class UserOut(BaseModel):
+    """The person who is signed in."""
+
+    id: UUID
+    name: str
+    email: str = Field(description="Empty when the login service does not tell us")
+    may_edit: bool = Field(description="True when this person may change the documents")
+
+
 class WrongInput(BaseModel):
     """One mistake in a request."""
 

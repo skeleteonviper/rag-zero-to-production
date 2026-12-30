@@ -38,8 +38,8 @@ jobs:
         run: uv run ruff check .
       - name: Do all the types fit together?
         run: uv run mypy
-      # GitHub's Windows computers cannot run our database, so those tests run on Linux only.
-      - name: Start the database
+      # GitHub's Windows computers cannot run these two, so their tests run on Linux only.
+      - name: Start the database and the login service
         if: runner.os == 'Linux'
         run: docker compose up --detach --wait
       - name: Does the application work?
@@ -76,7 +76,7 @@ jobs:
           --data '{"model": "embeddinggemma-2:270m", "stream": false}'
       - name: Start the database, create its tables and store the handbook
         run: |
-          docker compose up --detach --wait
+          docker compose up --detach --wait database
           uv run alembic upgrade head
           uv run handbook ingest
       - name: Is the search at least as good as before?

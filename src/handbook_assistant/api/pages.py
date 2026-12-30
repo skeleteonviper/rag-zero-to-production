@@ -17,7 +17,7 @@ HEADERS = {
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
         "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     ),
-    "Referrer-Policy": "no-referrer",  # do not tell other sites where a person came from
+    "Referrer-Policy": "same-origin",  # do not tell other sites where a person came from
     "X-Content-Type-Options": "nosniff",  # do not guess what a file is
     # Ask if a file has changed before using a saved copy. So nobody keeps an old page.
     "Cache-Control": "no-cache",
@@ -45,6 +45,10 @@ def add_pages(app: FastAPI) -> None:
     @app.get("/", include_in_schema=False)
     async def chat_page() -> FileResponse:
         return FileResponse(FOLDER / "index.html", headers=HEADERS)
+
+    @app.get("/login", include_in_schema=False)
+    async def login_page() -> FileResponse:
+        return FileResponse(FOLDER / "login.html", headers=HEADERS)
 
     @app.get("/documents", include_in_schema=False)
     async def documents_page() -> FileResponse:

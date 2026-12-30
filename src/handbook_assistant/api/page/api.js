@@ -15,14 +15,24 @@ export function explain(error) {
   return "Something went wrong.";
 }
 
+/**
+ * Ask for something that the page wants by itself, not the person.
+ *
+ * The server does not count this as "using the page". Otherwise, a forgotten page that looks for
+ * news every few seconds would keep somebody signed in for hours.
+ */
+export function look(address) {
+  return request("GET", address, undefined, undefined, { "Handbook-Automatic": "yes" });
+}
+
 /** Send a request, and return the reply when it is a good one. */
-export async function request(method, address, content, signal) {
+export async function request(method, address, content, signal, headers = {}) {
   const isFile = content instanceof Blob; // we send a file as it is
   let response;
   try {
     response = await fetch(address, {
       method,
-      headers: isFile || !content ? undefined : { "Content-Type": "application/json" },
+      headers: isFile || !content ? headers : { ...headers, "Content-Type": "application/json" },
       body: isFile || !content ? content : JSON.stringify(content),
       signal,
     });

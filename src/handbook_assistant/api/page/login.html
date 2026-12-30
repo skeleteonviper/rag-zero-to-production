@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The page that people see before they are signed in. The password is typed somewhere else: at
+     the login service of the company. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Sign in – Handbook assistant</title>
+    <link rel="icon" href="/page/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/page/style.css">
+    <script type="module" src="/page/login.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Handbook assistant</h1>
+      <p>Answers from the company handbook, with the pages they come from.</p>
+    </header>
+
+    <main>
+      <p id="notice" role="status"></p>
+      <p>Please sign in with your company account.</p>
+      <p><a id="start" class="button" href="/login/start">Sign in</a></p>
+    </main>
+  </body>
+</html>

@@ -35,5 +35,22 @@ services:
       timeout: 10s
       retries: 3
 
+  # A login service with two test users, so that you can try the login without a company account.
+  # A real installation uses the company's own service instead.
+  login:
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    command: ["dex", "serve", "/etc/dex/dex.yaml"]
+    ports:
+      - 127.0.0.1:5556:5556
+    volumes:
+      - ./dex.yaml:/etc/dex/dex.yaml:ro # the container may only read it
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:5556/dex/healthz"]
+      start_period: 60s
+      start_interval: 2s
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
 volumes:
   database-data:

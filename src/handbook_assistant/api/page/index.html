@@ -16,6 +16,11 @@
       <h1>Handbook assistant</h1>
       <p>Answers from the company handbook, with the pages they come from.</p>
       <nav><a href="/documents">Documents</a></nav>
+      <!-- An ordinary form, so it also works when a script fails. -->
+      <form class="account" method="post" action="/logout">
+        <span id="user"></span>
+        <button type="submit">Sign out</button>
+      </form>
       <button type="button" id="delete" hidden>Delete conversation</button>
     </header>
 

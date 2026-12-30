@@ -30,6 +30,13 @@ api/server.py  ->  api/application.py  ->  api/service.py  ->  follow_up.py
                                            connections             conversation_store.py
 ```
 
+Before all that, two modules find out who is asking. Nothing gets past them without a session, except the few addresses that must be open:
+
+```
+browser  ->  api/guard.py  ->  session_store.py    who has this cookie?
+             api/login.py  ->  the login service of the company  ->  a new session
+```
+
 `handbook work` prepares uploaded documents in the background. It is a program of its own, next to the server. The two share only the folder with the documents and the database:
 
 ```
@@ -45,7 +52,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
 | `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
-| `src/handbook_assistant/api/page/` | The chat page and the page with the documents. The browser reads these files as they are |
+| `src/handbook_assistant/api/page/` | The login page, the chat page and the page with the documents. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents |
@@ -54,7 +61,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
 
-`compose.yaml` starts the database on your own computer. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
+`compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
 
 ## Modules
 
@@ -77,16 +84,21 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
 | `conversation_store.py` | Keep conversations in the database. All SQL about them is here |
+| `session_store.py` | Keep users and their sessions in the database. All SQL about them is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
 | `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
+| `api/guard.py` | Stand in front of every address: who is asking, and does it come from our own page? |
+| `api/login.py` | Sign people in with the login service of the company, and sign them out |
 | `api/application.py` | The addresses of the web API, and what happens at each one |
 | `api/service.py` | What all requests share, and how many questions run at once |
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
-| `api/pages.py` | Deliver the two pages, with rules for what the browser may load |
+| `api/pages.py` | Deliver the pages, with rules for what the browser may load |
 | `api/page/api.js` | In the browser: send requests, and read the events of an answer |
+| `api/page/account.js` | In the browser: show who is signed in, and notice when that changes |
+| `api/page/login.js` | In the browser: explain on the login page what happened |
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
 | `api/page/documents.js` | In the browser: upload and delete documents, and follow the work on them |
@@ -97,7 +109,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore` and `JobStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore` and `JobStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -107,3 +119,4 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 9. **The pages show texts only as text.** A model or a document could contain HTML, so we never use `innerHTML`, and the browser may only run our own files.
 10. **An answer comes only from the handbook, never from an earlier answer.** The conversation is used to understand a question, and for nothing else.
 11. **Documents are never prepared in a request.** The request writes down a job, and the worker does it. Every job may run twice without harm, because a program can stop at any moment.
+12. **Everything needs a login, unless it is on the short list in `guard.py`.** The server decides what a person may do. A hidden button on a page is only friendly.
