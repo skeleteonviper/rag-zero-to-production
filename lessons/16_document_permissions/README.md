@@ -174,7 +174,7 @@ Microsoft names no groups at all for a person who is in more than 200 of them. S
 
 **The exam has six new questions.** Two are about the secret documents, asked by somebody in no group. The right answer to these two is "I could not find that in the handbook." The other four are harder ones about travel and leave, which we found while trying the application.
 
-With the small free model, both secret questions get exactly that answer. In total, 58 of 66 answers are right. Search finds the right piece for all 51 questions that have an answer, and every earlier question kept its place. So the rights cost us no quality. Two of the harder questions are still wrong: the model does not use the line "any other city" for a hotel in Berlin or Madrid. It then says that it could not find it or is not sure, and shows no wrong price. We measured two other instructions for the model. One repaired this but broke another answer, and one did not help. So we changed nothing.
+With the small free model, both secret questions get exactly that answer. In total, 58 of 66 answers are right. Search finds the right piece for all 51 questions that have an answer, and every earlier question kept its place. So the rights cost us no quality. The hotel in Berlin (a new question) and in Madrid (an older one) are still wrong: the model does not use the line "any other city". It then says that it could not find it or is not sure, and shows no wrong price. We measured two other instructions for the model. With one, the exam accepted both hotels, but another answer broke. The other did not help. So we changed nothing.
 
 ## Limits
 
