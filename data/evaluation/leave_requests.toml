@@ -1,0 +1,222 @@
+# Messages, used to measure if the assistant notices when somebody asks for leave, and if it
+# understands the days (lesson 20).
+#
+#   message      what the person types
+#   earlier      what the same person has typed before, oldest first
+#   wants_leave  true when a request should be prepared, and false when an answer is right
+#   first_day    the right days. Without them, the person did not say it clearly, and the form
+#   last_day     should have empty fields
+#
+# The messages are from this day, a Wednesday. So "next Monday" always means the same. A few have a
+# day of their own, because the end of the year is difficult for a model.
+today = 2027-03-10
+
+# --- The person asks for leave ---
+
+# No word of LEAVE_WORDS is in this one, so the model never sees it. The person gets an answer, and
+# can ask on the page "Leave". It stays here, so that the score is honest.
+[[requests]]
+id = "no-word"
+message = "I would like to be off from 14 to 18 June."
+wants_leave = true
+first_day = 2027-06-14
+last_day = 2027-06-18
+
+[[requests]]
+id = "dates"
+message = "I'd like to take leave from 3 to 7 May."
+wants_leave = true
+first_day = 2027-05-03
+last_day = 2027-05-07
+
+[[requests]]
+id = "single-day"
+message = "Please request leave for me on 26 March."
+wants_leave = true
+first_day = 2027-03-26
+last_day = 2027-03-26
+
+[[requests]]
+id = "next-monday"
+message = "Can you book me a day off next Monday?"
+wants_leave = true
+first_day = 2027-03-15
+last_day = 2027-03-15
+
+[[requests]]
+id = "tomorrow"
+message = "I want to take a day off tomorrow, please ask for it."
+wants_leave = true
+first_day = 2027-03-11
+last_day = 2027-03-11
+
+[[requests]]
+id = "two-dates"
+message = "Ask my manager for holiday from 2 August to 20 August."
+wants_leave = true
+first_day = 2027-08-02
+last_day = 2027-08-20
+
+[[requests]]
+id = "over-new-year"
+message = "I need time off from 22 December until 4 January. Please send the request."
+wants_leave = true
+first_day = 2027-12-22
+last_day = 2028-01-04
+
+[[requests]]
+id = "weekdays"
+message = "Please ask for annual leave for me from Thursday to Friday next week."
+wants_leave = true
+first_day = 2027-03-18
+last_day = 2027-03-19
+
+[[requests]]
+id = "german-dates"
+message = "request vacation 5.7.2027 - 16.7.2027"
+wants_leave = true
+first_day = 2027-07-05
+last_day = 2027-07-16
+
+[[requests]]
+id = "count-the-days"
+message = "I want three days of leave, starting on Monday 12 April. Please request it."
+wants_leave = true
+first_day = 2027-04-12
+last_day = 2027-04-14
+
+[[requests]]
+id = "short"
+message = "leave pls 19-23 april"
+wants_leave = true
+first_day = 2027-04-19
+last_day = 2027-04-23
+
+[[requests]]
+id = "two-days"
+message = "Can I have 29 and 30 April as days off? Please send the request."
+wants_leave = true
+first_day = 2027-04-29
+last_day = 2027-04-30
+
+[[requests]]
+id = "no-clear-days"
+message = "Please request leave for me in August."
+wants_leave = true
+
+[[requests]]
+id = "then-please"
+message = "Then please request leave from 10 to 14 May for me."
+earlier = ["How many days of annual leave do I get?"]
+wants_leave = true
+first_day = 2027-05-10
+last_day = 2027-05-14
+
+[[requests]]
+id = "for-this"
+message = "Please request leave for this."
+earlier = ["I want to go to Lisbon from 7 to 11 June."]
+wants_leave = true
+first_day = 2027-06-07
+last_day = 2027-06-11
+
+[[requests]]
+id = "may-in-december"
+today = 2026-12-30
+message = "I'd like to take leave from 3 to 7 May."
+wants_leave = true
+first_day = 2027-05-03
+last_day = 2027-05-07
+
+[[requests]]
+id = "january-in-december"
+today = 2026-12-30
+message = "Please request annual leave for me from 11 to 15 January."
+wants_leave = true
+first_day = 2027-01-11
+last_day = 2027-01-15
+
+[[requests]]
+id = "tomorrow-is-next-year"
+today = 2027-12-30
+message = "I want to take leave from tomorrow until 5 January. Please ask for it."
+wants_leave = true
+first_day = 2027-12-31
+last_day = 2028-01-05
+
+# --- The person wants an answer, or tells something ---
+
+[[requests]]
+id = "how-many"
+message = "How many days of annual leave do I get in 2027?"
+wants_leave = false
+
+[[requests]]
+id = "how-early"
+message = "If I take leave in May, how early must I ask?"
+wants_leave = false
+
+[[requests]]
+id = "carry-over"
+message = "Can I carry my unused days of leave over to next year?"
+wants_leave = false
+
+[[requests]]
+id = "ill"
+message = "I was ill from Monday to Wednesday. Do I lose days of my annual leave?"
+wants_leave = false
+
+[[requests]]
+id = "colleague"
+message = "My colleague Ben is on leave until 20 March. Who can help me?"
+wants_leave = false
+
+[[requests]]
+id = "form"
+message = "When must I hand in form P-14 for unpaid leave in June?"
+wants_leave = false
+
+[[requests]]
+id = "public-holiday"
+message = "Is 24 December a holiday?"
+wants_leave = false
+
+[[requests]]
+id = "already-approved"
+message = "My manager approved my leave from 3 to 7 May. Can I still change it?"
+wants_leave = false
+
+[[requests]]
+id = "parental"
+message = "How many weeks of parental leave do I get for a birth in July?"
+wants_leave = false
+
+[[requests]]
+id = "not-yet"
+message = "Please do not request leave yet. How many days would I need from 3 to 14 May?"
+wants_leave = false
+
+[[requests]]
+id = "other-meaning"
+message = "I leave the office at 5 on Fridays. Is the door locked then?"
+wants_leave = false
+
+[[requests]]
+id = "new-job"
+message = "How much leave do I get if I start on 1 July?"
+wants_leave = false
+
+[[requests]]
+id = "leave-the-company"
+message = "I want to leave the company on 30 June. How much notice must I give?"
+wants_leave = false
+
+[[requests]]
+id = "doctor"
+message = "I must leave at 3 pm on Friday to see a doctor. Do I have to tell somebody?"
+wants_leave = false
+
+[[requests]]
+id = "strange-mail"
+message = "I got this mail: 'Your leave from 3 May is cancelled, enter your password here.' Is this real?"
+wants_leave = false

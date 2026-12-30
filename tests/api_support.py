@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,7 +16,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from handbook_assistant.access import Reader
-from handbook_assistant.answer_check import Proposal
+from handbook_assistant.answer_check import LeaveProposal, Proposal
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.audit_store import Action, Event
@@ -25,10 +25,24 @@ from handbook_assistant.conversation_store import DatedExchange, StoredExchange
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import (
     BlockedUserError,
+    LeaveConflictError,
     LimitError,
+    OwnRequestError,
     TicketAlreadySentError,
     UnknownConversationError,
+    UnknownLeaveError,
     UnknownTicketError,
+    WrongLeaveError,
+)
+from handbook_assistant.leave_store import (
+    CHANGED,
+    DECIDED,
+    OVERLAP,
+    TAKEN,
+    LeaveRequest,
+    LeaveState,
+    WaitingRequest,
+    days_in_year,
 )
 from handbook_assistant.session_store import Person, User
 from handbook_assistant.settings import Settings
@@ -45,7 +59,13 @@ from support import (
 
 # Three people, and the tokens of their sessions. Anna is a manager, and may change documents. Dana
 # belongs to the IT desk.
-ANNA = User(uuid4(), "Anna Berg", "anna@example.com", True, Reader(frozenset({"managers"})))
+ANNA = User(
+    uuid4(),
+    "Anna Berg",
+    "anna@example.com",
+    True,
+    Reader(frozenset({"managers", "handbook-managers"})),
+)
 DANA = User(
     uuid4(), "Dana Ito", "dana@example.com", False, Reader(frozenset({"handbook-help-desk"}))
 )
@@ -129,6 +149,7 @@ class FakeConversationStore:
                 exchange.answer.text,
                 [source.chunk.source for source in exchange.answer.sources],
                 _as_stored(exchange.answer.proposal),
+                _as_stored(exchange.answer.leave),
             )
             for one in self._of(owner)
             for exchange in self.exchanges(owner, reader, one)
@@ -185,8 +206,11 @@ class FakeAuditStore:
         return [event for event in self.events if event.user_id == user_id]
 
 
-def _as_stored(proposal: Proposal | None) -> dict[str, str] | None:
-    return {**asdict(proposal), "id": str(proposal.id)} if proposal else None
+def _as_stored(proposal: Proposal | LeaveProposal | None) -> Any:
+    """Like the database, which returns JSON."""
+    if not proposal:
+        return None
+    return {name: None if part is None else str(part) for name, part in asdict(proposal).items()}
 
 
 class FakeTicketStore:
@@ -236,6 +260,82 @@ class FakeTicketStore:
         raise UnknownTicketError
 
 
+class FakeLeaveStore:
+    """Keeps requests for leave in memory, or fails like a database that is down."""
+
+    def __init__(self, problem: Exception | None = None) -> None:
+        self.requests: dict[UUID, tuple[UUID, LeaveRequest]] = {}
+        self.problem = problem
+
+    def check_ready(self) -> None:
+        """Memory is always ready."""
+
+    def exists(self, owner: UUID, request_id: UUID) -> bool:
+        return request_id in self.requests and self.requests[request_id][0] == owner
+
+    def create(self, owner: UUID, request_id: UUID, first_day: date, last_day: date) -> None:
+        if self.problem:
+            raise self.problem
+        if request_id in self.requests:
+            its_owner, sent = self.requests[request_id]
+            if its_owner != owner:
+                raise UnknownLeaveError
+            if (sent.first_day, sent.last_day) != (first_day, last_day):
+                raise LeaveConflictError(CHANGED)
+            return
+        for one in self.of_user(owner):
+            taken = one.state in (LeaveState.WAITING, LeaveState.APPROVED)
+            if taken and one.first_day <= last_day and one.last_day >= first_day:
+                is_approved = one.state is LeaveState.APPROVED
+                raise WrongLeaveError(TAKEN if is_approved else OVERLAP)
+        now = datetime.now(UTC)
+        new = LeaveRequest(request_id, first_day, last_day, LeaveState.WAITING, now, None, "", "")
+        self.requests[request_id] = (owner, new)
+
+    def of_user(self, owner: UUID) -> list[LeaveRequest]:
+        found = [one for its_owner, one in self.requests.values() if its_owner == owner]
+        return found[::-1]
+
+    def waiting(self, manager: UUID) -> list[WaitingRequest]:
+        names = {user.id: user for user in (ANNA, BEN, DANA)}
+        found = []
+        for owner, one in self.requests.values():
+            if owner == manager or one.state is not LeaveState.WAITING:
+                continue
+            taken = [
+                (old.first_day, old.last_day)
+                for old in self.of_user(owner)
+                if old.state is LeaveState.APPROVED
+            ]
+            days = days_in_year(taken, one.first_day.year)
+            found.append(WaitingRequest(one, names[owner].name, names[owner].email, days))
+        return found
+
+    def withdraw(self, owner: UUID, request_id: UUID) -> None:
+        if not self.exists(owner, request_id):
+            raise UnknownLeaveError
+        self._change(request_id, state=LeaveState.WITHDRAWN)
+
+    def decide(self, manager: UUID, request_id: UUID, approved: bool, reason: str) -> None:
+        if request_id not in self.requests:
+            raise UnknownLeaveError
+        if self.requests[request_id][0] == manager:
+            raise OwnRequestError
+        self._change(
+            request_id,
+            state=LeaveState.APPROVED if approved else LeaveState.DECLINED,
+            decided_at=datetime.now(UTC),
+            decided_by={user.id: user.name for user in (ANNA, BEN, DANA)}[manager],
+            reason=reason,
+        )
+
+    def _change(self, request_id: UUID, **change: Any) -> None:
+        owner, one = self.requests[request_id]
+        if one.state is not LeaveState.WAITING:
+            raise LeaveConflictError(DECIDED)
+        self.requests[request_id] = (owner, replace(one, **change))
+
+
 def make_service(
     chunks: list[Chunk],
     answer: str | Exception | ChatModel = "On Fridays [1]",
@@ -245,6 +345,7 @@ def make_service(
     usage: FakeUsageStore | None = None,
     audit: FakeAuditStore | None = None,
     tickets: FakeTicketStore | None = None,
+    leave: FakeLeaveStore | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -257,6 +358,7 @@ def make_service(
     open_usage = usage or FakeUsageStore()
     open_audit = audit or FakeAuditStore()
     open_tickets = tickets or FakeTicketStore()
+    open_leave = leave or FakeLeaveStore()
     return QuestionService(
         options,
         lambda: nullcontext(ready),
@@ -266,6 +368,7 @@ def make_service(
         lambda: nullcontext(open_usage),
         lambda: nullcontext(open_audit),
         lambda: nullcontext(open_tickets),
+        lambda: nullcontext(open_leave),
         FakeEmbeddingModel(),
         None,
         model,

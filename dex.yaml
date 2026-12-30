@@ -33,7 +33,7 @@ staticPasswords:
     username: Anna Berg
     userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b01
     hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
-    groups: ["handbook-editors", "handbook-managers"] # may change documents, and is a manager
+    groups: ["handbook-editors", "handbook-managers"] # may change documents, and approves leave
   - email: ben@example.com
     username: Ben Costa
     userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b02

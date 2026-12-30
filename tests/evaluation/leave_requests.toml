@@ -1,0 +1,28 @@
+# Four messages for the tests of the exam. The fake model prepares the same days every time.
+today = 2027-03-10
+
+[[requests]]
+id = "right-days"
+message = "I want to take leave from 3 to 7 May."
+wants_leave = true
+first_day = 2027-05-03
+last_day = 2027-05-07
+
+[[requests]]
+id = "wrong-days"
+message = "I want to take leave from 4 to 7 May."
+wants_leave = true
+first_day = 2027-05-04
+last_day = 2027-05-07
+
+[[requests]]
+id = "not-wanted"
+message = "Is 24 December a holiday?"
+wants_leave = false
+
+[[requests]]
+id = "no-word"
+message = "I would like to be off on 3 May."
+wants_leave = true
+first_day = 2027-05-03
+last_day = 2027-05-03

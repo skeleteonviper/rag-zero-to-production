@@ -12,15 +12,10 @@ import {
   readConversation,
   rememberFor,
 } from "/page/conversation.js";
+import { CHAT, forgetChatDrafts, readDraft } from "/page/confirm_form.js";
 import { element } from "/page/elements.js";
-import {
-  CHAT,
-  forgetChatDrafts,
-  readDraft,
-  ticketForm,
-  ticketLine,
-  TICKETS,
-} from "/page/ticket.js";
+import { LEAVE, leaveForm, leaveLine } from "/page/leave_form.js";
+import { ticketForm, ticketLine, TICKETS } from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -113,7 +108,7 @@ async function showEarlier() {
     await knowUser();
     const exchanges = await readConversation();
     if (!exchanges.length) return;
-    const sent = await sentTickets(exchanges);
+    const sent = await alreadySent(exchanges);
     // At the start, because a fast person may have asked something in the meantime.
     conversation.prepend(
       ...exchanges.flatMap((one) =>
@@ -127,17 +122,23 @@ async function showEarlier() {
   }
 }
 
-/** Return the tickets that came out of this conversation, by their id. */
-async function sentTickets(exchanges) {
-  if (!user.has_tickets || !exchanges.some((one) => one.answer.proposal)) return new Map();
-  try {
-    const { own } = await (await request("GET", TICKETS)).json();
-    return new Map(own.map((ticket) => [ticket.id, ticket]));
-  } catch (error) {
-    // The conversation is more important. Sending a ticket again would not make a second one.
-    notice.textContent = `We cannot see which tickets you have already sent. ${explain(error)}`;
-    return new Map();
+/** Return the tickets and requests that came out of this conversation, by their id. */
+async function alreadySent(exchanges) {
+  const sent = new Map();
+  const wanted = [
+    [TICKETS, user.has_tickets && exchanges.some((one) => one.answer.proposal)],
+    [LEAVE, user.has_leave && exchanges.some((one) => one.answer.leave)],
+  ];
+  for (const [address] of wanted.filter(([, needed]) => needed)) {
+    try {
+      const { own } = await (await request("GET", `${address}?only_own=true`)).json();
+      for (const one of own) sent.set(one.id, one);
+    } catch (error) {
+      // The conversation is more important. Sending something again would not make a second one.
+      notice.textContent = `We cannot see what you have already sent. ${explain(error)}`;
+    }
   }
+  return sent;
 }
 
 /** Before the first question there are examples, and after it something to delete. */
@@ -276,7 +277,21 @@ function answerParts(checked, question, sent = new Map()) {
     const advice = "Check this contact before you use it, and never send your password to anybody";
     parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
-  return [...parts, ...ticketParts(checked.proposal, question, sent), ...list];
+  const action = checked.leave
+    ? leaveParts(checked.leave, question, sent)
+    : ticketParts(checked.proposal, question, sent);
+  return [...parts, ...action, ...list];
+}
+
+/** Show a prepared request for leave, or what became of it. */
+function leaveParts(proposal, question, sent) {
+  if (!user?.has_leave) return [];
+  const place = { owner: user.id, key: CHAT + proposal.id, label: `Leave: ${question}` };
+  const leave = sent.get(proposal.id);
+  const button = element("button", "", "Ask for leave");
+  button.type = "button";
+  button.setAttribute("aria-label", `Ask for leave: ${question}`);
+  return formParts(place, leave, readDraft(place), leaveForm, leaveLine, proposal, button);
 }
 
 /** Show a prepared ticket, or a button for people who still need help after the answer. */
@@ -287,18 +302,28 @@ function ticketParts(proposal, question, sent = new Map()) {
     key: CHAT + (proposal?.id ?? question),
     label: `Ticket about: ${question}`,
   };
-  const draft = readDraft(place);
   const ticket = proposal && sent.get(proposal.id);
-  if (ticket && !(draft && isOther(draft, ticket))) return [ticketLine(ticket)];
-
   const button = element("button", "", "Write to the IT desk");
   button.type = "button";
   button.setAttribute("aria-label", `Write to the IT desk about: ${question}`);
-  const form = ticketForm(
+  const draft = readDraft(place);
+  const start = proposal ?? { description: question };
+  const parts = formParts(place, ticket, draft, ticketForm, ticketLine, start, button);
+  return proposal || draft ? parts : [button];
+}
+
+/**
+ * Return a form for something that is prepared, or a line that says what became of it.
+ *
+ * "makeForm" and "makeLine" come from the file of this kind of action. "Do not send it" puts the
+ * button in the place of the form, and the button brings the form back.
+ */
+function formParts(place, sent, draft, makeForm, makeLine, prepared, button) {
+  const form = makeForm(
     place,
-    proposal ?? { description: question },
+    prepared,
     (created) => {
-      const line = ticketLine(created);
+      const line = makeLine(created);
       form.replaceWith(line);
       line.focus();
     },
@@ -311,15 +336,15 @@ function ticketParts(proposal, question, sent = new Map()) {
     button.replaceWith(form);
     form.querySelector("input").focus();
   });
-  // A change that came too late for the ticket is still here, so that the person can send it too.
-  if (ticket) return [ticketLine(ticket), form];
-  return [proposal || draft ? form : button];
+  if (!sent) return [form];
+  // A change that came too late is still here, so that the person can send it too.
+  return draft && isOther(draft, sent) ? [makeLine(sent), form] : [makeLine(sent)];
 }
 
-function isOther(draft, ticket) {
-  return (
-    draft.title.trim() !== ticket.title || draft.description.trim() !== ticket.description
-  );
+/** Has the person changed something after this was sent? */
+function isOther(draft, sent) {
+  const { owner, id, ...written } = draft;
+  return Object.entries(written).some(([name, text]) => text.trim() !== sent[name]);
 }
 
 /** Make the [1] in an answer open its page. */

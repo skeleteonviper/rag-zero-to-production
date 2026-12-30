@@ -2,8 +2,8 @@
 
 import { showUser } from "/page/account.js";
 import { explain, request } from "/page/api.js";
+import { forgetChatDrafts } from "/page/confirm_form.js";
 import { element } from "/page/elements.js";
-import { forgetChatDrafts } from "/page/ticket.js";
 
 const notice = document.getElementById("notice");
 const button = document.getElementById("delete");
@@ -53,13 +53,22 @@ async function show() {
         "your groups while you are signed in. It is deleted, with everything that belongs to it, " +
         `${days(kept.account_days)} after your last sign-in.`,
       "A record of what you did: when you signed in, from which documents you got pages, and " +
-        "what you changed. For the IT desk, also when you looked at the open tickets. " +
+        "what you changed. For the IT desk and for managers, also when you looked at the open " +
+        "tickets or requests of others. " +
         "It has no questions and no answers. Each line is deleted after " +
         `${days(kept.record_days)}.`,
       ...(kept.ticket_days
         ? [
             "Your tickets: the IT desk sees them with your name and your e-mail address. Each one " +
               `is deleted ${days(kept.ticket_days)} after it was closed.`,
+          ]
+        : []),
+      ...(kept.leave_days
+        ? [
+            "Your requests for leave: managers see them with your name and your e-mail address. " +
+              "They also see how many days are already approved for you. Each request is deleted " +
+              `${days(kept.leave_days)} after its last day. If you decide about the leave of ` +
+              "others, they see your name and your reason.",
           ]
         : []),
       "How often you ask in an hour and in a day, because there are limits.",
@@ -70,7 +79,7 @@ async function show() {
       ? "Your questions are only read by models on the same computer as the assistant."
       : `To find an answer, your question is sent to: ${kept.sent_to.join(", ")}. For a question ` +
         "such as \"And in August?\", the last questions and answers are sent along, and for a " +
-        "ticket the last questions. " +
+        "ticket or a request for leave the last questions. " +
         "The people who run it decide how long they keep it.";
   button.disabled = kept.conversations === 0;
 }

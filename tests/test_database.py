@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -25,7 +26,7 @@ from pydantic import SecretStr
 from api_support import visit, wait_until
 from handbook_assistant import cli
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
-from handbook_assistant.answer_check import Proposal, check_answer
+from handbook_assistant.answer_check import LeaveProposal, Proposal, check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.audit_store import Action, PostgresAuditStore
 from handbook_assistant.chunk_store import (
@@ -42,13 +43,19 @@ from handbook_assistant.errors import (
     BlockedUserError,
     DatabaseError,
     DocumentError,
+    LeaveConflictError,
     LimitError,
     ModelError,
+    OwnRequestError,
     TicketAlreadySentError,
     UnknownConversationError,
+    UnknownLeaveError,
     UnknownTicketError,
+    WrongLeaveError,
 )
 from handbook_assistant.job_store import Job, PostgresJobStore
+from handbook_assistant.leave_proposal import show_leave
+from handbook_assistant.leave_store import PostgresLeaveStore
 from handbook_assistant.retention import AT_ONCE, Cleaner
 from handbook_assistant.session_store import Person, PostgresSessionStore
 from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
@@ -943,9 +950,14 @@ def test_many_requests_at_once_cannot_pass_the_limit(
 
 def test_not_ready_when_the_tables_are_missing(connection: psycopg.Connection) -> None:
     stores: list[
-        PostgresConversationStore | PostgresUsageStore | PostgresAuditStore | PostgresTicketStore
+        PostgresConversationStore
+        | PostgresUsageStore
+        | PostgresAuditStore
+        | PostgresTicketStore
+        | PostgresLeaveStore
     ]
     stores = [
+        PostgresLeaveStore(connection),
         PostgresTicketStore(connection),
         PostgresConversationStore(connection),
         PostgresUsageStore(connection),
@@ -1081,18 +1093,28 @@ def test_forgetting_somebody_leaves_no_name(
     store = PostgresConversationStore(connection)
     store.add(anna, store.create(anna), exchange_about("dogs?"))
     PostgresTicketStore(connection).create(anna, uuid4(), "Mouse", "Broken")
+    leave = PostgresLeaveStore(connection)
+    of_ben = uuid4()
+    leave.create(anna, uuid4(), MONDAY, FRIDAY)
+    leave.create(ben, of_ben, MONDAY, FRIDAY)
+    leave.decide(anna, of_ben, approved=True, reason="")
     assert is_counted(PostgresUsageStore(connection), limit(anna, 5))
 
     assert cli.main(["forget", str(anna)]) == 0
-    assert "all conversations and all tickets are deleted" in capsys.readouterr().out
+    assert "all conversations, tickets and leave requests are deleted" in capsys.readouterr().out
     left = {}
     for table in ("conversations", "exchanges", "usage", "tickets"):
         left[table] = connection.execute(f"SELECT count(*) FROM {table}").fetchone()  # noqa: S608
     assert set(left.values()) == {(0,)}
     assert connection.execute("SELECT id FROM users").fetchall() == [(ben,)]
     assert connection.execute("SELECT user_id FROM sessions").fetchall() == [(ben,)]
+    # What Anna has decided about Ben stays, but without a name.
+    (kept,) = connection.execute("SELECT user_id, state, decided_by FROM leave_requests").fetchall()
+    assert kept == (ben, "approved", None)
+    assert leave.of_user(ben)[0].decided_by == ""
     # The record keeps what this number did, but nobody knows any more who it was.
-    assert actions(connection, anna) == ["signed in", "created ticket"]
+    did = ["signed in", "created ticket", "sent leave request", "approved leave request"]
+    assert actions(connection, anna) == did
     assert actions(connection)[-1] == "deleted everything about"
     assert cli.main(["forget", str(anna)]) == 1
     assert "There is no user" in capsys.readouterr().err
@@ -1163,6 +1185,148 @@ def test_only_tickets_that_are_long_closed_are_deleted(
     connection.commit()
     Cleaner(settings.model_copy(update={"keep_tickets_days": 10})).clean_if_due(connection)
     assert [ticket.id for ticket in store.of_user(anna)] == [new, still_open]
+
+
+MONDAY, FRIDAY = date(2027, 5, 3), date(2027, 5, 7)
+
+
+def test_leave_goes_from_step_to_step(connection: psycopg.Connection, settings: Settings) -> None:
+    store = PostgresLeaveStore(connection)
+    anna, ben, carla = (sign_in(connection, settings, subject) for subject in "123")
+    connection.execute("UPDATE users SET name = 'Carla' WHERE id = %s", [carla])
+    connection.commit()
+    first, second, of_ben = uuid4(), uuid4(), uuid4()
+    store.create(anna, first, MONDAY, FRIDAY)
+    store.create(anna, first, MONDAY, FRIDAY)  # the reply was lost
+    assert (store.exists(anna, first), store.exists(ben, first)) == (True, False)
+    with pytest.raises(LeaveConflictError, match="with other days"):
+        store.create(anna, first, MONDAY, MONDAY)
+    with pytest.raises(UnknownLeaveError):
+        store.create(ben, first, MONDAY, FRIDAY)
+    for days in ((FRIDAY, date(2027, 5, 14)), (date(2027, 4, 30), MONDAY), (MONDAY, MONDAY)):
+        with pytest.raises(WrongLeaveError, match="some of these days"):
+            store.create(anna, uuid4(), *days)
+    store.create(anna, second, date(2027, 5, 10), date(2027, 5, 10))
+    store.create(ben, of_ben, MONDAY, FRIDAY)
+    assert [one.id for one in store.of_user(anna)] == [second, first]
+
+    # A manager sees the oldest first, and never their own.
+    assert [one.request.id for one in store.waiting(carla)] == [first, second, of_ben]
+    assert [one.request.id for one in store.waiting(anna)] == [of_ben]
+    with pytest.raises(OwnRequestError):
+        store.decide(anna, first, approved=True, reason="")
+    store.decide(carla, first, approved=True, reason="")
+    (waiting, other) = store.waiting(carla)
+    assert (waiting.request.id, waiting.approved_days) == (second, 5)
+    assert (other.request.id, other.approved_days) == (of_ben, 0)
+    assert (waiting.name, waiting.email) == ("Anna", "anna@example.com")
+
+    with pytest.raises(WrongLeaveError, match="already approved"):
+        store.create(anna, uuid4(), FRIDAY, date(2027, 5, 12))  # one waits, and one is approved
+
+    # Every other way out of a decision is closed.
+    with pytest.raises(LeaveConflictError, match="already decided"):
+        store.decide(ben, first, approved=False, reason="No")
+    with pytest.raises(LeaveConflictError):
+        store.withdraw(anna, first)
+    with pytest.raises(UnknownLeaveError):
+        store.withdraw(ben, second)
+    with pytest.raises(UnknownLeaveError):
+        store.decide(carla, uuid4(), approved=True, reason="")
+
+    store.decide(carla, second, approved=False, reason="Too many are away.")
+    declined, approved = store.of_user(anna)
+    assert (declined.state, declined.reason) == ("declined", "Too many are away.")
+    assert (approved.state, approved.decided_by, approved.reason) == ("approved", "Carla", "")
+    store.withdraw(ben, of_ben)
+    (withdrawn,) = store.of_user(ben)
+    assert (withdrawn.state, withdrawn.decided_at) == ("withdrawn", None)
+    store.create(ben, uuid4(), MONDAY, FRIDAY)  # the days are free again
+    # Only what really happened is written down.
+    sent = "sent leave request"
+    assert actions(connection, anna) == ["signed in", sent, sent]
+    assert actions(connection, ben) == ["signed in", sent, "withdrew leave request", sent]
+    did = ["signed in", "approved leave request", "declined leave request"]
+    assert actions(connection, carla) == did
+
+
+def test_two_managers_at_the_same_moment_make_one_decision(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    anna, *managers = (sign_in(connection, settings, subject) for subject in "12345")
+    request = uuid4()
+    PostgresLeaveStore(connection).create(anna, request, MONDAY, FRIDAY)
+
+    def decide(manager: UUID) -> bool:
+        with connect(settings) as own:
+            try:
+                PostgresLeaveStore(own).decide(manager, request, approved=True, reason="")
+            except LeaveConflictError:
+                return False
+            return True
+
+    with ThreadPoolExecutor(4) as people:
+        assert sum(people.map(decide, managers)) == 1
+    done = [action for one in managers for action in actions(connection, one)]
+    assert done.count("approved leave request") == 1
+
+
+def test_the_same_days_in_two_tabs_make_one_request(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    anna = sign_in(connection, settings, "1")
+
+    def send(request_id: UUID) -> bool:
+        with connect(settings) as own:
+            try:
+                PostgresLeaveStore(own).create(anna, request_id, MONDAY, FRIDAY)
+            except WrongLeaveError:
+                return False
+            return True
+
+    with ThreadPoolExecutor(4) as tabs:
+        assert sum(tabs.map(send, [uuid4() for _ in range(4)])) == 1
+        same = uuid4()
+        PostgresLeaveStore(connection).withdraw(
+            anna, PostgresLeaveStore(connection).of_user(anna)[0].id
+        )
+        assert all(tabs.map(send, [same] * 4))  # one form, and four clicks
+    assert len(PostgresLeaveStore(connection).of_user(anna)) == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "decided_by = user_id",
+        "last_day = first_day - 1",
+        "state = 'done'",
+        "state = 'approved'",  # without the time of the decision
+        "decided_at = now()",  # without a decision
+        "state = 'declined', decided_at = now()",  # without a reason
+        "reason = 'No'",
+    ],
+)
+def test_the_database_refuses_a_request_that_makes_no_sense(
+    connection: psycopg.Connection, settings: Settings, change: str
+) -> None:
+    anna = sign_in(connection, settings, "1")
+    PostgresLeaveStore(connection).create(anna, uuid4(), MONDAY, FRIDAY)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        connection.execute(f"UPDATE leave_requests SET {change}")  # noqa: S608
+    connection.rollback()
+
+
+def test_leave_is_deleted_long_after_its_last_day(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresLeaveStore(connection)
+    anna = sign_in(connection, settings, "1")
+    old, new = uuid4(), uuid4()
+    for request_id, age in ((old, 12), (new, 9)):
+        day = date.today() - timedelta(days=age)
+        store.create(anna, request_id, day, day)
+    Cleaner(settings.model_copy(update={"keep_leave_days": 10})).clean_if_due(connection)
+    assert [request.id for request in store.of_user(anna)] == [new]
 
 
 def test_old_things_are_deleted_and_new_ones_stay(
@@ -1383,3 +1547,27 @@ def test_the_web_api_waits_for_a_database_that_is_not_running(
         pytest.raises(DatabaseError, match="Could not connect"),
     ):
         service.check_ready()
+
+
+def test_going_back_before_leave_keeps_the_conversations(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    ticket = Proposal(uuid4(), "Mouse", "Broken")
+    leave = LeaveProposal(uuid4(), MONDAY, None)
+    for question, answer in (
+        ("Open a ticket", show_proposal(ticket, [])),
+        ("I need leave on 3 May", show_leave(leave, [])),
+    ):
+        store.add(anna, conversation, replace(exchange_about(question), answer=answer))
+    (with_ticket, with_leave), _ = store.everything(anna, GUEST)
+    assert (with_ticket.leave, with_leave.proposal) == (None, None)
+    assert with_leave.leave == {"id": str(leave.id), "first_day": "2027-05-03", "last_day": None}
+    connection.commit()
+    command.downgrade(alembic_config(), "0010")
+    left = connection.execute("SELECT question FROM exchanges").fetchall()
+    connection.commit()
+    command.upgrade(alembic_config(), "head")
+    assert left == [("Open a ticket",), ("I need leave on 3 May",)]

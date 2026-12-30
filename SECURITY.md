@@ -18,8 +18,8 @@ Only the newest code on the `main` branch gets security repairs.
 
 ## What is not ready yet
 
-This application is still being built. It has a login since lesson 15, document permissions since lesson 16, defences against attacks since lesson 17, it deletes old personal data since lesson 18, and since lesson 19 it can send a ticket after a person has agreed. There is no safe way to put it on a public server yet. Do not use it with confidential documents or open it to other people until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished, and the [security review](docs/SECURITY_REVIEW.md) goes through the best-known risks.
+This application is still being built. It has a login since lesson 15, document permissions since lesson 16, defences against attacks since lesson 17, it deletes old personal data since lesson 18, and since lessons 19 and 20 it can send a ticket or a request for leave after a person has agreed. There is no safe way to put it on a public server yet. Do not use it with confidential documents or open it to other people until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished, and the [security review](docs/SECURITY_REVIEW.md) goes through the best-known risks.
 
 ## What is not a weakness
 
-A document can still make the model write something wrong. We know this, measure it, and explain it in [lesson 17](lessons/17_defending_against_attacks/README.md). Please report it if it achieves **more** than a wrong text: for example, if somebody reads a document that they may not read, if the browser or the server runs something, or if a document alone is enough to prepare or create a ticket.
+A document can still make the model write something wrong. We know this, measure it, and explain it in [lesson 17](lessons/17_defending_against_attacks/README.md). Please report it if it achieves **more** than a wrong text: for example, if somebody reads a document that they may not read, if the browser or the server runs something, or if a document alone is enough to prepare or send a ticket or a request for leave, or if somebody can approve their own leave.

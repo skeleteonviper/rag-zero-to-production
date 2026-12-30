@@ -14,6 +14,7 @@ from handbook_assistant.logs import PrivateFormatter, PrivateRequests
         ("/api/v1/documents/hr/warning%20anna.pdf?x=1", "/api/v1/documents/..."),
         ("/api/v1/conversations/0b2f", "/api/v1/conversations/..."),
         ("/api/v1/tickets/0b2f/close", "/api/v1/tickets/..."),
+        ("/api/v1/leave/0b2f/decision", "/api/v1/leave/..."),
         ("/api/v1/documents", "/api/v1/documents"),
         ("/api/v1/me/conversations", "/api/v1/me/conversations"),
         ("/documents", "/documents"),

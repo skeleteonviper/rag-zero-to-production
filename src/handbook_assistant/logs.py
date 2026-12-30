@@ -14,7 +14,7 @@ import traceback
 from types import TracebackType
 
 # In an address, these parts can say something about a person: "/documents/warning-anna.pdf".
-PRIVATE_PART = re.compile(r"(?<=/)(documents|conversations|tickets)/.+")
+PRIVATE_PART = re.compile(r"(?<=/)(documents|conversations|tickets|leave)/.+")
 
 
 def log_with_time() -> None:

@@ -289,9 +289,9 @@ select {
   font: inherit;
 }
 
-/* --- Tickets --- */
+/* --- Tickets and leave --- */
 
-.ticket {
+.confirm {
   display: grid;
   gap: 0.75rem;
   padding: 0.9rem 1rem;
@@ -299,17 +299,17 @@ select {
   border-radius: 0.6rem;
 }
 
-.ticket p {
+.confirm p {
   margin: 0;
 }
 
-.ticket textarea {
+.confirm textarea {
   margin-bottom: 0;
   font-weight: normal;
   resize: vertical;
 }
 
-.ticket input {
+.confirm input {
   display: block;
   width: 100%;
   min-height: 2.75rem;
@@ -327,6 +327,22 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.list li {
+  flex-wrap: wrap; /* on a phone, the buttons go below */
+}
+
+.list li > div:first-child {
+  flex-basis: 12rem; /* with less than this, a long name breaks in the middle */
+}
+
+.list .buttons {
+  flex: none;
+}
+
+.list .confirm {
+  flex: 1 1 100%;
 }
 
 .list details {

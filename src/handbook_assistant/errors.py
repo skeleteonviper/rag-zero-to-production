@@ -79,6 +79,22 @@ class NoHelpDeskError(HandbookAssistantError):
     """The settings name no group that handles tickets, so there are none."""
 
 
+class UnknownLeaveError(HandbookAssistantError):
+    """There is no such request for leave, or it belongs to somebody else."""
+
+
+class WrongLeaveError(HandbookAssistantError):
+    """Something is wrong with a request for leave, or a decision. The text is for the person."""
+
+
+class LeaveConflictError(HandbookAssistantError):
+    """Something else has already happened to this request. The text is for the person."""
+
+
+class NoApproversError(HandbookAssistantError):
+    """The settings name no group that decides about leave, so nobody can ask for it here."""
+
+
 class LoginError(HandbookAssistantError):
     """The login service gave an answer that we do not accept."""
 
@@ -101,6 +117,14 @@ class NotAllowedError(HandbookAssistantError):
 
 class HelpDeskOnlyError(NotAllowedError):
     """Only the people of the IT desk may do this."""
+
+
+class ApproversOnlyError(NotAllowedError):
+    """Only a manager may do this."""
+
+
+class OwnRequestError(NotAllowedError):
+    """Nobody decides about their own request."""
 
 
 class ForeignRequestError(HandbookAssistantError):

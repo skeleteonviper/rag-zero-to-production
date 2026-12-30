@@ -23,6 +23,7 @@ from handbook_assistant.evaluation import (
     names_right_source,
     save_score,
 )
+from handbook_assistant.leave_exam import load_leave_messages, try_leave_message
 from handbook_assistant.settings import Settings, split_names
 from handbook_assistant.ticket_exam import RequestResult, load_ticket_requests, try_request
 
@@ -58,6 +59,8 @@ def run_evaluation(
     if options.requests:
         words = split_names(settings.ticket_words)
         _measure_ticket_requests(assistant, folder / "ticket_requests.toml", words)
+        words = split_names(settings.leave_words)
+        _measure_leave_requests(assistant, folder / "leave_requests.toml", words)
         return
     questions = load_questions(folder / "questions.toml", chunks)
 
@@ -251,6 +254,42 @@ def _measure_ticket_requests(
     print(
         f"  Time: {(time.monotonic() - started) / max(asked, 1):.0f} seconds for each of the others"
     )
+
+
+def _measure_leave_requests(
+    assistant: HandbookAssistant, path: Path, words: Collection[str]
+) -> None:
+    """Send every message, and count the right choices and the right days."""
+    messages = load_leave_messages(path)
+    print("\nLEAVE: does the assistant prepare a request when a person wants it, and only then?\n")
+    results = []
+    started = time.monotonic()
+    for message in messages.requests:
+        result = try_leave_message(assistant, words, message.today or messages.today, message)
+        results.append((message.wants_leave, result))
+        right = result.right_choice and (result.right_days or not message.wants_leave)
+        print(f"  {'ok   ' if right else 'WRONG'} {message.message}")
+        if proposal := result.proposal:
+            print(f"        {proposal.first_day or '?'} to {proposal.last_day or '?'}")
+        elif not right:
+            print("        No request")
+        print(end="", flush=True)
+
+    wanted = [result for wants, result in results if wants]
+    others = [result for wants, result in results if not wants]
+    noticed = sum(result.right_choice for result in wanted)
+    asked = sum(result.asked_model for _, result in results)
+    seconds = (time.monotonic() - started) / max(asked, 1)
+    print(f"\n  Wanted leave, and got a request  {noticed:>2} of {len(wanted)}")
+    days = sum(result.right_days for result in wanted)
+    print(f"  And the days are right           {days:>2} of {len(wanted)}")
+    kept = sum(result.right_choice for result in others)
+    print(f"  Wanted an answer, and no request {kept:>2} of {len(others)}")
+    # Without a model, the words in the settings alone decide. Then the exam says nothing about it.
+    missed = sum(not result.asked_model for result in wanted)
+    without = len(results) - asked
+    print(f"  Did not go to the model          {without:>2} ({missed} wanted leave)")
+    print(f"  Time: {seconds:.0f} seconds for each of the others")
 
 
 def _right(results: list[RequestResult]) -> int:

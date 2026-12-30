@@ -24,7 +24,7 @@ from handbook_assistant.errors import (
 from handbook_assistant.session_store import User
 
 # The pages that people open. Without a login, we send them to the login page, and afterwards back.
-PAGES = ("/", "/documents", "/tickets", "/privacy", "/docs")
+PAGES = ("/", "/documents", "/tickets", "/leave", "/privacy", "/docs")
 
 PUBLIC = (
     "/login",

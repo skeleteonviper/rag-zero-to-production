@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -26,6 +27,7 @@ from api_support import (
     BEN,
     DANA,
     FakeConversationStore,
+    FakeLeaveStore,
     FakeSessionStore,
     FakeTicketStore,
     SlowModel,
@@ -760,6 +762,7 @@ def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPag
         "account_days": 365,
         "record_days": 365,
         "ticket_days": None,
+        "leave_days": None,
         "sent_to": ["api.openai.com"],
     }
     page.route("**/api/v1/me/privacy", lambda route: route.fulfill(json=kept))
@@ -777,7 +780,7 @@ def test_the_page_with_personal_data_on_a_small_phone(
     page.emulate_media(color_scheme=scheme)
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}privacy")
-    expect(page.locator("#things li")).to_have_count(5)
+    expect(page.locator("#things li")).to_have_count(6)
     check_for_everybody(page)
 
 
@@ -819,10 +822,10 @@ def test_a_prepared_ticket_waits_for_the_person(chunks: list[Chunk], open_page: 
     expect(page.get_by_text("Ticket 1 is done.")).to_be_visible()
 
     # If only the tickets cannot be read, the conversation is still there.
-    page.route("**/api/v1/tickets", lambda route: route.abort())
+    page.route(re.compile("/api/v1/tickets"), lambda route: route.abort())
     page.reload()
     expect(page.locator(".answer")).to_be_visible()
-    expect(page.get_by_text("We cannot see which tickets you have already sent.")).to_be_visible()
+    expect(page.get_by_text("We cannot see what you have already sent.")).to_be_visible()
 
 
 @pytest.mark.browser
@@ -860,7 +863,7 @@ def test_the_same_words_can_mean_another_ticket(chunks: list[Chunk], open_page: 
     page = open_page(make_service(chunks, FakeChatModel("", WRITTEN)))
     for title in ("My keyboard", "My screen"):
         ask(page, "Please open a ticket for it.")
-        form = page.locator(".ticket").last
+        form = page.locator(".confirm").last
         expect(form.get_by_label("Title")).to_have_value("Broken mouse")
         form.get_by_label("Title").fill(title)
     page.reload()
@@ -933,7 +936,7 @@ def test_a_ticket_after_an_answer_that_did_not_help(
     assert tickets.tickets == []
     page.get_by_label("Title").fill("A dog in the office")
     send.click()
-    expect(page.locator(".ticket .warning")).to_contain_text("Please try again later")
+    expect(page.locator(".confirm .warning")).to_contain_text("Please try again later")
     # Nothing of the text is lost, and the second try works.
     tickets.problem = None
     expect(description).to_have_value("May dogs come?")
@@ -1025,4 +1028,217 @@ def test_tickets_on_a_small_phone(
     use_as(page, "dana")
     page.goto(f"{page.url}tickets")
     page.locator("#to-do summary").click()
+    check_for_everybody(page)
+
+
+# --- Leave ---
+
+MONDAY = date.today() + timedelta(days=35 - date.today().weekday())
+FRIDAY = MONDAY + timedelta(days=4)
+DAYS = {"first_day": str(MONDAY), "last_day": str(FRIDAY)}
+ASK_FOR_LEAVE = "I'd like to take leave on Friday."
+
+
+@pytest.mark.browser
+def test_leave_goes_from_the_chat_to_a_manager_and_back(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    leave = FakeLeaveStore()
+    page = open_page(make_service(chunks, FakeChatModel("", DAYS), leave=leave))
+    use_as(page, "ben")
+    page.reload()
+    ask(page, ASK_FOR_LEAVE)
+    expect(page.locator(".answer")).to_contain_text("Nothing is sent until you send it")
+    form = page.get_by_role("form", name=f"Leave: {ASK_FOR_LEAVE}")
+    expect(form.get_by_label("First day")).to_have_value(str(MONDAY))
+    # The weekday and the month in words show a mistake better than numbers.
+    expect(form).to_contain_text(f"{MONDAY:%A}")
+    page.get_by_role("button", name="Do not send it").click()
+    page.get_by_role("button", name="Ask for leave").press("Enter")
+    expect(page.get_by_label("First day")).to_be_focused()
+    assert leave.requests == {}
+    page.get_by_role("button", name="Send to a manager").click()
+    sent = page.get_by_text("(5 working days), waits for a manager.")
+    expect(sent).to_be_focused()
+    page.reload()  # it does not ask again
+    expect(sent).to_be_visible()
+    expect(page.get_by_label("First day")).to_have_count(0)
+    conversation = page.url
+
+    use_as(page, "anna")
+    page.goto(conversation.split("#")[0])
+    page.get_by_role("link", name="Leave").click()
+    waiting = page.locator("#to-decide")
+    expect(waiting).to_contain_text("From Ben Costa (ben@example.com). Already approved in")
+    approve = page.get_by_role("button", name="Approve the leave of Ben Costa")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    approve.click()
+    expect(approve).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    approve.click()
+    expect(page.get_by_text("It is approved.")).to_be_visible()
+    expect(page.get_by_text("Nothing waits for you.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Waiting for your decision")).to_be_focused()
+
+    use_as(page, "ben")
+    page.reload()
+    expect(page.locator("#own")).to_contain_text("Approved by Anna Berg.")
+    expect(page.locator("#decisions")).to_be_hidden()
+
+
+@pytest.mark.browser
+def test_a_manager_declines_with_a_reason(chunks: list[Chunk], open_page: OpenPage) -> None:
+    attack = "<img src=x onerror=\"document.title='broken'\">"
+    leave = FakeLeaveStore()
+    leave.create(BEN.id, uuid4(), MONDAY, FRIDAY)
+    page = open_page(make_service(chunks, leave=leave))
+    page.goto(f"{page.url}leave")
+    decline = page.get_by_role("button", name="Decline the leave of Ben Costa")
+    decline.click()
+    reason = page.get_by_label("Why?")
+    expect(reason).to_be_focused()
+    page.get_by_role("button", name="Back").click()
+    expect(decline).to_be_focused()
+    decline.click()
+    page.get_by_role("button", name="Decline it").click()  # the browser itself asks for a reason
+    assert leave.of_user(BEN.id)[0].state == "waiting"
+    reason.fill(attack)
+    page.get_by_role("button", name="Decline it").click()
+    expect(page.get_by_text("It is declined.")).to_be_visible()
+    use_as(page, "ben")
+    page.reload()
+    expect(page.locator("#own")).to_contain_text(f"Declined by Anna Berg: {attack}")
+    expect(page).to_have_title(re.compile("^Leave"))  # and not "broken"
+
+
+@pytest.mark.browser
+def test_a_reason_is_not_lost_when_the_manager_does_something_else(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    leave = FakeLeaveStore()
+    for person in (BEN, DANA):
+        leave.create(person.id, uuid4(), MONDAY, FRIDAY)
+    page = open_page(make_service(chunks, leave=leave))
+    page.goto(f"{page.url}leave")
+    page.get_by_role("button", name="Decline the leave of Ben Costa").click()
+    reason = page.get_by_label("Why?")
+    reason.fill("Too many are away.")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Approve the leave of Dana").click()
+    expect(page.get_by_text("It is approved.")).to_be_visible()
+    expect(reason).to_have_value("Too many are away.")
+    page.route("**/decision", lambda route: route.abort(), times=1)
+    page.get_by_role("button", name="Decline it").click()
+    expect(page.get_by_text("The assistant cannot be reached.")).to_be_visible()
+    expect(reason).to_have_value("Too many are away.")
+    page.get_by_role("button", name="Decline it").click()
+    expect(page.get_by_text("It is declined.")).to_be_visible()
+    assert leave.of_user(BEN.id)[0].reason == "Too many are away."
+
+
+@pytest.mark.browser
+def test_a_person_asks_for_leave_without_the_chat(chunks: list[Chunk], open_page: OpenPage) -> None:
+    leave = FakeLeaveStore()
+    page = open_page(make_service(chunks, leave=leave))
+    page.goto(f"{page.url}leave")
+    expect(page.get_by_text("You have not asked for leave.")).to_be_visible()
+    page.get_by_label("First day").fill(str(FRIDAY))
+    page.get_by_label("Last day").fill(str(MONDAY))
+    send = page.get_by_role("button", name="Send to a manager")
+    send.click()
+    expect(page.get_by_text("The last day is before the first day.")).to_be_visible()
+    page.get_by_label("Last day").fill(str(FRIDAY))
+    send.click()
+    # The list below says "Waits for a manager.", too.
+    news = page.get_by_role("status").filter(has_text="waits for a manager.")
+    expect(news).to_be_focused()
+    expect(page.get_by_label("First day")).to_have_value("")  # ready for the next one
+    withdraw = page.get_by_role("button", name="Withdraw")
+    page.once("dialog", lambda dialog: dialog.accept())
+    withdraw.click()
+    expect(page.get_by_text("You have withdrawn it.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Your requests")).to_be_focused()
+    expect(withdraw).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_days_that_are_free_again_can_be_sent_from_the_same_form(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    leave = FakeLeaveStore()
+    first = uuid4()
+    leave.create(ANNA.id, first, MONDAY, FRIDAY)
+    page = open_page(make_service(chunks, FakeChatModel("", DAYS), leave=leave))
+    ask(page, ASK_FOR_LEAVE)
+    send = page.get_by_role("button", name="Send to a manager")
+    send.click()
+    expect(page.get_by_text("You already have a request for some of these days.")).to_be_visible()
+    leave.withdraw(ANNA.id, first)
+    send.click()
+    sent = page.get_by_text("waits for a manager.")
+    expect(sent).to_be_visible()
+    asked: list[str] = []
+    page.on("request", lambda request: asked.append(request.url))
+    page.reload()
+    expect(sent).to_be_visible()  # and not a second form
+    # Anna is a manager. But this page shows nothing about others, so it does not ask for it.
+    about_leave = [url for url in asked if "/api/v1/leave" in url]
+    assert about_leave
+    assert all(url.endswith("?only_own=true") for url in about_leave)
+    expect(send).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_two_managers_decide_about_the_same_leave(chunks: list[Chunk], open_page: OpenPage) -> None:
+    leave = FakeLeaveStore()
+    request = uuid4()
+    leave.create(BEN.id, request, MONDAY, FRIDAY)
+    page = open_page(make_service(chunks, leave=leave))
+    page.goto(f"{page.url}leave")
+    approve = page.get_by_role("button", name="Approve the leave of Ben Costa")
+    expect(approve).to_be_visible()
+    leave.decide(DANA.id, request, approved=False, reason="No")  # somebody else was faster
+    page.once("dialog", lambda dialog: dialog.accept())
+    approve.click()
+    expect(page.get_by_text("Somebody has already decided about this request")).to_be_visible()
+    expect(page.get_by_text("Nothing waits for you.")).to_be_visible()
+    assert leave.of_user(BEN.id)[0].state == "declined"
+
+
+@pytest.mark.browser
+def test_without_managers_nothing_offers_leave(chunks: list[Chunk], open_page: OpenPage) -> None:
+    page = open_page(make_service(chunks, FakeChatModel("", DAYS)))
+    me = {"id": str(ANNA.id), "name": ANNA.name, "has_leave": False, "approves_leave": False}
+    page.route("**/api/v1/me", lambda route: route.fulfill(json=me))
+    page.reload()
+    ask(page, ASK_FOR_LEAVE)
+    expect(page.locator(".answer")).to_be_visible()
+    expect(page.get_by_label("First day")).to_have_count(0)
+    expect(page.get_by_role("link", name="Leave")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_leave_on_a_small_phone(
+    chunks: list[Chunk], open_page: OpenPage, scheme: Literal["light", "dark"]
+) -> None:
+    leave = FakeLeaveStore()
+    leave.create(BEN.id, uuid4(), MONDAY, FRIDAY)
+    done = uuid4()
+    leave.create(ANNA.id, done, MONDAY, FRIDAY)
+    leave.decide(DANA.id, done, approved=False, reason="a-very-long-reason-" * 10)
+    page = open_page(make_service(chunks, FakeChatModel("", DAYS), leave=leave))
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 320, "height": 490})
+    ask(page, ASK_FOR_LEAVE)
+    expect(page.get_by_label("First day")).to_be_visible()
+    check_for_everybody(page)
+    page.goto(f"{page.url.split('#')[0]}leave")
+    # The buttons are below the text, and not beside it. There, a name would break in the middle.
+    text = page.locator("#to-decide li > div").first.bounding_box()
+    buttons = page.locator("#to-decide .buttons").bounding_box()
+    assert text and buttons
+    assert buttons["y"] >= text["y"] + text["height"]
+    check_for_everybody(page)
+    page.get_by_role("button", name="Decline the leave of Ben Costa").click()
     check_for_everybody(page)

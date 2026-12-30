@@ -280,8 +280,9 @@ def test_without_an_it_desk_there_are_no_tickets(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", WRITTEN)
     anna = visit(make_service(chunks, model, **own_login))
     assert anna.get("/api/v1/me").json()["has_tickets"] is False
-    assert PrivacyOut.from_settings(Settings(**own_login), 0, False).ticket_days is None
-    assert PrivacyOut.from_settings(Settings(**own_login), 0, True).ticket_days == 365  # old ones
+    settings = Settings(**own_login)
+    assert PrivacyOut.from_settings(settings, 0, False, False).ticket_days is None
+    assert PrivacyOut.from_settings(settings, 0, True, False).ticket_days == 365  # old ones
     reply = anna.post("/api/v1/answers", json={"question": REQUEST}).json()
     assert reply["outcome"] == "answered"
     assert model.tool_prompts == []
@@ -304,6 +305,8 @@ def test_who_looks_at_the_tickets_of_others_is_written_down(chunks: list[Chunk])
     dana.get(TICKETS)  # there is nothing to see yet
     new_ticket(anna)
     anna.get(TICKETS)
+    own = {"only_own": True}  # the chat needs nothing about others
+    assert visit(service, "dana").get(TICKETS, params=own).json()["to_do"] == []
     assert "saw the open tickets" not in [event.action for event in audit.events]
     dana.get(TICKETS)
     seen = audit.events[-1]
