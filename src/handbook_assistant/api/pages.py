@@ -54,6 +54,10 @@ def add_pages(app: FastAPI) -> None:
     async def documents_page() -> FileResponse:
         return FileResponse(FOLDER / "documents.html", headers=HEADERS)
 
+    @app.get("/tickets", include_in_schema=False)
+    async def tickets_page() -> FileResponse:
+        return FileResponse(FOLDER / "tickets.html", headers=HEADERS)
+
     @app.get("/privacy", include_in_schema=False)
     async def privacy_page() -> FileResponse:
         return FileResponse(FOLDER / "privacy.html", headers=HEADERS)

@@ -27,6 +27,8 @@ def serve(settings: Settings, port: int) -> None:
     public_url = settings.public_url or f"http://localhost:{port}"
     if not settings.login_editors:
         log.warning("Nobody may change documents on the page, because LOGIN_EDITORS is empty.")
+    if not settings.login_help_desk:
+        log.warning("Nobody can send tickets to the IT desk, because LOGIN_HELP_DESK is empty.")
     with open_service(settings) as service:
         try:
             service.check_ready()

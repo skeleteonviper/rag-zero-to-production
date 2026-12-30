@@ -43,6 +43,7 @@ LOCAL_LOGIN = {
     "login_groups_claim": "groups",
     "login_editors_claim": "groups",
     "login_editors": "handbook-editors",
+    "login_help_desk": "handbook-help-desk",
 }
 GOOGLE = "https://accounts.google.com"
 
@@ -122,6 +123,7 @@ class Settings(BaseSettings):
     keep_conversations_days: int = Field(default=90, ge=1, le=3650)
     keep_accounts_days: int = Field(default=365, ge=8, le=3650)  # longer than any session
     keep_audit_days: int = Field(default=365, ge=1, le=3650)
+    keep_tickets_days: int = Field(default=365, ge=1, le=3650)  # after somebody has closed it
 
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
@@ -143,6 +145,14 @@ class Settings(BaseSettings):
     login_editors_claim: str = "groups"
     login_editors: str = ""
 
+    # Who sees and closes the tickets for the IT desk: the groups in the same place as above, for
+    # the rules in access.toml. Empty turns tickets off, because nobody would read them.
+    login_help_desk: str = ""
+
+    # A message with one of these words may ask for a ticket, so the model looks at it. This takes
+    # time, and other messages do without.
+    ticket_words: str = "ticket, report, IT desk, help desk, tell IT"
+
     # A session ends when the person does nothing for a time, and in any case after some hours.
     session_idle_minutes: int = Field(default=30, ge=1, le=1440)
     session_hours: int = Field(default=8, ge=1, le=168)
@@ -161,7 +171,12 @@ class Settings(BaseSettings):
         is_private = not self.public_url or urlsplit(self.public_url).hostname in THIS_COMPUTER
 
         if not self.login_issuer:
-            own = (self.login_client_id, self.login_editors, self.login_google_domain)
+            own = (
+                self.login_client_id,
+                self.login_editors,
+                self.login_help_desk,
+                self.login_google_domain,
+            )
             if any(own) or self.login_client_secret.get_secret_value():
                 raise ValueError("LOGIN_ISSUER is missing, but there are other LOGIN settings")
             for name, value in LOCAL_LOGIN.items():
@@ -245,6 +260,11 @@ class Settings(BaseSettings):
             local = self.database_host in THIS_COMPUTER
             self.database_sslmode = "prefer" if local else "verify-full"
         return self
+
+
+def split_names(text: str) -> frozenset[str]:
+    """Read a setting with several names between commas."""
+    return frozenset(name.strip() for name in text.split(",") if name.strip())
 
 
 def _checked_public_url(address: str) -> str:

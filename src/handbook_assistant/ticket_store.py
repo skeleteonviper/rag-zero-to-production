@@ -1,0 +1,138 @@
+"""Keep the tickets for the IT desk.
+
+A company that already has a system for tickets can connect it here: write one class with the
+functions of TicketStore. The rest of the application only knows this interface.
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+import psycopg
+from psycopg_pool import ConnectionPool
+
+from handbook_assistant.audit_store import Action, insert_event
+from handbook_assistant.database import borrow_connection, explain_problems
+from handbook_assistant.errors import UnknownTicketError
+from handbook_assistant.settings import Settings
+
+# More than a person can look through. Old closed ones are deleted some day.
+MOST_TICKETS = 500
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """Something that the IT desk should do."""
+
+    id: UUID
+    number: int  # short, so that people can say it on the phone
+    title: str
+    description: str
+    created_at: datetime
+    closed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class OpenTicket:
+    """A ticket as the IT desk sees it: with the person who needs help."""
+
+    ticket: Ticket
+    name: str
+    email: str
+
+
+class TicketStore(Protocol):
+    """Anything that can keep tickets. Fast tests use a fake one."""
+
+    def check_ready(self) -> None:
+        """Raise an error when tickets cannot be kept."""
+        ...
+
+    def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
+        """Create a ticket. When there is one with this id already, only return it.
+
+        So a second click, or a program that sends again after a lost reply, makes no second one.
+        Raise UnknownTicketError when the id belongs to somebody else.
+        """
+        ...
+
+    def of_user(self, owner: UUID) -> list[Ticket]:
+        """Return the tickets of this user, newest first."""
+        ...
+
+    def open_tickets(self) -> list[OpenTicket]:
+        """Return the open tickets of everybody, oldest first."""
+        ...
+
+    def close(self, ticket_id: UUID, closed_by: UUID) -> None:
+        """Mark a ticket as done. Raise UnknownTicketError when there is no open one."""
+        ...
+
+
+class PostgresTicketStore:
+    """Keeps the tickets in PostgreSQL."""
+
+    def __init__(self, connection: psycopg.Connection) -> None:
+        self._connection = connection
+
+    def check_ready(self) -> None:
+        """Raise an error when the table is missing, for example after an update."""
+        with explain_problems(), self._connection.transaction():
+            self._connection.execute("SELECT FROM tickets LIMIT 1")
+
+    def create(self, owner: UUID, ticket_id: UUID, title: str, description: str) -> Ticket:
+        """Create a ticket, or return the one that this user has already created with this id."""
+        with explain_problems(), self._connection.transaction():
+            created = self._connection.execute(
+                "INSERT INTO tickets (id, user_id, title, description) VALUES (%s, %s, %s, %s)"
+                " ON CONFLICT (id) DO NOTHING",
+                [ticket_id, owner, title, description],
+            )
+            if created.rowcount:
+                insert_event(self._connection, owner, Action.CREATED_TICKET, [str(ticket_id)])
+            found = self._read("WHERE tickets.id = %s AND user_id = %s", [ticket_id, owner])
+        if not found:
+            raise UnknownTicketError
+        return found[0].ticket
+
+    def of_user(self, owner: UUID) -> list[Ticket]:
+        """Return the tickets of this user, newest first."""
+        with explain_problems(), self._connection.transaction():
+            found = self._read(
+                "WHERE user_id = %s ORDER BY number DESC LIMIT %s", [owner, MOST_TICKETS]
+            )
+        return [one.ticket for one in found]
+
+    def open_tickets(self) -> list[OpenTicket]:
+        """Return the open tickets of everybody, oldest first."""
+        with explain_problems(), self._connection.transaction():
+            return self._read("WHERE closed_at IS NULL ORDER BY number LIMIT %s", [MOST_TICKETS])
+
+    def close(self, ticket_id: UUID, closed_by: UUID) -> None:
+        """Mark a ticket as done."""
+        with explain_problems(), self._connection.transaction():
+            closed = self._connection.execute(
+                "UPDATE tickets SET closed_at = now() WHERE id = %s AND closed_at IS NULL",
+                [ticket_id],
+            )
+            if not closed.rowcount:
+                raise UnknownTicketError
+            insert_event(self._connection, closed_by, Action.CLOSED_TICKET, [str(ticket_id)])
+
+    def _read(self, condition: str, values: list[object]) -> list[OpenTicket]:
+        command = (
+            "SELECT name, email, tickets.id, number, title, description, tickets.created_at,"
+            " closed_at FROM tickets JOIN users ON users.id = user_id "
+        )
+        rows = self._connection.execute(command + condition, values).fetchall()
+        return [OpenTicket(Ticket(*fields), name, email) for name, email, *fields in rows]
+
+
+@contextmanager
+def borrow_ticket_store(pool: ConnectionPool, settings: Settings) -> Iterator[TicketStore]:
+    """Take a shared connection for a moment."""
+    with borrow_connection(pool, settings) as connection:
+        yield PostgresTicketStore(connection)

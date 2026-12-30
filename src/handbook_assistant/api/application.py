@@ -36,12 +36,16 @@ from handbook_assistant.api.schemas import (
     ProblemOut,
     QuestionIn,
     QuestionOut,
+    SignedInOut,
     StatusOut,
-    UserOut,
+    TicketIn,
+    TicketOut,
+    TicketsOut,
 )
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.audit_store import Action
 from handbook_assistant.documents import READERS
+from handbook_assistant.errors import HelpDeskOnlyError
 from handbook_assistant.job_store import Job
 from handbook_assistant.settings import THIS_COMPUTER, Settings
 
@@ -68,6 +72,13 @@ UNKNOWN: dict[int | str, dict[str, Any]] = {
 
 NOT_ALLOWED: dict[int | str, dict[str, Any]] = {
     403: {"model": ProblemOut, "description": "This person may not change the documents"}
+}
+
+NO_TICKET: dict[int | str, dict[str, Any]] = {
+    404: {"model": ProblemOut, "description": "There is no such ticket, or there is no IT desk"}
+}
+HELP_DESK_ONLY: dict[int | str, dict[str, Any]] = {
+    403: {"model": ProblemOut, "description": "This person does not handle tickets"}
 }
 
 UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
@@ -158,10 +169,18 @@ def create_app(
         responses=UNAVAILABLE | TOO_MANY | UNKNOWN | WRONG_INPUT,
     )
     def ask(user: SignedIn, asked: WithPlace) -> AnswerOut:
-        """Answer a question. The reply comes when everything is ready."""
-        understood = service.understand(user, asked.conversation_id, asked.question)
+        """Answer a question. The reply comes when everything is ready.
+
+        When the person asks for a ticket, the outcome is `proposed`. Nothing has been created yet:
+        show the ticket in `proposal` to the person, and send it to `/api/v1/tickets/{id}` only when
+        they agree.
+        """
+        proposal = service.propose(user, asked.conversation_id, asked.question)
+        # A request for a ticket is no question, so there is nothing to complete.
+        context = None if proposal else asked.conversation_id
+        understood = service.understand(user, context, asked.question)
         matches = service.search(user, understood.question)
-        answer = service.answer(understood.question, matches, typed=asked.question)
+        answer = service.answer(understood.question, matches, asked.question, proposal)
         service.remember(user, asked.conversation_id, asked.question, understood, matches, answer)
         return AnswerOut.from_answer(understood.question, answer)
 
@@ -182,7 +201,10 @@ def create_app(
         # The reply has already started, so an error can no longer change its status. It must
         # travel inside the reply.
         try:
-            understood = service.understand(user, asked.conversation_id, asked.question)
+            proposal = service.propose(user, asked.conversation_id, asked.question)
+            # A request for a ticket is no question, so there is nothing to complete.
+            context = None if proposal else asked.conversation_id
+            understood = service.understand(user, context, asked.question)
             question = understood.question
             yield ServerSentEvent(event="question", data=QuestionOut(understood_as=question))
             matches = service.search(user, question)
@@ -193,7 +215,7 @@ def create_app(
             yield ServerSentEvent(event="pages", data=pages)
             # We do not send the words while the model writes them. We only know at the end if the
             # answer passes our check, and nobody can forget what they have already read.
-            answer = service.answer(question, matches, typed=asked.question)
+            answer = service.answer(question, matches, asked.question, proposal)
             # Before we send it: a person who left while the model was writing finds the answer
             # when they come back.
             service.remember(
@@ -245,10 +267,17 @@ def create_app(
             store.delete(user.id, conversation_id)
 
     @app.get("/api/v1/me", tags=["user"])
-    def read_user(user: SignedIn, response: Response) -> UserOut:
-        """Return who is signed in."""
+    def read_user(user: SignedIn, response: Response) -> SignedInOut:
+        """Return who is signed in, and what they may do."""
         response.headers["Cache-Control"] = "no-store"
-        return UserOut(id=user.id, name=user.name, email=user.email, may_edit=user.may_edit)
+        return SignedInOut(
+            id=user.id,
+            name=user.name,
+            email=user.email,
+            may_edit=user.may_edit,
+            has_tickets=service.has_help_desk,
+            is_help_desk=service.is_help_desk(user),
+        )
 
     @app.get("/api/v1/me/privacy", tags=["user"], responses=UNAVAILABLE)
     def read_privacy(user: SignedIn, response: Response) -> PrivacyOut:
@@ -274,6 +303,43 @@ def create_app(
         """Delete all conversations of this person for good."""
         with service.conversations() as store:
             store.delete_all(user.id)
+
+    @app.get("/api/v1/tickets", tags=["tickets"], responses=UNAVAILABLE | NO_TICKET)
+    def list_tickets(user: SignedIn, response: Response) -> TicketsOut:
+        """Return the tickets of this person. The IT desk also gets the open ones of everybody."""
+        response.headers["Cache-Control"] = "no-store"
+        with service.tickets() as store:
+            open_ones = store.open_tickets() if service.is_help_desk(user) else []
+            return TicketsOut.from_stored(store.of_user(user.id), open_ones)
+
+    @app.put(
+        "/api/v1/tickets/{ticket_id}",
+        tags=["tickets"],
+        responses=UNAVAILABLE | TOO_MANY | NO_TICKET,
+    )
+    def create_ticket(user: SignedIn, ticket_id: UUID, ticket: TicketIn) -> TicketOut:
+        """Send a ticket to the IT desk. Do this only when the person has checked it.
+
+        Take the id of the proposal, or a new random one. If the reply is lost, send the same
+        again: there will be only one ticket.
+        """
+        service.count_ticket(user)
+        with service.tickets() as store:
+            created = store.create(user.id, ticket_id, ticket.title, ticket.description)
+        return TicketOut.from_ticket(created)
+
+    @app.post(
+        "/api/v1/tickets/{ticket_id}/close",
+        tags=["tickets"],
+        status_code=204,
+        responses=UNAVAILABLE | HELP_DESK_ONLY | NO_TICKET,
+    )
+    def close_ticket(user: SignedIn, ticket_id: UUID) -> None:
+        """Mark a ticket as done. Only the IT desk may do this."""
+        if not service.is_help_desk(user):
+            raise HelpDeskOnlyError(f"User {user.id} does not handle tickets.")
+        with service.tickets() as store:
+            store.close(ticket_id, user.id)
 
     @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
     def list_documents(user: SignedIn, response: Response) -> DocumentsOut:

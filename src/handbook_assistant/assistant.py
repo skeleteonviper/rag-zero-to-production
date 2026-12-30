@@ -1,12 +1,13 @@
 """The assistant: all four steps of RAG, in order."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
-from handbook_assistant.answer_check import Answer, Outcome, check_answer
+from handbook_assistant.answer_check import Answer, Outcome, Proposal, check_answer
 from handbook_assistant.chat_model import ChatModel
 from handbook_assistant.follow_up import Exchange, complete_question
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
 from handbook_assistant.search import HandbookSearch, Match
+from handbook_assistant.ticket_proposal import propose_ticket
 
 
 class HandbookAssistant:
@@ -16,6 +17,12 @@ class HandbookAssistant:
         self._search = search
         self._model = model
         self._search_limit = search_limit
+
+    def propose_ticket(
+        self, words: Collection[str], message: str, earlier: Sequence[str]
+    ) -> Proposal | None:
+        """Before everything else: does the person want a ticket, and not an answer?"""
+        return propose_ticket(self._model, words, message, earlier)
 
     def complete(self, earlier: Sequence[Exchange], question: str) -> str:
         """Before step 2: complete a follow-up question with the help of the conversation."""

@@ -63,6 +63,14 @@ class UnknownConversationError(HandbookAssistantError):
     """There is no conversation with this id. Perhaps somebody has deleted it."""
 
 
+class UnknownTicketError(HandbookAssistantError):
+    """There is no such ticket, or it is already closed, or it belongs to somebody else."""
+
+
+class NoHelpDeskError(HandbookAssistantError):
+    """The settings name no group that handles tickets, so there are none."""
+
+
 class LoginError(HandbookAssistantError):
     """The login service gave an answer that we do not accept."""
 
@@ -81,6 +89,10 @@ class NotSignedInError(HandbookAssistantError):
 
 class NotAllowedError(HandbookAssistantError):
     """The person is signed in, but has no right to do this."""
+
+
+class HelpDeskOnlyError(NotAllowedError):
+    """Only the people of the IT desk may do this."""
 
 
 class ForeignRequestError(HandbookAssistantError):

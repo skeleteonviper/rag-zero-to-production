@@ -4,7 +4,7 @@
 // somebody hides in a document can run in the browser of the person who asks.
 
 import { showUser } from "/page/account.js";
-import { ask, explain } from "/page/api.js";
+import { ask, explain, request } from "/page/api.js";
 import {
   deleteConversation,
   isGone,
@@ -13,6 +13,7 @@ import {
   rememberFor,
 } from "/page/conversation.js";
 import { element } from "/page/elements.js";
+import { TICKETS, ticketForm, ticketLine } from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
 const examples = document.getElementById("examples");
@@ -104,15 +105,25 @@ async function showEarlier() {
     await knowUser();
     const exchanges = await readConversation();
     if (!exchanges.length) return;
+    const sent = await sentTickets(exchanges);
     // At the start, because a fast person may have asked something in the meantime.
     conversation.prepend(
-      ...exchanges.flatMap((one) => exchange(one.question, answerParts(one.answer, one.question))),
+      ...exchanges.flatMap((one) =>
+        exchange(one.question, answerParts(one.answer, one.question, sent)),
+      ),
     );
     showStarted(true);
     conversation.lastElementChild.scrollIntoView({ block: "nearest" });
   } catch (error) {
     notice.textContent = `Your earlier questions cannot be shown. ${explain(error)}`;
   }
+}
+
+/** Return the tickets that came out of this conversation, by their id. */
+async function sentTickets(exchanges) {
+  if (!user.has_tickets || !exchanges.some((one) => one.answer.proposal)) return new Map();
+  const { own } = await (await request("GET", TICKETS)).json();
+  return new Map(own.map((ticket) => [ticket.id, ticket]));
 }
 
 /** Before the first question there are examples, and after it something to delete. */
@@ -224,8 +235,8 @@ function warning(text) {
   return element("p", "warning", text);
 }
 
-/** Return the parts of a checked answer: text, warnings and pages. */
-function answerParts(checked, question) {
+/** Return the parts of a checked answer: text, warnings, a ticket and pages. */
+function answerParts(checked, question, sent = new Map()) {
   const { understood_as, outcome, text, pages, unknown_numbers, names_missing_page, contacts } =
     checked;
   const found = outcome === "answered";
@@ -249,7 +260,33 @@ function answerParts(checked, question) {
     const advice = "Check this contact before you use it, and never send your password to anybody";
     parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
-  return [...parts, ...list];
+  return [...parts, ...ticketParts(checked.proposal, question, sent), ...list];
+}
+
+/** Show a prepared ticket, or a button for people who still need help after the answer. */
+function ticketParts(proposal, question, sent) {
+  if (!user.has_tickets) return [];
+  if (proposal && sent.has(proposal.id)) return [ticketLine(sent.get(proposal.id))];
+
+  const button = element("button", "", "Write to the IT desk");
+  button.type = "button";
+  const form = ticketForm(
+    proposal ?? { description: question },
+    (ticket) => {
+      const line = ticketLine(ticket);
+      form.replaceWith(line);
+      line.focus();
+    },
+    () => {
+      form.replaceWith(button);
+      button.focus();
+    },
+  );
+  button.addEventListener("click", () => {
+    button.replaceWith(form);
+    form.querySelector("input").focus();
+  });
+  return [proposal ? form : button];
 }
 
 /** Make the [1] in an answer open its page. */

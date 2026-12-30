@@ -1,10 +1,12 @@
 """The pages in a real browser, with a real web server and fake models."""
 
+import re
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -22,8 +24,10 @@ from playwright.sync_api import (
 from api_support import (
     ANNA,
     BEN,
+    DANA,
     FakeConversationStore,
     FakeSessionStore,
+    FakeTicketStore,
     SlowModel,
     make_service,
     running,
@@ -33,7 +37,7 @@ from api_support import (
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import ModelError
-from support import FakeJobStore, filled_store
+from support import FakeChatModel, FakeJobStore, filled_store
 
 OpenPage = Callable[[QuestionService], Page]
 
@@ -758,6 +762,7 @@ def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPag
         "conversation_days": 1,
         "account_days": 365,
         "record_days": 365,
+        "ticket_days": None,
         "sent_to": ["api.openai.com"],
     }
     page.route("**/api/v1/me/privacy", lambda route: route.fulfill(json=kept))
@@ -775,5 +780,148 @@ def test_the_page_with_personal_data_on_a_small_phone(
     page.emulate_media(color_scheme=scheme)
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}privacy")
-    expect(page.locator("#things li")).to_have_count(4)
+    expect(page.locator("#things li")).to_have_count(5)
+    check_for_everybody(page)
+
+
+# --- Tickets for the IT desk ---
+
+WRITTEN = {"title": "Broken mouse", "description": "The mouse does not move."}
+
+
+@pytest.mark.browser
+def test_a_prepared_ticket_waits_for_the_person(chunks: list[Chunk], open_page: OpenPage) -> None:
+    tickets = FakeTicketStore()
+    page = open_page(make_service(chunks, FakeChatModel("", WRITTEN), tickets=tickets))
+    ask(page, "My mouse does not move. Please open a ticket.")
+    expect(page.locator(".answer")).to_contain_text("It is not sent yet.")
+    expect(page.get_by_label("Title")).to_have_value("Broken mouse")
+    expect(page.get_by_role("heading", name="Closest pages")).to_be_visible()
+
+    # Somebody who does not want it finds a button to change their mind.
+    page.get_by_role("button", name="Do not create it").click()
+    expect(page.get_by_label("Title")).to_have_count(0)
+    page.get_by_role("button", name="Write to the IT desk").press("Enter")
+    expect(page.get_by_label("Title")).to_be_focused()
+    page.reload()  # still nothing is sent
+    expect(page.get_by_label("Title")).to_have_value("Broken mouse")
+    assert tickets.tickets == []
+
+    page.get_by_label("What should the IT desk know?").fill("The mouse of room 14.")
+    page.get_by_role("button", name="Create the ticket").click()
+    done = page.get_by_text("Ticket 1 is with the IT desk.")
+    expect(done).to_be_focused()
+    ((owner, ticket),) = tickets.tickets
+    assert (owner, ticket.title) == (ANNA.id, "Broken mouse")
+    assert ticket.description == "The mouse of room 14."
+    page.reload()  # it does not ask again
+    expect(done).to_be_visible()
+    expect(page.get_by_label("Title")).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_a_ticket_after_an_answer_that_did_not_help(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    tickets = FakeTicketStore(ModelError("down"))
+    page = open_page(make_service(chunks, tickets=tickets))
+    ask(page, "May dogs come?")
+    page.get_by_role("button", name="Write to the IT desk").click()
+    description = page.get_by_label("What should the IT desk know?")
+    expect(description).to_have_value("May dogs come?")
+    send = page.get_by_role("button", name="Create the ticket")
+    send.click()  # the browser itself asks for a title
+    assert tickets.tickets == []
+    page.get_by_label("Title").fill("A dog in the office")
+    send.click()
+    expect(page.locator(".ticket .warning")).to_contain_text("Please try again later")
+    # Nothing of the text is lost, and the second try works.
+    tickets.problem = None
+    expect(description).to_have_value("May dogs come?")
+    send.click()
+    expect(page.get_by_text("Ticket 1 is with the IT desk.")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_the_it_desk_closes_a_ticket(chunks: list[Chunk], open_page: OpenPage) -> None:
+    attack = "<img src=x onerror=\"document.title='broken'\">"
+    page = open_page(make_service(chunks))
+    page.get_by_role("link", name="Tickets").click()
+    expect(page.get_by_text("You have no tickets.")).to_be_visible()
+    expect(page.locator("#desk")).to_be_hidden()
+    page.get_by_label("Title").fill(attack)
+    page.get_by_label("What should the IT desk know?").fill(attack)
+    page.get_by_role("button", name="Create the ticket").click()
+    expect(page.get_by_text("Ticket 1 is with the IT desk.")).to_be_focused()
+    expect(page.get_by_label("Title")).to_have_value("")  # ready for the next one
+    expect(page.locator("#own")).to_contain_text("Open. Sent on")
+
+    use_as(page, "dana")
+    page.reload()
+    desk = page.locator("#desk")
+    expect(desk).to_contain_text("From Anna Berg (anna@example.com)")
+    desk.locator("summary").click()
+    expect(desk.locator("details p")).to_have_text(attack)
+    done = page.get_by_role("button", name="Ticket 1 is done")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    done.click()
+    expect(done).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    done.click()
+    expect(page.get_by_text("Nothing to do.")).to_be_visible()
+    expect(page).to_have_title(re.compile("^Tickets"))  # and not "broken"
+
+    use_as(page, "anna")
+    page.reload()
+    expect(page.locator("#own")).to_contain_text("Done on")
+
+
+@pytest.mark.browser
+def test_two_people_of_the_it_desk_close_the_same_ticket(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    tickets = FakeTicketStore()
+    ticket = tickets.create(ANNA.id, uuid4(), "Mouse", "Broken")
+    page = open_page(make_service(chunks, tickets=tickets))
+    use_as(page, "dana")
+    page.goto(f"{page.url}tickets")
+    done = page.get_by_role("button", name="Ticket 1 is done")
+    expect(done).to_be_visible()
+    tickets.close(ticket.id, DANA.id)  # somebody else was faster
+    page.once("dialog", lambda dialog: dialog.accept())
+    done.click()
+    expect(page.get_by_text("There is no such open ticket.")).to_be_visible()
+    expect(page.get_by_text("Nothing to do.")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_without_an_it_desk_nothing_offers_a_ticket(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks))
+    me = {"id": str(ANNA.id), "name": ANNA.name, "has_tickets": False, "is_help_desk": False}
+    page.route("**/api/v1/me", lambda route: route.fulfill(json=me))
+    page.reload()
+    ask(page)
+    expect(page.locator(".answer")).to_be_visible()
+    expect(page.get_by_role("button", name="Write to the IT desk")).to_have_count(0)
+    expect(page.get_by_role("link", name="Tickets")).to_be_hidden()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_tickets_on_a_small_phone(
+    chunks: list[Chunk], open_page: OpenPage, scheme: Literal["light", "dark"]
+) -> None:
+    tickets = FakeTicketStore()
+    tickets.create(ANNA.id, uuid4(), "a-very-long-title-" * 6, "Broken" * 100)
+    page = open_page(make_service(chunks, FakeChatModel("", WRITTEN), tickets=tickets))
+    page.emulate_media(color_scheme=scheme)
+    page.set_viewport_size({"width": 320, "height": 490})
+    ask(page, "Please open a ticket.")
+    expect(page.get_by_label("Title")).to_be_visible()
+    check_for_everybody(page)
+    use_as(page, "dana")
+    page.goto(f"{page.url}tickets")
+    page.locator("#to-do summary").click()
     check_for_everybody(page)

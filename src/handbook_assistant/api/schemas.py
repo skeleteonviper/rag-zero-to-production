@@ -4,6 +4,7 @@ Other programs depend on these names. Adding something is fine. Renaming or remo
 breaks them, so that needs a new version: /api/v2.
 """
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 from urllib.parse import urlsplit
@@ -11,11 +12,13 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from handbook_assistant.answer_check import Answer, Outcome, Source
+from handbook_assistant.answer_check import Answer, Outcome, Proposal, Source
 from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.job_store import Job
 from handbook_assistant.session_store import User
 from handbook_assistant.settings import THIS_COMPUTER, Settings
+from handbook_assistant.ticket_proposal import LONGEST_DESCRIPTION, LONGEST_TITLE
+from handbook_assistant.ticket_store import OpenTicket, Ticket
 from handbook_assistant.visible import visible_text
 
 if TYPE_CHECKING:
@@ -68,6 +71,19 @@ class PageOut(BaseModel):
         return cls(number=source.number, title=source.chunk.source, text=source.chunk.text)
 
 
+class ProposalOut(BaseModel):
+    """A ticket that is only prepared. The person decides if it is created."""
+
+    id: UUID = Field(description="Create the ticket with this id, so that there is only one")
+    title: str
+    description: str
+
+    @classmethod
+    def from_proposal(cls, proposal: Proposal) -> Self:
+        """Put it into the shape of the web API."""
+        return cls(id=proposal.id, title=proposal.title, description=proposal.description)
+
+
 class AnswerOut(BaseModel):
     """The checked answer."""
 
@@ -77,7 +93,8 @@ class AnswerOut(BaseModel):
     )
     outcome: Outcome = Field(
         description="answered: the answer names real pages. not found: the handbook does not say. "
-        "unconfirmed: the model wrote something that we could not confirm, so we do not show it"
+        "unconfirmed: the model wrote something that we could not confirm, so we do not show it. "
+        "proposed: the person asked for a ticket, and it is prepared, but not created"
     )
     text: str
     pages: list[PageOut] = Field(
@@ -93,6 +110,9 @@ class AnswerOut(BaseModel):
         description="Web addresses, e-mail addresses and phone numbers in the answer. They are "
         "in the pages too, but a person should check them before using them"
     )
+    proposal: ProposalOut | None = Field(
+        description="Only with the outcome proposed. Never create it without asking the person"
+    )
 
     @classmethod
     def from_answer(cls, understood_as: str, answer: Answer) -> Self:
@@ -105,6 +125,7 @@ class AnswerOut(BaseModel):
             unknown_numbers=answer.unknown_numbers,
             names_missing_page=answer.names_missing_source,
             contacts=answer.contacts,
+            proposal=ProposalOut.from_proposal(answer.proposal) if answer.proposal else None,
         )
 
 
@@ -200,6 +221,72 @@ class UserOut(BaseModel):
     may_edit: bool = Field(description="True when this person may change the documents")
 
 
+class SignedInOut(UserOut):
+    """The person who is signed in, and what the pages should offer them."""
+
+    has_tickets: bool = Field(description="True when there is an IT desk that handles tickets")
+    is_help_desk: bool = Field(description="True when this person handles the tickets of others")
+
+
+class TicketIn(BaseModel):
+    """A ticket as the person wants it."""
+
+    title: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_TITLE),
+        AfterValidator(_visible),
+        Field(examples=["VPN-821 after a restart"]),
+    ]
+    description: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_DESCRIPTION),
+        AfterValidator(_visible),
+        Field(examples=["My laptop shows VPN-821. I restarted it in the office, with a cable."]),
+    ]
+
+
+class TicketOut(BaseModel):
+    """A ticket for the IT desk."""
+
+    id: UUID
+    number: int = Field(description="For people, who cannot say the id on the phone")
+    title: str
+    description: str
+    created_at: datetime
+    closed_at: datetime | None = Field(description="Empty while the IT desk still works on it")
+
+    @classmethod
+    def from_ticket(cls, ticket: Ticket) -> Self:
+        """Put it into the shape of the web API."""
+        return cls(**asdict(ticket))
+
+
+class OpenTicketOut(TicketOut):
+    """A ticket as the IT desk sees it."""
+
+    name: str = Field(description="Who needs help")
+    email: str = Field(description="Empty when the login service does not tell us")
+
+
+class TicketsOut(BaseModel):
+    """The tickets that concern this person."""
+
+    own: list[TicketOut] = Field(description="What this person has sent, newest first")
+    to_do: list[OpenTicketOut] = Field(
+        description="Only for the IT desk: the open tickets of everybody, oldest first"
+    )
+
+    @classmethod
+    def from_stored(cls, own: list[Ticket], to_do: list[OpenTicket]) -> Self:
+        """Put them into the shape of the web API."""
+        return cls(
+            own=[TicketOut.from_ticket(ticket) for ticket in own],
+            to_do=[
+                OpenTicketOut(**asdict(one.ticket), name=one.name, email=one.email) for one in to_do
+            ],
+        )
+
+
 class PrivacyOut(BaseModel):
     """What we keep about a person, and for how long."""
 
@@ -207,6 +294,9 @@ class PrivacyOut(BaseModel):
     conversation_days: int = Field(description="It is deleted so long after its last question")
     account_days: int = Field(description="An account goes so long after the last sign-in")
     record_days: int = Field(description="The record of who did what goes after this time")
+    ticket_days: int | None = Field(
+        description="A ticket goes so long after it was closed. Empty when there are no tickets"
+    )
     sent_to: list[str] = Field(
         description="Other computers that get the questions, and for a follow-up also the last "
         "answers, because a model runs there. Empty when all models run on the same computer "
@@ -226,6 +316,7 @@ class PrivacyOut(BaseModel):
             conversation_days=settings.keep_conversations_days,
             account_days=settings.keep_accounts_days,
             record_days=settings.keep_audit_days,
+            ticket_days=settings.keep_tickets_days if settings.login_help_desk else None,
             sent_to=sorted(computers - set(THIS_COMPUTER)),
         )
 
@@ -258,6 +349,7 @@ class PersonalDataOut(BaseModel):
     questions_left_out: int = Field(
         description="Answers from documents that this person may no longer read"
     )
+    tickets: list[TicketOut]
     record: list[EventOut] = Field(description="What we have written down about this person")
 
     @classmethod
@@ -278,6 +370,7 @@ class PersonalDataOut(BaseModel):
                 for one in data.exchanges
             ],
             questions_left_out=data.left_out,
+            tickets=[TicketOut.from_ticket(ticket) for ticket in data.tickets],
             record=[
                 EventOut(happened_at=one.happened_at, action=one.action, about=one.about)
                 for one in data.events

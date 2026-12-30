@@ -151,7 +151,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 17 | [Defending against attacks](lessons/17_defending_against_attacks/README.md) | Harmful text hidden in documents, abuse, leaked secrets | Done |
 | 18 | [Personal data](lessons/18_personal_data/README.md) | Personal data stays in logs and history for ever | Done |
 | | **Part 5: Let it act** | | |
-| 19 | Taking actions | It explains what to do, but cannot do it for you | |
+| 19 | [Taking actions](lessons/19_taking_actions/README.md) | It explains what to do, but cannot do it for you | Done |
 | 20 | Approvals and several steps | Some requests need more than one step, or a manager's yes | |
 | | **Part 6: Run it for real** | | |
 | 21 | Monitoring and feedback | You cannot see what is wrong, slow or unhelpful | |

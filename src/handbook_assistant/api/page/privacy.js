@@ -53,6 +53,12 @@ async function show() {
       "A record of what you did: when you signed in, from which documents you got pages, and " +
         "what you changed. It has no questions and no answers. Each line is deleted after " +
         `${days(kept.record_days)}.`,
+      ...(kept.ticket_days
+        ? [
+            "Your tickets: the IT desk sees them with your name and your e-mail address. Each one " +
+              `is deleted ${days(kept.ticket_days)} after it was closed.`,
+          ]
+        : []),
       "How often you ask in an hour and in a day, because there are limits.",
     ].map((text) => element("li", "", text)),
   );

@@ -9,6 +9,7 @@ nowhere.
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
+from uuid import UUID
 
 from handbook_assistant.contacts import new_contacts
 from handbook_assistant.documents import Chunk
@@ -46,6 +47,7 @@ class Outcome(StrEnum):
     ANSWERED = "answered"
     NOT_FOUND = "not found"
     UNCONFIRMED = "unconfirmed"
+    PROPOSED = "proposed"  # we have prepared something, and the person decides
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,15 @@ class Source:
 
     number: int
     chunk: Chunk
+
+
+@dataclass(frozen=True)
+class Proposal:
+    """A ticket that a model has prepared. It does not exist until the person creates it."""
+
+    id: UUID  # the ticket gets this one, so that a second click cannot make a second ticket
+    title: str
+    description: str
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,7 @@ class Answer:
     # Every web address, e-mail address and phone number in the answer. A document can hold a
     # false one.
     contacts: list[str] = field(default_factory=list)
+    proposal: Proposal | None = None  # only with the outcome PROPOSED
     # What the model really wrote. For finding mistakes, not for the person.
     model_text: str = ""
 
@@ -102,14 +114,12 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
     if new_contacts(shown, f"{read}\n{pages}"):
         return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
 
-    # Repeating a number from the question is fine: "Yes, 45 hours are too many."
-    known = _known_numbers(read)
-    used = NUMBER.findall(LIST_NUMBER.sub("", shown))
     return Answer(
         CITATION.sub(lambda found: _keep_real_sources(found, len(sources)), model_text).strip(),
         Outcome.ANSWERED,
         cited,
-        [number for number in dict.fromkeys(used) if _plain(number) not in known],
+        # Repeating a number from the question is fine: "Yes, 45 hours are too many."
+        unknown_numbers(shown, read),
         names_missing_source=len(cited) < len(named),
         contacts=new_contacts(shown, pages),  # "it-help.md" is only the name of a page
         model_text=model_text,
@@ -119,6 +129,13 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
 def remove_citations(text: str) -> str:
     """Return the text without source numbers: the "3" in "[3]" is not a fact."""
     return CITATION.sub("", text)
+
+
+def unknown_numbers(text: str, read: str) -> list[str]:
+    """Return the numbers in a text that are not in what its writer has read."""
+    known = _known_numbers(read)
+    used = NUMBER.findall(LIST_NUMBER.sub("", text))
+    return [number for number in dict.fromkeys(used) if _plain(number) not in known]
 
 
 def _numbers_in(citation: re.Match[str]) -> list[int]:

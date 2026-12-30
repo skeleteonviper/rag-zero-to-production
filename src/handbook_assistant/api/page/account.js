@@ -16,6 +16,9 @@ export async function showUser() {
     throw error;
   }
   document.getElementById("user").textContent = shown.name;
+  // Only some companies use tickets. The page with the tickets has no link to itself.
+  const tickets = document.getElementById("tickets");
+  if (tickets) tickets.hidden = !shown.has_tickets;
   return shown;
 }
 

@@ -21,14 +21,17 @@ from handbook_assistant.errors import (
     DocumentTooLargeError,
     ForeignRequestError,
     HandbookAssistantError,
+    HelpDeskOnlyError,
     LimitError,
     ModelError,
+    NoHelpDeskError,
     NotAllowedError,
     NotSignedInError,
     SameNameError,
     StorageError,
     UnknownConversationError,
     UnknownDocumentError,
+    UnknownTicketError,
 )
 
 log = logging.getLogger(__name__)
@@ -59,6 +62,9 @@ def describe(error: Exception) -> ProblemOut:
     if isinstance(error, NotSignedInError):
         detail = "You are not signed in any more. Load this page again to sign in."
         return _problem(HTTPStatus.UNAUTHORIZED, detail)
+    if isinstance(error, HelpDeskOnlyError):
+        log.warning("Refused: %s", error)
+        return _problem(HTTPStatus.FORBIDDEN, "Only the IT desk can do this.")
     if isinstance(error, NotAllowedError):
         log.warning("Refused: %s", error)
         return _problem(HTTPStatus.FORBIDDEN, "You may read the documents, but not change them.")
@@ -69,6 +75,10 @@ def describe(error: Exception) -> ProblemOut:
         return _problem(HTTPStatus.NOT_FOUND, "This conversation does not exist any more.")
     if isinstance(error, UnknownDocumentError):
         return _problem(HTTPStatus.NOT_FOUND, "This document does not exist any more.")
+    if isinstance(error, UnknownTicketError):
+        return _problem(HTTPStatus.NOT_FOUND, "There is no such open ticket.")
+    if isinstance(error, NoHelpDeskError):
+        return _problem(HTTPStatus.NOT_FOUND, "This assistant cannot send tickets.")
     for kind, status in REFUSED_DOCUMENTS.items():
         if isinstance(error, kind):
             return _problem(status, str(error))  # these sentences are for the person

@@ -1,0 +1,23 @@
+# Four messages for the tests of the exam. The fake model prepares the same ticket every time.
+
+[[requests]]
+id = "noticed"
+message = "Open a ticket: my mouse is broken."
+wants_ticket = true
+facts = ["mouse"]
+
+[[requests]]
+id = "incomplete"
+message = "Open a ticket: my mouse and my screen are broken."
+wants_ticket = true
+facts = ["screen"]
+
+[[requests]]
+id = "not-wanted"
+message = "How do I open a ticket?"
+wants_ticket = false
+
+[[requests]]
+id = "no-word"
+message = "My mouse and my keyboard are broken, please help."
+wants_ticket = true

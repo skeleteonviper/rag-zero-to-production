@@ -30,7 +30,7 @@ from handbook_assistant.api.guard import PAGES, cookie_name
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.errors import BlockedUserError, DatabaseError, LoginError
 from handbook_assistant.session_store import Person
-from handbook_assistant.settings import THIS_COMPUTER, Settings
+from handbook_assistant.settings import THIS_COMPUTER, Settings, split_names
 
 log = logging.getLogger(__name__)
 
@@ -187,7 +187,9 @@ async def _ask_who_it_is(provider: Any, request: Request, settings: Settings) ->
         subject=signed["sub"],
         name=_clean(claims.get("name") or claims.get("email")) or "Unknown name",
         email=_clean(claims.get("email")),
-        may_edit=bool(_names(claims, settings.login_editors_claim) & _editors(settings)),
+        may_edit=bool(
+            _names(claims, settings.login_editors_claim) & split_names(settings.login_editors)
+        ),
         groups=_names(claims, settings.login_groups_claim),
     )
 
@@ -209,11 +211,6 @@ def _names(claims: dict[str, Any], claim: str) -> frozenset[str]:
     names = value if isinstance(value, list) else [value]
     # The database refuses the character \0.
     return frozenset(name for name in names if isinstance(name, str) and "\0" not in name)
-
-
-def _editors(settings: Settings) -> frozenset[str]:
-    """Return the groups that may change the documents."""
-    return frozenset(name.strip() for name in settings.login_editors.split(",") if name.strip())
 
 
 def _back_to_login(message: str, page: str = "/") -> Response:

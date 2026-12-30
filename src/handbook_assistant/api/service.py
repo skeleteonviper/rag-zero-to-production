@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from handbook_assistant.access import folder_of
-from handbook_assistant.answer_check import Answer
+from handbook_assistant.answer_check import Answer, Proposal
 from handbook_assistant.assistant import write_answer
 from handbook_assistant.audit_store import (
     ABOUT_DOCUMENTS,
@@ -36,6 +36,7 @@ from handbook_assistant.errors import (
     BusyError,
     DatabaseError,
     LimitError,
+    NoHelpDeskError,
     UnknownConversationError,
 )
 from handbook_assistant.follow_up import EXCHANGES_TO_READ, Exchange, complete_question
@@ -44,7 +45,9 @@ from handbook_assistant.model_service import open_client
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
-from handbook_assistant.settings import Settings
+from handbook_assistant.settings import Settings, split_names
+from handbook_assistant.ticket_proposal import MESSAGES_TO_READ, propose_ticket, show_proposal
+from handbook_assistant.ticket_store import Ticket, TicketStore, borrow_ticket_store
 from handbook_assistant.usage_store import DAY, HOUR, Limit, UsageStore, borrow_usage_store
 
 log = logging.getLogger(__name__)
@@ -53,6 +56,7 @@ log = logging.getLogger(__name__)
 WAIT_FOR_OWN_QUESTION = 10
 
 DOWNLOADS_PER_DAY = 10
+TICKETS_PER_DAY = 20
 
 # In a download, instead of a name that the person may not see any more.
 CLOSED_DOCUMENT = "a document that you may no longer read"
@@ -75,6 +79,7 @@ class PersonalData:
     exchanges: list[DatedExchange]
     left_out: int  # answers from folders that this person may no longer read
     events: list[Event]
+    tickets: list[Ticket]
 
 
 class QuestionService:
@@ -89,6 +94,7 @@ class QuestionService:
         borrow_sessions: Callable[[], AbstractContextManager[SessionStore]],
         borrow_usage: Callable[[], AbstractContextManager[UsageStore]],
         borrow_audit: Callable[[], AbstractContextManager[AuditStore]],
+        borrow_tickets: Callable[[], AbstractContextManager[TicketStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -99,6 +105,9 @@ class QuestionService:
         self._borrow_sessions = borrow_sessions
         self._borrow_usage = borrow_usage
         self._borrow_audit = borrow_audit
+        self._borrow_tickets = borrow_tickets
+        self._help_desk = split_names(settings.login_help_desk)
+        self._ticket_words = split_names(settings.ticket_words)
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
         self._embedding_model = embedding_model
         self._reranker = reranker
@@ -175,6 +184,11 @@ class QuestionService:
         reason = f"You have downloaded your data {DOWNLOADS_PER_DAY} times in a day."
         self._count([Limit("download", user.id, DOWNLOADS_PER_DAY, DAY, reason)])
 
+    def count_ticket(self, user: User) -> None:
+        """Count a new ticket. A person has to read each one."""
+        reason = f"You have sent {TICKETS_PER_DAY} tickets in a day, and more are not possible."
+        self._count([Limit("ticket", user.id, TICKETS_PER_DAY, DAY, reason)])
+
     def _count(self, limits: list[Limit]) -> None:
         with self._borrow_usage() as store:
             store.use(limits)
@@ -196,7 +210,10 @@ class QuestionService:
             events = audit.events_of(user.id)
         with self._borrow_store() as handbook:
             readable = handbook.read_as(user.reader).rules().keys()
-        return PersonalData(exchanges, left_out, [_as_seen_today(one, readable) for one in events])
+        with self._borrow_tickets() as store:
+            tickets = store.of_user(user.id)
+        seen = [_as_seen_today(event, readable) for event in events]
+        return PersonalData(exchanges, left_out, seen, tickets)
 
     def sign_in(self, person: Person, old_token: str | None) -> str:
         """Start a new session, and return its token. The old one of this browser ends."""
@@ -218,6 +235,36 @@ class QuestionService:
     def conversations(self) -> AbstractContextManager[ConversationStore]:
         """Borrow a connection to start, read or delete a conversation."""
         return self._borrow_conversations()
+
+    @property
+    def has_help_desk(self) -> bool:
+        """Is there somebody who handles tickets?"""
+        return bool(self._help_desk)
+
+    def is_help_desk(self, user: User) -> bool:
+        """Does this person handle the tickets of others?"""
+        return bool(self._help_desk & user.reader.groups)
+
+    def tickets(self) -> AbstractContextManager[TicketStore]:
+        """Borrow a connection to create, read or close tickets."""
+        if not self.has_help_desk:
+            raise NoHelpDeskError("LOGIN_HELP_DESK is empty.")
+        return self._borrow_tickets()
+
+    def propose(self, user: User, conversation_id: UUID | None, message: str) -> Proposal | None:
+        """At the start: prepare a ticket, if the person asks for one."""
+        if not self.has_help_desk:
+            return None
+        earlier: list[str] = []
+        if conversation_id is not None:
+            with self._borrow_conversations() as store:
+                stored = store.exchanges(
+                    user.id, user.reader, conversation_id, last=MESSAGES_TO_READ
+                )
+            # Only what the person has typed. "understood_as" may hold words from an answer, and so
+            # from a document.
+            earlier = [one.question for one in stored]
+        return propose_ticket(self._chat_model, self._ticket_words, message, earlier)
 
     def understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
         """Before step 2: complete a follow-up question with the help of its conversation."""
@@ -273,12 +320,16 @@ class QuestionService:
             self.record(user, Action.SAW, *sorted({match.document for match in matches}))
         return matches
 
-    def answer(self, question: str, matches: list[Match], typed: str) -> Answer:
-        """Steps 3 and 4: let the model answer, then check it.
+    def answer(
+        self, question: str, matches: list[Match], typed: str, proposal: Proposal | None = None
+    ) -> Answer:
+        """Steps 3 and 4: let the model answer, then check it. A prepared ticket needs no answer.
 
         This takes much longer than the search and needs no database. So the connection is
         already free again, and others can search in the meantime.
         """
+        if proposal:
+            return show_proposal(proposal, [match.chunk for match in matches])
         return write_answer(self._chat_model, question, matches, typed)
 
     def check_ready(self) -> None:
@@ -293,6 +344,8 @@ class QuestionService:
             usage.check_ready()
         with self._borrow_audit() as audit:
             audit.check_ready()
+        with self._borrow_tickets() as tickets:
+            tickets.check_ready()
         self.library.check_ready()
 
 
@@ -322,6 +375,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_session_store(pool, settings),
             lambda: borrow_usage_store(pool, settings),
             lambda: borrow_audit_store(pool, settings),
+            lambda: borrow_ticket_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

@@ -18,6 +18,7 @@ from api_support import (
     FakeAuditStore,
     FakeConversationStore,
     FakeSessionStore,
+    FakeTicketStore,
     FakeUsageStore,
     SlowModel,
     make_service,
@@ -32,7 +33,13 @@ from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import DatabaseError, LimitError, ModelError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
-from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
+from support import (
+    FakeChunkStore,
+    FakeEmbeddingModel,
+    FakeJobStore,
+    ModelWithoutTools,
+    filled_store,
+)
 
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
@@ -60,6 +67,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "unknown_numbers": [],
         "names_missing_page": False,
         "contacts": [],
+        "proposal": None,
     }
     assert page["number"] == 1
     assert page["title"] == "holidays.md > Pets"
@@ -325,7 +333,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         yield store
         borrowed.clear()
 
-    class WatchingModel:
+    class WatchingModel(ModelWithoutTools):
         def reply(self, prompt: str) -> str:
             assert not borrowed.is_set()
             return "On Fridays [1]"
@@ -340,6 +348,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         lambda: nullcontext(FakeSessionStore()),
         lambda: nullcontext(FakeUsageStore()),
         lambda: nullcontext(FakeAuditStore()),
+        lambda: nullcontext(FakeTicketStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),
@@ -350,7 +359,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
 # --- Conversations ---
 
 
-class TalkingModel:
+class TalkingModel(ModelWithoutTools):
     """Completes a question when it is asked to, and answers all others."""
 
     def __init__(self) -> None:
@@ -395,7 +404,7 @@ def test_a_follow_up_question_is_completed(chunks: list[Chunk], address: str) ->
 def test_a_number_that_the_model_added_to_the_question_is_not_trusted(
     chunks: list[Chunk],
 ) -> None:
-    class InventingModel:
+    class InventingModel(ModelWithoutTools):
         def reply(self, prompt: str) -> str:
             if "CONVERSATION" in prompt:
                 return "May 77 dogs come?"
@@ -457,7 +466,7 @@ def test_a_deleted_conversation_is_gone(chunks: list[Chunk]) -> None:
 
 
 def test_deleting_while_the_model_writes_is_no_problem(chunks: list[Chunk]) -> None:
-    class DeletingModel:
+    class DeletingModel(ModelWithoutTools):
         def reply(self, prompt: str) -> str:
             assert client.delete(f"{CONVERSATIONS}/{conversation_id}").status_code == 204
             return "On Fridays [1]"

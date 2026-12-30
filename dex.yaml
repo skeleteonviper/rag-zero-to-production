@@ -26,7 +26,7 @@ staticClients:
       - http://localhost:8001/login/callback
       - http://localhost:8002/login/callback
 
-# Three people to try it with. All have the password: try-the-handbook
+# Four people to try it with. All have the password: try-the-handbook
 enablePasswordDB: true
 staticPasswords:
   - email: anna@example.com
@@ -44,3 +44,8 @@ staticPasswords:
     userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b03
     hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
     groups: ["handbook-people-team"]
+  - email: dana@example.com
+    username: Dana Ito
+    userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b04
+    hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
+    groups: ["handbook-help-desk"] # handles the tickets for the IT desk

@@ -162,13 +162,15 @@ details p {
   font: inherit;
 }
 
-#documents {
+#documents,
+.list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#documents li {
+#documents li,
+.list li {
   display: flex;
   gap: 1rem;
   align-items: center;
@@ -181,7 +183,8 @@ details p {
   color: var(--warn);
 }
 
-#documents div {
+#documents div,
+.list div {
   flex: 1;
   min-width: 0;
 }
@@ -286,6 +289,50 @@ select {
   font: inherit;
 }
 
+/* --- Tickets --- */
+
+.ticket {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 2px solid var(--main); /* it waits for a decision */
+  border-radius: 0.6rem;
+}
+
+.ticket p {
+  margin: 0;
+}
+
+.ticket textarea {
+  margin-bottom: 0;
+  font-weight: normal;
+  resize: vertical;
+}
+
+.ticket input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.35rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--quiet);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-weight: normal;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.list details {
+  border-top: none;
+}
+
 .actions {
   display: flex;
   gap: 1rem;
@@ -293,7 +340,8 @@ select {
   justify-content: space-between;
 }
 
-#send {
+#send,
+.main {
   border-color: transparent;
   background: var(--main);
   color: var(--on-main);
