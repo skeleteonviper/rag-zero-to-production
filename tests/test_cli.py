@@ -91,16 +91,21 @@ def test_access_uses_the_rules_and_points_out_mistakes(
     (folder / "managers").mkdir()
     (folder / "managers" / "bands.md").write_text("Band Z: 99 euros for dogs")
     assert cli.main(["ingest"]) == 0
-    capsys.readouterr()
+    assert "NOBODY can read: managers." in capsys.readouterr().out
     assert cli.main(["access"]) == 0
-    assert "NOBODY" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "NOBODY, because there is no rule for it" in output
+    assert "new, moved or gone" not in output
+    (folder / "managers" / "kitchen.md").write_text("A document that somebody has moved")
+    assert cli.main(["access"]) == 0
+    assert "new, moved or gone" in capsys.readouterr().out
 
     (folder / "access.toml").write_text(
         '[readers]\n"." = ["everyone"]\nmanagers = ["bosses"]\nManager = ["bosses"]'
     )
     assert cli.main(["access"]) == 0
     output = capsys.readouterr().out
-    assert "1 documents   bosses" in output
+    assert "documents: 1     readers: bosses" in output
     assert 'a rule for "Manager", but no document' in output
 
     assert cli.main(["search", "Band Z?"]) == 0

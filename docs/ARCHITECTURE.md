@@ -37,6 +37,15 @@ browser  ->  api/guard.py  ->  session_store.py    who has this cookie?
              api/login.py  ->  the login service of the company  ->  a new session
 ```
 
+The session also knows the groups of the person. Everything that reads the handbook goes through one gate, so it only gets what this person may read:
+
+```
+search.py, document_library.py, api/service.py  ->  store.read_as(reader)  ->  chunk_store.py
+                                                                               every SQL command compares
+                                                                               the folder of a document with
+data/handbook/access.toml  ->  access.py  ->  a table with the rules  ------>  the rules and the groups
+```
+
 `handbook work` prepares uploaded documents in the background. It is a program of its own, next to the server. The two share only the folder with the documents and the database:
 
 ```
@@ -55,7 +64,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `src/handbook_assistant/api/page/` | The login page, the chat page and the page with the documents. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
-| `data/handbook/` | The company documents |
+| `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
 | `data/evaluation/` | Questions with known answers, and the saved search score |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
@@ -68,13 +77,14 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | Module | Its one job |
 |---|---|
 | `settings.py` | Read and check every setting. No other module reads the environment |
+| `access.py` | Read the rules about who may read which folder, and say what a reader is |
 | `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
-| `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words. All SQL about them is here |
+| `chunk_store.py` | Keep the documents and their pieces, and find pieces by meaning or by words, but only those that the reader may read. All SQL about them is here |
 | `ingestion.py` | Compare the documents with the database, and prepare only what changed |
 | `document_library.py` | Add, replace and delete files in the handbook folder, and ask for the work on them |
 | `job_store.py` | Remember in the database which documents still need work. All SQL about jobs is here |
-| `worker.py` | Do the jobs one after the other, and try again when something fails |
+| `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml` |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
@@ -83,8 +93,8 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `model_service.py` | Send a request to a model provider, and explain failures |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
-| `conversation_store.py` | Keep conversations in the database. All SQL about them is here |
-| `session_store.py` | Keep users and their sessions in the database. All SQL about them is here |
+| `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here |
+| `session_store.py` | Keep users, their groups and their sessions in the database. All SQL about them is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
@@ -120,3 +130,5 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 10. **An answer comes only from the handbook, never from an earlier answer.** The conversation is used to understand a question, and for nothing else.
 11. **Documents are never prepared in a request.** The request writes down a job, and the worker does it. Every job may run twice without harm, because a program can stop at any moment.
 12. **Everything needs a login, unless it is on the short list in `guard.py`.** The server decides what a person may do. A hidden button on a page is only friendly.
+13. **Whoever reads the handbook says for whom.** The only way is `store.read_as(reader)`, and there is no reader who may read everything. The check is inside the search, never after it, and never in the prompt.
+14. **What a person may not read looks as if it did not exist.** Every reply is the same as for something that is really not there. A folder without a rule is closed for everybody.

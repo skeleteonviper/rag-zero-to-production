@@ -30,7 +30,7 @@ uv run handbook evaluate --check
 
 The tests create their own database and remove it, so they never touch your stored handbook.
 
-**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0007 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0008 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
 
 **Changing a reader, how texts are cut, or which words are stored?** Raise `PREPARATION_VERSION` in `ingestion.py`. Otherwise `ingest` sees that the files are the same, and keeps the old pieces.
 

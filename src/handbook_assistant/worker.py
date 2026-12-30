@@ -7,7 +7,9 @@ a second worker as a reserve. Only one works at a time, and if one stops, the ot
 
 import logging
 import time
+from collections.abc import Callable
 from contextlib import closing
+from functools import partial
 
 from handbook_assistant.access import read_rules
 from handbook_assistant.chunk_store import ChunkStore, PostgresChunkStore
@@ -58,7 +60,7 @@ def work(settings: Settings, model: EmbeddingModel) -> None:
                 jobs.announce_worker()
                 while True:
                     rules.update(store)
-                    if not work_once(settings, model, store, jobs):
+                    if not work_once(settings, model, store, jobs, partial(rules.update, store)):
                         time.sleep(LOOK_AGAIN_SECONDS)
         except DatabaseError as error:
             log.warning("%s Trying again in %s seconds.", error, DATABASE_SECONDS)
@@ -66,7 +68,11 @@ def work(settings: Settings, model: EmbeddingModel) -> None:
 
 
 class RulesKeeper:
-    """Brings changes of access.toml into the database, so they count after a few seconds."""
+    """Brings changes of access.toml into the database.
+
+    We look every few seconds, and also in the middle of a large document. So nobody can read for
+    a long time what they may not read any more.
+    """
 
     def __init__(self, settings: Settings) -> None:
         self._folder = settings.handbook_folder
@@ -87,8 +93,17 @@ class RulesKeeper:
         self._last_problem = problem
 
 
-def work_once(settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs: JobStore) -> bool:
-    """Do the next job. Returns False when there was nothing to do."""
+def work_once(
+    settings: Settings,
+    model: EmbeddingModel,
+    store: ChunkStore,
+    jobs: JobStore,
+    in_between: Callable[[], None] = lambda: None,
+) -> bool:
+    """Do the next job. Returns False when there was nothing to do.
+
+    "in_between" is called again and again during the work.
+    """
     # Look first without the lock. Otherwise we would hold it again and again for nothing, and
     # "handbook ingest" could not start.
     if not jobs.is_due():
@@ -97,14 +112,19 @@ def work_once(settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs
         with store.only_writer():
             job = jobs.take()
             if job:
-                _do(job, settings, model, store, jobs)
+                _do(job, settings, model, store, jobs, in_between)
             return job is not None
     except OtherWriterError:
         return False  # another worker or "handbook ingest" is busy
 
 
 def _do(
-    job: Job, settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs: JobStore
+    job: Job,
+    settings: Settings,
+    model: EmbeddingModel,
+    store: ChunkStore,
+    jobs: JobStore,
+    in_between: Callable[[], None],
 ) -> None:
     """Do one job, and write down how it ended."""
     name = job.document
@@ -116,6 +136,7 @@ def _do(
         return
 
     def show_progress(done: int, total: int) -> None:
+        in_between()
         if not jobs.show_progress(name, done, total):
             raise _NewerJobError
 

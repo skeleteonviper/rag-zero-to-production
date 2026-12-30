@@ -188,11 +188,14 @@ class DocumentLibrary:
     def _add(self, reader: Reader, upload: Upload, path: Path, hidden: Path) -> None:
         """Put the complete document in its place, and write down that there is work."""
         with self._one_change:
+            # Once more: a large document takes a while to arrive, and the rules may have changed.
+            self._check_folder(reader, upload.name)
             documents = self.documents(reader)
             with _explain_storage():
                 neighbours = {
                     (path.parent / file).relative_to(self._folder).as_posix()
                     for file in os.listdir(path.parent)
+                    if not (path.parent / file).is_dir()  # never name a folder, it may be hidden
                 }
             names = documents.keys() | neighbours
             for known in names - {upload.name}:

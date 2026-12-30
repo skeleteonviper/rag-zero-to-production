@@ -11,6 +11,7 @@ from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
+from handbook_assistant.documents import find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
@@ -77,7 +78,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
             "--group",
             action="append",
             default=[],
-            help="read what this group may read, instead of only what everyone may",
+            help="also read what this group may read",
         )
 
     evaluate = commands.add_parser("evaluate", help="measure quality with known questions")
@@ -141,6 +142,8 @@ def _run(options: argparse.Namespace) -> None:
         if options.command == "access":
             _load_rules(settings, store)
             _print_rules(store)
+            if find_documents(settings.handbook_folder).keys() != store.documents().keys():
+                print("\nDocuments are new, moved or gone. To use them: uv run handbook ingest")
             return
 
         embedding_model = create_embedding_model(settings, client)
@@ -161,6 +164,9 @@ def _run(options: argparse.Namespace) -> None:
             fine = {*report.added, *report.changed, *report.unchanged, *report.removed}
             with open_job_store(settings) as jobs:
                 jobs.settle([name for name in failed if name in fine - report.failed.keys()])
+            closed = {folder_of(name) for name in store.documents()} - store.rules().keys()
+            if closed:
+                print(f"NOBODY can read: {', '.join(sorted(closed))}. See: uv run handbook access")
             _print_report(report, store.count_chunks())
             return
 
@@ -198,8 +204,9 @@ def _print_rules(store: ChunkStore) -> None:
     documents = [folder_of(name) for name in store.documents()]
     rules = store.rules()
     for folder in sorted(rules.keys() | set(documents)):
-        readers = ", ".join(rules.get(folder, ())) or "NOBODY, because there is no rule for it"
-        print(f"  {folder:<16} {documents.count(folder):>4} documents   {readers}")
+        nobody = "NOBODY" if folder in rules else "NOBODY, because there is no rule for it"
+        readers = ", ".join(rules.get(folder, ())) or nobody
+        print(f"  {folder:<16} documents: {documents.count(folder):<4}  readers: {readers}")
     for folder in sorted(rules.keys() - set(documents)):
         print(f'\nThere is a rule for "{folder}", but no document. Is the name right?')
     print(f'\n"{EVERYONE}" means everybody who can sign in.')

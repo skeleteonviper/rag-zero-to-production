@@ -45,7 +45,7 @@ The last command reads all documents in `data/handbook` (PDF, Word, Markdown and
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-**Or start the chat page,** and open http://localhost:8000 in your browser. Sign in as `anna@example.com` with the password `try-the-handbook`. This test account only works on your own computer. [Lesson 15](lessons/15_login/README.md#use-the-login-of-your-company) shows how to use the accounts of your company:
+**Or start the chat page,** and open http://localhost:8000 in your browser. Sign in as `anna@example.com` with the password `try-the-handbook`. This test account only works on your own computer. [Lesson 15](lessons/15_login/README.md#use-the-login-of-your-company) shows how to use the accounts of your company, and [lesson 16](lessons/16_document_permissions/README.md#the-rules) how to decide who may read which documents:
 
 ```
 uv run handbook serve
@@ -141,7 +141,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 14 | [Background processing](lessons/14_background_processing/README.md) | Big uploads block everyone else | Done |
 | | **Part 4: Make it safe** | | |
 | 15 | [Login](lessons/15_login/README.md) | Anyone can use it | Done |
-| 16 | Document permissions | Anyone can read anything | |
+| 16 | [Document permissions](lessons/16_document_permissions/README.md) | Anyone can read anything | Done |
 | 17 | Defending against attacks | Harmful text hidden in documents, abuse, leaked secrets | |
 | 18 | Privacy | Personal data stays in logs and history for ever | |
 | | **Part 5: Let it act** | | |

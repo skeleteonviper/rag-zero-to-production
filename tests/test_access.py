@@ -59,6 +59,16 @@ def test_a_missing_file_says_what_to_write(tmp_path: Path) -> None:
     assert read_rules(tmp_path) == {".": ("everyone",)}
 
 
+def test_a_missing_folder_is_not_a_missing_rule(tmp_path: Path) -> None:
+    with pytest.raises(AccessRulesError, match="folder does not exist"):
+        read_rules(tmp_path / "network-drive")
+
+
+def test_rules_written_by_an_old_windows_program(tmp_path: Path) -> None:
+    (tmp_path / "access.toml").write_text("[readers]\na = ['b']", encoding="utf-8-sig")
+    assert read_rules(tmp_path) == {"a": ("b",)}
+
+
 def test_the_file_with_the_rules_is_not_a_document(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -93,7 +103,21 @@ def test_worker_uses_new_rules_and_keeps_them_when_the_file_breaks(
     keeper.update(store)
     keeper.update(store)
     assert store.rules() == {"managers": ("bosses",)}
-    assert len([one for one in caplog.records if one.levelname == "ERROR"]) == 1  # said only once
+
+    def errors() -> int:
+        return len([one for one in caplog.records if one.levelname == "ERROR"])
+
+    assert errors() == 1  # said only once
+    (tmp_path / "access.toml").unlink()
+    keeper.update(store)
+    assert store.rules() == {"managers": ("bosses",)}
+    assert errors() == 2  # another problem
+    write_rules(tmp_path, "[readers]\nmanagers = []")
+    keeper.update(store)
+    assert store.rules() == {"managers": ()}
+    write_rules(tmp_path, "[readers")
+    keeper.update(store)
+    assert errors() == 3  # after a good time, the same problem is news again
 
 
 @pytest.fixture

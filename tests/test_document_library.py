@@ -56,6 +56,26 @@ def library(folder: Path, store: FakeChunkStore, jobs: FakeJobStore) -> Document
     return DocumentLibrary(settings, lambda: nullcontext(store), lambda: nullcontext(jobs))
 
 
+def test_only_folders_that_exist_are_offered(library: DocumentLibrary) -> None:
+    assert library.folders(GUEST) == {MAIN_FOLDER: (EVERYONE,), "rules": (EVERYONE,)}
+
+
+def test_the_rules_count_again_when_a_document_has_arrived(
+    library: DocumentLibrary, store: FakeChunkStore, folder: Path, jobs: FakeJobStore
+) -> None:
+    (folder / "rules" / "bands.md").write_text("Old")
+    for name in ("rules/bands.md", "rules/Bands.md"):  # the second would name the first
+        store.set_rules({"rules": (EVERYONE,)})
+        with (
+            pytest.raises(DocumentNameError, match='has no folder "rules"'),
+            library.receive(GUEST, name) as upload,
+        ):
+            upload.write(b"New")
+            store.set_rules({"rules": ("bosses",)})
+    assert (folder / "rules" / "bands.md").read_text() == "Old"
+    assert jobs.jobs() == {}
+
+
 def send(library: DocumentLibrary, name: str, content: bytes = b"New rule.") -> None:
     with library.receive(GUEST, name) as upload:
         for start in range(0, len(content), 400_000):

@@ -269,6 +269,20 @@ textarea {
   resize: none; /* a higher field would cover the conversation */
 }
 
+/* As wide as the page, because the name of a group can be long. */
+select {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.35rem 0 1rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--quiet);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
 .actions {
   display: flex;
   gap: 1rem;

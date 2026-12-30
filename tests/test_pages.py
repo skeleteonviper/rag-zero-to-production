@@ -425,7 +425,9 @@ def test_an_editor_must_choose_who_can_read_a_new_document(
     (folder / "managers").mkdir()
     store = filled_store(chunks)
     store.set_rules({".": ("everyone",), "managers": ("managers",)})
-    page = open_page(make_service(chunks, store=store, handbook_folder=folder))
+    jobs = FakeJobStore()
+    jobs.add("a.md", is_removal=False)  # while there is work, the page looks every two seconds
+    page = open_page(make_service(chunks, store=store, jobs=jobs, handbook_folder=folder))
     page.goto(f"{page.url}documents")
     select = page.get_by_label("Folder")
     expect(select).to_contain_text("can be read by: managers")
@@ -440,13 +442,25 @@ def test_an_editor_must_choose_who_can_read_a_new_document(
     expect(row(page, "Delete managers/bands.txt")).to_contain_text("Waiting")
     expect(select).to_have_value("managers")  # the list came again, and the choice is still there
 
-    # Somebody closes the folder. Then nothing may go to another one without a new choice.
-    store.set_rules({".": ("everyone",), "managers": ("others",), "people": ("managers",)})
-    (folder / "people").mkdir()
-    expect(select).to_contain_text("people")
-    expect(select).to_have_value("")
-    expect(page.get_by_label("Choose files")).to_be_disabled()
+    # Somebody closes the folder. Only one is left, but it is open for everyone. So the page must
+    # not choose it.
+    store.set_rules({".": ("everyone",), "managers": ("others",)})
+    expect(page.get_by_text("The folder that you chose has changed.")).to_be_visible()
+    for _ in range(2):  # also not when the list comes again
+        expect(select).to_have_value("")
+        expect(select).to_contain_text("Main folder")
+        expect(page.get_by_label("Choose files")).to_be_disabled()
+        with page.expect_response("**/api/v1/documents"):
+            pass
     expect(row(page, "Delete managers/bands.txt")).to_have_count(0)
+    select.select_option(".")
+    expect(page.get_by_label("Choose files")).to_be_enabled()
+
+    # Now other people can read it. That may change what the person wants.
+    store.set_rules({".": ("managers",)})
+    expect(select).to_have_value("")
+    store.set_rules({"managers": ("others",), "new": ("managers",)})  # it does not exist yet
+    expect(page.get_by_text("There is no folder where you can add documents.")).to_be_visible()
 
 
 @pytest.mark.browser
@@ -655,7 +669,14 @@ def test_documents_page_on_a_small_phone(
     jobs.add("a-very-long-name-" * 9 + ".txt", is_removal=False)
     sessions = FakeSessionStore()
     sessions.sessions["anna"] = replace(ANNA, name="somebody.with.a.very.long.address@example.com")
-    page = open_page(make_service(chunks, jobs=jobs, sessions=sessions, handbook_folder=folder))
+    store = filled_store(chunks)
+    store.set_rules(
+        {".": ("everyone", *(f"a-group-with-a-long-name-{number}" for number in range(5)))}
+    )
+    service = make_service(
+        chunks, store=store, jobs=jobs, sessions=sessions, handbook_folder=folder
+    )
+    page = open_page(service)
     page.emulate_media(color_scheme=scheme)
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}documents")

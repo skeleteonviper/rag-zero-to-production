@@ -8,6 +8,8 @@ import { element } from "/page/elements.js";
 
 const ADDRESS = "/api/v1/documents";
 const MAIN = "."; // the name of the main folder
+const NO_FOLDER =
+  "There is no folder where you can add documents. Please ask the people who run the assistant.";
 const LOOK_AGAIN = 2000; // milliseconds, while the worker is busy
 const LOOK_RARELY = 15000; // otherwise. Somebody else may change the documents too
 
@@ -25,9 +27,13 @@ let user = null; // who is signed in. The server only has to tell us once
 let mostBytes = 0; // the server tells us, and before that nobody can choose files
 let sending = false;
 let timer;
+let mustChoose = false; // the chosen folder is gone, so we do not choose another one ourselves
 let latest = 0; // only the newest request may change the list
 
-folder.addEventListener("change", () => (files.disabled = !folder.value));
+folder.addEventListener("change", () => {
+  files.disabled = !folder.value;
+  if (folder.value) mustChoose = false;
+});
 
 files.addEventListener("change", async () => {
   const chosen = [...files.files];
@@ -55,7 +61,8 @@ files.addEventListener("change", async () => {
     `${received} of ${chosen.length} received. ` +
     (received ? "You can leave this page now." : "");
   files.value = ""; // so that the same file can be chosen again
-  sending = files.disabled = folder.disabled = false;
+  sending = folder.disabled = false;
+  files.disabled = !folder.value;
   removeEventListener("beforeunload", askToStay);
   // Give the keyboard its place back, but only if the person has not moved on.
   if (wasHere && document.activeElement === document.body) files.focus();
@@ -91,7 +98,7 @@ async function refresh() {
     files.accept = reply.kinds.join(",");
     showFolders(reply.folders);
     files.disabled = sending || !folder.value;
-    setText(kinds, hint(reply));
+    setText(kinds, reply.folders.length ? hint(reply) : NO_FOLDER);
     show(reply.documents);
     busy = reply.documents.some(({ status }) => status === "waiting" || status === "running");
     if (busy && !reply.worker_running) {
@@ -101,7 +108,7 @@ async function refresh() {
           "Nothing is lost. Please tell the people who run the assistant.",
       );
     } else {
-      setText(connection, reply.documents.length ? "" : "There are no documents yet.");
+      setText(connection, reply.documents.length ? "" : "There are no documents that you may read.");
     }
   } catch (error) {
     if (mine !== latest) return;
@@ -113,8 +120,9 @@ async function refresh() {
 /** Say what a person can upload. */
 function hint({ kinds, most_bytes }) {
   return (
-    `Kinds: ${kinds.join(", ")}. Up to ${most_bytes / 1e6} MB each. ` +
-    "A document with the same name in the same folder replaces the old one."
+    `First choose a folder. Kinds: ${kinds.join(", ")}. Up to ${most_bytes / 1e6} MB each. ` +
+    "A document with the same name in the same folder replaces the old one. " +
+    "Documents in a folder inside another one cannot be replaced here."
   );
 }
 
@@ -124,14 +132,22 @@ function showFolders(folders) {
     const place = name === MAIN ? "Main folder" : name;
     return new Option(`${place} – can be read by: ${readers.join(", ")}`, name);
   });
-  if (options.length !== 1) options.unshift(new Option("Please choose a folder", ""));
-  const same = (one, place) =>
-    one.value === folder.options[place]?.value && one.text === folder.options[place].text;
-  if (options.length === folder.options.length && options.every(same)) return;
-  const chosen = folder.value;
+  const isSame = (one, other) => one.value === other?.value && one.text === other.text;
+  const [chosen] = folder.selectedOptions; // there is none when the page has just been opened
+  const still = options.find((one) => isSame(one, chosen));
+  // The folder is gone, or other people can read it now. Then the person must choose again.
+  // Otherwise a secret document could go to a folder that is open for everybody.
+  if (chosen && !still) {
+    mustChoose = true;
+    if (chosen.value && !sending) {
+      notice.textContent = "The folder that you chose has changed. Please choose again.";
+    }
+  }
+  if (options.length !== 1 || mustChoose) options.unshift(new Option("Please choose a folder", ""));
+  const old = folder.options;
+  if (options.length === old.length && options.every((one, i) => isSame(one, old[i]))) return;
   folder.replaceChildren(...options);
-  // If the folder is gone, the person must choose again.
-  folder.value = options.some(({ value }) => value === chosen) ? chosen : options[0].value;
+  folder.value = still && !mustChoose ? still.value : options[0].value;
 }
 
 /** Show the documents. Change only what is different, so that nobody loses their place. */

@@ -478,3 +478,16 @@ question = "What may a flight to Madrid cost?"
 id = "finance-director"
 kind = "no_answer"
 question = "What is the name of the finance director?"
+
+# The answers to these stand in documents that not everybody may read. The exam asks like somebody
+# who is in no group, so the assistant must not find them.
+
+[[questions]]
+id = "hidden-salary-band"
+kind = "no_answer"
+question = "What is the salary for band C?"
+
+[[questions]]
+id = "hidden-project"
+kind = "no_answer"
+question = "What is Project Heron?"

@@ -607,9 +607,23 @@ def test_worker_prepares_documents_in_the_real_database(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "pets.md").write_text("## Pets\nDogs only.")
+    rules = tmp_path / "access.toml"
+    rules.write_text("[readers]\n'.' = ['everyone']\nmanagers = ['bosses']")
     options = settings.model_copy(update={"handbook_folder": tmp_path})
     store, jobs = PostgresChunkStore(connection), PostgresJobStore(connection)
     jobs.add("pets.md", is_removal=False)
+    seen = []
+
+    class Model(FakeEmbeddingModel):
+        def embed_documents(
+            self, texts: list[str], progress: Progress = lambda ready: None
+        ) -> list[Embedding]:
+            """Take long, and meanwhile somebody changes the rules."""
+            seen.append(store.rules())
+            rules.write_text("[readers]\n'.' = ['everyone']")
+            progress(0)
+            seen.append(store.rules())
+            return super().embed_documents(texts, progress)
 
     pauses = 0
 
@@ -630,7 +644,8 @@ def test_worker_prepares_documents_in_the_real_database(
 
     monkeypatch.setattr("handbook_assistant.worker.time.sleep", pause)
     with pytest.raises(KeyboardInterrupt):
-        work(options, FakeEmbeddingModel())
+        work(options, Model())
+    assert seen[:2] == [{".": (EVERYONE,), "managers": ("bosses",)}, {".": (EVERYONE,)}]
     assert jobs.jobs() == {}
     assert pieces_in(store) == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
 

@@ -167,7 +167,8 @@ async def _ask_who_it_is(provider: Any, request: Request, settings: Settings) ->
         try:
             claims = {**await provider.userinfo(token=token), **claims}
         except (httpx2.HTTPError, ValueError) as error:
-            # We know who it is, and that is enough to ask questions.
+            # We know who it is, and that is enough to ask questions. Without their groups, a person
+            # reads only what everyone may read.
             log.warning("The login service does not tell us more about people: %s", _name(error))
     if group_claims & (claims.get("_claim_names") or {}).keys():
         # Microsoft does this for somebody with very many groups. They can read less, never more.

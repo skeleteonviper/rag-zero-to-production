@@ -69,8 +69,15 @@ def folder_of(document: str) -> str:
 def read_rules(handbook: Path) -> Rules:
     """Read the rules from the handbook folder. Raise AccessRulesError if they cannot be used."""
     path = handbook / RULES_FILE
+    if not handbook.is_dir():
+        raise AccessRulesError(
+            f"This folder does not exist or cannot be opened: {handbook.absolute()}"
+        )
     try:
-        rules = _RulesFile.model_validate(tomllib.loads(path.read_text(encoding="utf-8"))).readers
+        # "-sig" also accepts the invisible sign that some Windows programs write at the start.
+        rules = _RulesFile.model_validate(
+            tomllib.loads(path.read_text(encoding="utf-8-sig"))
+        ).readers
     except FileNotFoundError:
         raise AccessRulesError(
             f"Nobody has decided who may read the documents. Create {path} with these lines, and "
