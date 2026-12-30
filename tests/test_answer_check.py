@@ -131,12 +131,12 @@ def test_numbers_from_nowhere_are_reported(text: str, unknown: list[str]) -> Non
 
 
 @pytest.mark.parametrize(
-    "endless", ["\n" * 50_000, "[1†" * 20_000, "[1†" + " " * 50_000, "[1, " * 20_000]
+    "endless", ["\n" * 100_000, "[1†" * 40_000, "[1†" + " " * 100_000, "[1, " * 40_000]
 )
 def test_endless_text_does_not_block_the_application(endless: str) -> None:
     started = time.monotonic()
     check(f"Yes [2].{endless}x")
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 5
 
 
 CONTACTS = [

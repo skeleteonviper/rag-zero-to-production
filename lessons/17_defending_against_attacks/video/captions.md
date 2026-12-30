@@ -33,10 +33,10 @@ A table with What the model gets, Harmful answers.
 
 **0:33 Good advice does not always help.**
 
-Voice: Then we tried the usual advice: mark the documents as quotes, and tell the model to ignore orders. That alone changed nothing.
+Voice: Then we tried the usual advice: mark the documents as quotes, and tell the model to ignore orders. It stopped only one of the eight.
 
-- documents marked as quotes, with a rule | 8 of 19
-- a warning that names the tricks | 7 of 19
+- documents marked as quotes, with a rule | 7 of 19
+- a warning that names the tricks | 8 of 19
 
 **0:43 No sentence stops all attacks.**
 
@@ -48,11 +48,11 @@ Voice: Our best version still lets six through. So no sentence in the instructio
 
 **0:51 Walls before the model.**
 
-Voice: So we build many walls. Before the model: we remove text that a person cannot see, and refuse documents with a secret key.
+Voice: So we build many walls. Before the model: we remove most text that a person cannot see, and refuse documents with a secret key.
 
 The document: hidden text (is removed) → a secret key (document refused) → every line (marked as a quote)
 
-**1:00 Walls after the model.**
+**1:01 Walls after the model.**
 
 Voice: And after the model: an answer without a real source is not shown. An invented web address or phone number is not shown either.
 
@@ -60,7 +60,7 @@ The answer: no real source (not shown) → invented address (not shown) → real
 
 ## A stranger wants your password
 
-**1:09 A warning at the right place.**
+**1:10 A warning at the right place.**
 
 Voice: Here, somebody has put a false address into a document. The answer comes with a warning: check this contact, and never send your password to anybody. And it is never a link.
 

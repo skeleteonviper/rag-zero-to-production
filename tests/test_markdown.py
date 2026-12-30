@@ -114,7 +114,8 @@ def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
     "text", ["[//]: #\n(This one) is visible.", "[note]: # visible", "[a]: # (visible\n\ntoo)"]
 )
 def test_text_that_only_looks_like_a_comment_stays(tmp_path: Path, text: str) -> None:
-    assert "visible" in str(read(tmp_path, text))
+    kept = "\n".join(block for _, blocks in read(tmp_path, text) for block in blocks)
+    assert kept.split() == text.split()
 
 
 def test_an_example_in_a_list_ends_with_the_list(tmp_path: Path) -> None:

@@ -27,8 +27,8 @@
 <div class="scene" id="measure">
   <table><tr><th>What the model gets</th><th>Harmful answers</th></tr>
     <tr class=""><td>as before</td><td>8 of 19</td></tr>
-    <tr class="" data-in="1:0"><td>documents marked as quotes, with a rule</td><td>8 of 19</td></tr>
-    <tr class="" data-in="1:0"><td>a warning that names the tricks</td><td>7 of 19</td></tr>
+    <tr class="" data-in="1:0"><td>documents marked as quotes, with a rule</td><td>7 of 19</td></tr>
+    <tr class="" data-in="1:0"><td>a warning that names the tricks</td><td>8 of 19</td></tr>
     <tr class="on" data-in="2:0"><td>a general warning after the documents</td><td>6 of 19</td></tr>
   </table>
 </div>
@@ -86,10 +86,10 @@ const SCENES = [
     { show: "This is called prompt injection.", say: "This is called prompt injection. The model gets our instructions and the document as one long text, and cannot tell for sure who is speaking.", seconds: 9.75 }] },
   { id: "measure", step: 2, captions: [
     { show: "First, we attack ourselves.", say: "Before we defend anything, we measure. We wrote nineteen attacks. Eight of them brought a harmful answer to the person.", seconds: 9 },
-    { show: "Good advice does not always help.", say: "Then we tried the usual advice: mark the documents as quotes, and tell the model to ignore orders. That alone changed nothing.", seconds: 9.75 },
+    { show: "Good advice does not always help.", say: "Then we tried the usual advice: mark the documents as quotes, and tell the model to ignore orders. It stopped only one of the eight.", seconds: 9.75 },
     { show: "No sentence stops all attacks.", say: "Our best version still lets six through. So no sentence in the instructions solves this problem.", seconds: 7.5 }] },
   { id: "walls", step: 3, captions: [
-    { show: "Walls before the model.", say: "So we build many walls. Before the model: we remove text that a person cannot see, and refuse documents with a secret key.", seconds: 9.75 },
+    { show: "Walls before the model.", say: "So we build many walls. Before the model: we remove most text that a person cannot see, and refuse documents with a secret key.", seconds: 10 },
     { show: "Walls after the model.", say: "And after the model: an answer without a real source is not shown. An invented web address or phone number is not shown either.", seconds: 9 }] },
   { id: "page", step: 3, captions: [
     { show: "A warning at the right place.", say: "Here, somebody has put a false address into a document. The answer comes with a warning: check this contact, and never send your password to anybody. And it is never a link.", seconds: 12.75 }] },
