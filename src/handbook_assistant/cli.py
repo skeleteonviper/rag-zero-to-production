@@ -11,7 +11,7 @@ from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
-from handbook_assistant.documents import find_documents
+from handbook_assistant.documents import ReadingProcess, find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
@@ -158,14 +158,16 @@ def _run(options: argparse.Namespace) -> None:
             _load_rules(settings, store)
             with open_job_store(settings) as jobs:
                 failed = [name for name, job in jobs.jobs().items() if job.status == "failed"]
-            report = ingest(
-                settings,
-                embedding_model,
-                store,
-                everything=options.all,
-                remove_many=options.remove_many,
-                progress=_show_progress,
-            )
+            with ReadingProcess() as reading:
+                report = ingest(
+                    settings,
+                    embedding_model,
+                    store,
+                    everything=options.all,
+                    remove_many=options.remove_many,
+                    progress=_show_progress,
+                    read=reading.read,
+                )
             # If a document is fine now, an upload that failed earlier needs no attention.
             fine = {*report.added, *report.changed, *report.unchanged, *report.removed}
             with open_job_store(settings) as jobs:

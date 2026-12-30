@@ -1,6 +1,7 @@
 """Step 1: reading Word files."""
 
 import logging
+import zipfile
 from pathlib import Path
 
 import docx
@@ -11,6 +12,7 @@ from docx.opc.part import Part
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
+from handbook_assistant.documents import word
 from handbook_assistant.documents.sections import Block, Section
 from handbook_assistant.documents.word import read_word
 from handbook_assistant.errors import DocumentError
@@ -203,4 +205,30 @@ def test_damaged_files_are_explained(tmp_path: Path, content: bytes) -> None:
     path = tmp_path / "a.docx"
     path.write_bytes(content)
     with pytest.raises(DocumentError, match="not a real Word file"):
+        read_word(path)
+
+
+@pytest.mark.parametrize(
+    ("limit", "value"), [("MOST_PARTS", 3), ("MOST_TEXT_BYTES", 1000), ("MOST_BYTES", 90_000)]
+)
+def test_a_file_that_unpacks_to_too_much_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str, value: int
+) -> None:
+    path = tmp_path / "a.docx"
+    docx.Document().save(str(path))
+    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/media/picture.png", bytes(100_000))
+    assert path.stat().st_size < 60_000  # nobody can see it from the outside
+    assert read_word(path) == [Section("")]
+    monkeypatch.setattr(word, limit, value)
+    with pytest.raises(DocumentError, match="far too large when we unpack it"):
+        read_word(path)
+
+
+def test_unusual_ways_of_packing_are_refused(tmp_path: Path) -> None:
+    path = tmp_path / "a.docx"
+    docx.Document().save(str(path))
+    with zipfile.ZipFile(path, "a", zipfile.ZIP_BZIP2) as archive:
+        archive.writestr("word/more.xml", "x" * 100)
+    with pytest.raises(DocumentError, match="far too large"):
         read_word(path)

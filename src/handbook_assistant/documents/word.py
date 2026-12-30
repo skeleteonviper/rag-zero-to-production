@@ -6,6 +6,7 @@ functions of the library leave out text in text boxes, forms, footnotes and acce
 
 import logging
 import re
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,12 @@ from handbook_assistant.documents.sections import Outline, Section, describe_tab
 from handbook_assistant.errors import DocumentError
 
 logger = logging.getLogger(__name__)
+
+# A Word file is a zip archive. A tiny one can unpack to more than any computer can hold. No real
+# document comes near these limits: the text of a long book needs about 10 MB.
+MOST_PARTS = 5_000
+MOST_TEXT_BYTES = 50_000_000
+MOST_BYTES = 500_000_000  # with all pictures
 
 PARAGRAPH, TABLE, ROW, CELL = qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
@@ -45,6 +52,7 @@ LEFT_OUT = {
 def read_word(path: Path) -> list[Section]:
     """Return one section per heading. Word stores headings as styles, such as "Heading 2"."""
     try:
+        _check_unpacked_size(path)
         document = docx.Document(str(path))
         notes = list(_notes(document))
         places = [document.element.body, *notes]
@@ -59,14 +67,31 @@ def read_word(path: Path) -> list[Section]:
         if hidden:
             logger.warning("%s: it has hidden text, which we left out.", path.name)
         return sections
-    except OSError:
-        raise  # the file cannot be opened, for example because we may not read it
+    except (DocumentError, OSError):
+        raise  # these already say what is wrong, for example that we may not open the file
     except Exception:
         # Damaged files cause many kinds of errors in the library, without a common type.
         # A file with a password also ends here: from the outside, it is not a Word file.
         raise DocumentError(
             "It is damaged, protected with a password, or not a real Word file."
         ) from None
+
+
+def _check_unpacked_size(path: Path) -> None:
+    """Refuse a file that would fill our memory. The archive says the sizes before we unpack it."""
+    with zipfile.ZipFile(path) as archive:
+        parts = archive.infolist()
+    text = sum(part.file_size for part in parts if part.filename.endswith((".xml", ".rels")))
+    if (
+        len(parts) > MOST_PARTS
+        or text > MOST_TEXT_BYTES
+        or sum(part.file_size for part in parts) > MOST_BYTES
+        # Word uses only these two. For others, Python does not stop at the size that they claim.
+        or any(
+            part.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for part in parts
+        )
+    ):
+        raise DocumentError("It would become far too large when we unpack it.")
 
 
 def _remove_hidden(document: Document, places: list[Any]) -> bool:

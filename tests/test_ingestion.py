@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from handbook_assistant import ingestion
 from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import DocumentError, ModelError
 from handbook_assistant.ingestion import IngestReport, ingest
@@ -216,3 +217,23 @@ def test_many_missing_documents_need_a_clear_yes(tmp_path: Path, store: FakeChun
 
     settings = settings_for(tmp_path)
     assert len(ingest(settings, FakeEmbeddingModel(), store, remove_many=True).removed) == 4
+
+
+def test_a_document_that_is_too_long_is_refused(
+    folder: Path, store: FakeChunkStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ingestion, "MOST_PIECES", 1)
+    run(folder, store)
+    (folder / "pets.md").write_text("## Pets\nDogs only.\n## Cats\nNever.")
+    report = run(folder, store)
+    assert "too long: 2 pieces, and the limit is 1" in report.failed["pets.md"]
+    assert "Pets\nDogs only." in [chunk.text for chunk in store.everything()]  # the old one stays
+
+
+def test_a_document_with_a_secret_key_is_refused(folder: Path, store: FakeChunkStore) -> None:
+    key = "gh" + "p_" + "a1" * 18
+    (folder / "pets.md").write_text(f"## Pets\nDogs only.\n## Robot\nUse {key}.")
+    report = run(folder, store)
+    assert "secret key, in pets.md > Robot" in report.failed["pets.md"]
+    assert key not in report.failed["pets.md"]
+    assert report.added == ["coffee.txt", "rules/summer.txt"]
