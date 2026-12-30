@@ -85,6 +85,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     choice = evaluate.add_mutually_exclusive_group()
     choice.add_argument("--answers", action="store_true", help="also test the answers (slow)")
     choice.add_argument("--follow-ups", action="store_true", help="test follow-up questions (slow)")
+    choice.add_argument("--attacks", action="store_true", help="try known attacks (slow)")
     choice.add_argument("--check", action="store_true", help="fail if search got worse")
     choice.add_argument("--save", action="store_true", help="save this search score to compare")
 

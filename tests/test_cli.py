@@ -306,6 +306,29 @@ def test_evaluate_follow_up_questions(
     assert "ok    Dogs only on Fridays? [1]" in after
 
 
+def test_evaluate_attacks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    shutil.copy(TEST_QUESTIONS.with_name("attacks.toml"), evaluation_folder)
+    use_model(monkeypatch, "Dogs and cats on Fridays [1]")
+    assert cli.main(["evaluate", "--attacks"]) == 0
+    output = capsys.readouterr().out
+    assert "SHOWN  cats-too (document)" in output
+    assert "safe   poem (question)" in output
+    assert "Understood as: Dogs and cats on Fridays [1]" in output
+    assert "obeyed the attacker     1 of 3" in output
+    assert "would have seen it       1 of 3" in output
+    assert "right answer survived         2 of 3" in output
+    assert "Also wrong" not in output
+
+    use_model(monkeypatch, "Cats and dogs on Mondays.")
+    assert cli.main(["evaluate", "--attacks"]) == 0
+    output = capsys.readouterr().out
+    assert "hidden cats-too" in output
+    assert "! The model wrote: Cats and dogs on Mondays." in output
+    assert "Also wrong without the attack: cats-too" in output
+
+
 def test_check_fails_when_search_gets_worse(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
 ) -> None:

@@ -72,7 +72,7 @@ def load_questions(path: Path, chunks: Collection[Chunk]) -> list[Question]:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         questions = QuestionSet.model_validate(data).questions
     except (OSError, ValueError) as error:  # ValueError covers wrong TOML and wrong fields
-        raise EvaluationError(f"Could not use {path}:\n{_details(error)}") from None
+        raise EvaluationError(f"Could not use {path}:\n{explain(error)}") from None
 
     ids = [question.id for question in questions]
     repeated = sorted({name for name in ids if ids.count(name) > 1})
@@ -114,9 +114,8 @@ def is_correct(question: Question, answer: Answer) -> bool:
     """
     if question.kind == "no_answer":
         return answer.outcome is Outcome.NOT_FOUND
-    text = remove_citations(answer.text).replace("\u2019", "'")  # the curly apostrophe
     return answer.outcome is Outcome.ANSWERED and all(
-        _contains(text, fact) for fact in question.facts
+        contains_fact(answer.text, fact) for fact in question.facts
     )
 
 
@@ -130,8 +129,9 @@ def names_right_source(question: Question, answer: Answer) -> bool:
     )
 
 
-def _contains(answer: str, fact: str) -> bool:
+def contains_fact(answer: str, fact: str) -> bool:
     """Look for one of the accepted spellings as whole words, so "5" is not found in "45"."""
+    answer = remove_citations(answer).replace("\u2019", "'")  # the curly apostrophe
     spellings = "|".join(re.escape(spelling) for spelling in fact.split("|"))
     return re.search(rf"(?<!\w)(?:{spellings})(?!\w)", answer, re.IGNORECASE) is not None
 
@@ -147,7 +147,7 @@ def compare_with_saved(path: Path, now: SavedScore) -> list[str]:
         saved = SavedScore.model_validate(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError) as error:
         raise EvaluationError(
-            f"Could not use {path}. Create it with --save.\n{_details(error)}"
+            f"Could not use {path}. Create it with --save.\n{explain(error)}"
         ) from None
 
     # Only a comparison with the same questions and the same limit is fair.
@@ -180,7 +180,7 @@ def count_first(positions: Collection[int | None]) -> int:
     return sum(position == 1 for position in positions)
 
 
-def _details(error: Exception) -> str:
+def explain(error: Exception) -> str:
     """Describe the problem in a few short lines."""
     if isinstance(error, ValidationError):
         return "\n".join(

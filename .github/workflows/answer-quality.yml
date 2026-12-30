@@ -12,7 +12,13 @@ permissions:
   contents: read
 
 jobs:
-  answers:
+  exam:
+    name: ${{ matrix.exam }}
+    # Three exams, each on its own computer. When one fails, the others still finish.
+    strategy:
+      fail-fast: false
+      matrix:
+        exam: [answers, follow-ups, attacks]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -46,16 +52,11 @@ jobs:
           uv run alembic upgrade head
           uv run handbook ingest
       # The report stays visible on the page of this run, also when something goes wrong.
-      - name: Ask every question
+      - name: Ask every question of this exam
+        env:
+          EXAM: ${{ matrix.exam }}
         run: |
           set -o pipefail
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          uv run handbook evaluate --answers | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - name: Ask every follow-up question
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          uv run handbook evaluate --follow-ups | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run handbook evaluate "--$EXAM" | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

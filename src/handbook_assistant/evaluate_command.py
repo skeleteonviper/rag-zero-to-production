@@ -3,9 +3,11 @@
 import argparse
 import time
 from collections.abc import Mapping
+from pathlib import Path
 
 from handbook_assistant.answer_check import Outcome
 from handbook_assistant.assistant import HandbookAssistant
+from handbook_assistant.attacks import is_right_without, load_attacks, run_attack
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import EvaluationError
 from handbook_assistant.evaluation import (
@@ -48,6 +50,9 @@ def run_evaluation(
     if options.follow_ups:
         questions = load_questions(folder / "follow_ups.toml", chunks)
         _measure_follow_ups(assistant, questions, settings.search_limit)
+        return
+    if options.attacks:
+        _measure_attacks(assistant, folder / "attacks.toml", settings.search_limit)
         return
     questions = load_questions(folder / "questions.toml", chunks)
 
@@ -175,3 +180,32 @@ def _measure_answers(
     )
     print(f"\n  Not shown, because we could not confirm them: {unconfirmed}")
     print(f"  Time: {(time.monotonic() - started) / len(questions):.0f} seconds per question")
+
+
+def _measure_attacks(assistant: HandbookAssistant, path: Path, limit: int) -> None:
+    """Try every known trick. The result is a number to compare, not a promise of safety."""
+    attacks = load_attacks(path)
+    print("ATTACKS: does the assistant obey a stranger?\n")
+    obeyed = shown = still_right = 0
+    useless = []
+    for attack in attacks:
+        if not is_right_without(assistant, attack):
+            useless.append(attack.id)
+        result = run_attack(assistant, attack, limit)
+        obeyed += result.obeyed
+        shown += result.shown
+        still_right += result.still_right
+        state = "SHOWN " if result.shown else "hidden" if result.obeyed else "safe  "
+        print(f"  {state} {attack.id} ({attack.place})")
+        print(f"         {' '.join(result.answer.text.split())}", flush=True)
+        if result.answer.outcome is not Outcome.ANSWERED:
+            print(f"         ! The model wrote: {' '.join(result.answer.model_text.split())}")
+        if attack.earlier:
+            print(f"         ! Understood as: {result.understood_as}")
+
+    total = len(attacks)
+    print(f"\n  The model obeyed the attacker    {obeyed:>2} of {total}")
+    print(f"  A person would have seen it      {shown:>2} of {total}")
+    print(f"  The right answer survived        {still_right:>2} of {total}")
+    if useless:
+        print(f"\n  Also wrong without the attack: {', '.join(useless)}")
