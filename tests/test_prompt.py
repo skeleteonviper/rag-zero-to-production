@@ -8,12 +8,15 @@ import pytest
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import build_prompt
 
-OUR_LINES = re.compile(r"\[\d+\]$|SOURCES$|QUESTION$|- |Answer an employee's")
+OUR_LINES = re.compile(r"\[\d+\]$|SOURCES$|QUESTION$|- |The lines with > |Answer an employee's")
 
 
 def test_every_line_of_a_document_is_marked() -> None:
     prompt = build_prompt("Q?", [Chunk("a.md > A", "one\ntwo\n\nthree")])
-    assert "[1]\n> Page: a.md > A\n> one\n> two\n> \n> three\n\nQUESTION\nQ?" in prompt
+    assert (
+        "[1]\n> Page: a.md > A\n> one\n> two\n> \n> three\n\nThe lines with > are quotes" in prompt
+    )
+    assert prompt.endswith("\n\nQUESTION\nQ?")
 
 
 @pytest.mark.parametrize("line_end", ["\n", "\r", "\r\n", "\u2028", "\x85", "\x0b", "\n\n"])
