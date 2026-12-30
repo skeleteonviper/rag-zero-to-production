@@ -245,7 +245,7 @@ function answerParts(checked, question) {
     parts.push(warning("Please check: a part of this names a page that we do not have."));
   }
   if (contacts.length) {
-    parts.push(warning(`Check before you use it, or give anything away: ${contacts.join(", ")}`));
+    parts.push(warning(`Check this contact before you use it: ${contacts.join(", ")}`));
   }
   return [...parts, ...list];
 }
