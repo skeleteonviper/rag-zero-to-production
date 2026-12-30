@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 20 walkthrough: Approvals and several steps</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 20: Approvals and several steps</b><div id="steps"><span>1 Problem</span><span>2 Steps</span><span>3 People</span><span>4 Exam</span></div></div>
+
+<!-- 1. Some requests need two people -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">I'd like to take leave from 3 to 7 May</div><div class="sub">Ben asks the assistant</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">A ticket is done when it is sent. Leave is not</div><div class="sub">a manager must say yes, perhaps in two days</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">Who remembers it until then?</div><div class="sub">a model forgets, and somebody can fool it</div></div>
+</div>
+
+<!-- 2. The database remembers every step -->
+<div class="scene" id="ways">
+  <div>
+    <div class="label" style="left:20px;top:0px">The normal way</div>
+    <div class="box mid" style="left:20px;top:44px;width:242px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">prepares two dates</div></div>
+    <div class="arrow" style="left:262px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:326px;top:44px;width:242px;height:180px"><div class="big " style="font-size:36px">Ben</div><div class="sub">checks and sends</div></div>
+    <div class="arrow" style="left:568px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:632px;top:44px;width:242px;height:180px"><div class="big " style="font-size:36px">waiting</div><div class="sub">in the database</div></div>
+    <div class="arrow" style="left:874px;top:100px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:938px;top:44px;width:242px;height:180px"><div class="big good" style="font-size:36px">manager</div><div class="sub">approves</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">The other ways out</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">waiting</div><div class="sub">in the database</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">manager</div><div class="sub">declines, with a reason</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">or Ben</div><div class="sub">withdraws it</div></div>
+  </div>
+</div>
+
+<!-- 3. Ben sees the days in words -->
+<div class="scene" id="form">
+  <img src="../prepared-leave.png" alt="The chat page shows a prepared request for leave with two dates, the same days in words, and two buttons" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -400px">
+</div>
+
+<!-- 4. Anna decides -->
+<div class="scene" id="manager">
+  <img src="../manager.png" alt="The page for leave shows the request of Ben to Anna, with the buttons Approve and Decline" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -150px">
+</div>
+
+<!-- 5. What must never happen -->
+<div class="scene" id="rules">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">A manager approves their own leave</div><div class="sub">refused by our code, and again by the database</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Two managers decide at the same moment</div><div class="sub">the first one counts, the other one sees a message</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">The days change after the approval</div><div class="sub">a request never changes. Withdraw it, and send a new one</div></div>
+</div>
+
+<!-- 6. Does it understand the days? -->
+<div class="scene" id="exam">
+  <table><tr><th>33 messages</th><th>Right</th></tr>
+    <tr class=""><td>Asks for leave, and gets a form</td><td>14 of 18</td></tr>
+    <tr class=""><td>The days are right</td><td>13 of 18</td></tr>
+    <tr class=""><td>Only a question, and gets an answer</td><td>15 of 15</td></tr>
+  </table>
+</div>
+
+<!-- 7. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">The steps live in the database</div><div class="sub">not in a chat, and not in a model</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Check the rights when somebody presses the button</div><div class="sub">and not when they open the page</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 21: look inside the running application</div><div class="sub">how fast is it, and what goes wrong?</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 20", title: "Approvals and several steps", line: "What if a manager must say yes first?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Ben wants to take leave.", say: "In the last lesson, the assistant prepared a ticket. Now Ben wants to take leave.", seconds: 6.75 },
+    { show: "One step is not enough.", say: "A ticket is done when it is sent. But leave needs the yes of a manager, and that can take days.", seconds: 7.5 },
+    { show: "Never trust a model's memory.", say: "Who remembers the request until then? Not the model. A model forgets, and somebody can fool it.", seconds: 8.25 }] },
+  { id: "ways", step: 2, captions: [
+    { show: "It waits in the database.", say: "The model prepares two dates. Ben checks them, and sends the request. Now it waits in the database, and a manager approves it.", seconds: 10.25 },
+    { show: "Only these ways exist.", say: "The manager can also decline it, with a reason. And Ben can take it back while it waits. There is no other way.", seconds: 8.75 }] },
+  { id: "form", step: 2, captions: [
+    { show: "Check the days, then send.", say: "This is the real page. The model has filled in the first and the last day. The page also writes them in words, because a wrong weekday is easy to notice.", seconds: 11 },
+    { show: "Unclear days stay empty.", say: "If the model writes a day that does not exist, the field stays empty, and Ben fills it in.", seconds: 7 }] },
+  { id: "manager", step: 3, captions: [
+    { show: "A person decides, and not a model.", say: "Anna is a manager. She sees the request, and how many days are already approved. No model gives her advice.", seconds: 9.25 }] },
+  { id: "rules", step: 3, captions: [
+    { show: "Nobody approves their own leave.", say: "Three things must never happen. A manager approves their own leave: our code refuses it, and the database too.", seconds: 8.5 },
+    { show: "Only the first decision counts.", say: "Two managers decide at the same moment: only the first one counts.", seconds: 5.75 },
+    { show: "Approved means exactly these days.", say: "And the days change after the approval. That is impossible, because a request never changes.", seconds: 7.5 }] },
+  { id: "exam", step: 4, captions: [
+    { show: "We gave it an exam.", say: "We wrote thirty-three messages. No question became a request. Of eighteen people who wanted leave, fourteen got the form. The others can use the page.", seconds: 12 },
+    { show: "The person sees it first.", say: "And once, the first day was wrong. Our code cannot see such a mistake, but the person can. So nothing is sent before they have looked at it.", seconds: 10.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Keep the steps in the database.", say: "Remember: the steps live in the database, not in the model.", seconds: 5.25 },
+    { show: "Check at the last moment.", say: "And check who may decide at the moment when they press the button.", seconds: 4.75 },
+    { show: "Next, lesson 21: look inside.", say: "Next, in lesson twenty-one: we look inside the running application.", seconds: 6 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
