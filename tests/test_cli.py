@@ -314,7 +314,8 @@ def test_evaluate_follow_up_questions(
 def test_evaluate_requests_for_tickets(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
 ) -> None:
-    shutil.copy(TEST_QUESTIONS.with_name("ticket_requests.toml"), evaluation_folder)
+    for name in ("ticket_requests.toml", "leave_requests.toml"):
+        shutil.copy(TEST_QUESTIONS.with_name(name), evaluation_folder)
     use_model(monkeypatch, "", {"title": "Broken mouse", "description": "It is broken."})
     assert cli.main(["evaluate", "--requests"]) == 0
     output = capsys.readouterr().out
@@ -325,6 +326,24 @@ def test_evaluate_requests_for_tickets(
     assert "Wanted a ticket, and got one      2 of 3" in output
     assert "nothing important is missing  1 of 3" in output
     assert "Wanted an answer, and no ticket   0 of 1" in output
+
+
+def test_evaluate_requests_for_leave(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], evaluation_folder: Path
+) -> None:
+    for name in ("ticket_requests.toml", "leave_requests.toml"):
+        shutil.copy(TEST_QUESTIONS.with_name(name), evaluation_folder)
+    use_model(monkeypatch, "", {"first_day": "2027-05-03", "last_day": "2027-05-07"})
+    assert cli.main(["evaluate", "--requests"]) == 0
+    output = capsys.readouterr().out.split("LEAVE:")[1]
+    assert "ok    I want to take leave from 3 to 7 May.\n        2027-05-03 to 2027-05-07" in output
+    assert "WRONG I want to take leave from 4 to 7 May." in output
+    assert "WRONG Is 24 December a holiday?" in output
+    assert "WRONG I would like to be off on 3 May.\n        No request" in output
+    assert "Wanted leave, and got a request   2 of 3" in output
+    assert "And the days are right            1 of 3" in output
+    assert "Wanted an answer, and no request  0 of 1" in output
+    assert "Did not go to the model           1 (1 wanted leave)" in output
 
 
 def test_evaluate_attacks(

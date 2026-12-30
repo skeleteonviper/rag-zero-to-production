@@ -38,6 +38,11 @@ class Action(StrEnum):
     CHANGED_RULES = "changed who may read"
     CREATED_TICKET = "created ticket"
     CLOSED_TICKET = "closed ticket"
+    REQUESTED_LEAVE = "sent leave request"
+    WITHDREW_LEAVE = "withdrew leave request"
+    APPROVED_LEAVE = "approved leave request"
+    DECLINED_LEAVE = "declined leave request"
+    SAW_LEAVE = "saw the waiting leave requests"
     # Without the tickets: at any time, the whole IT desk sees the same ones, the oldest open ones.
     SAW_TICKETS = "saw the open tickets"
 

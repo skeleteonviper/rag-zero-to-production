@@ -59,14 +59,22 @@ Two more things happen on the way, because documents and people both need protec
 
 ```
 api/service.py  ->  audit_store.py    who saw pages of which document? If this fails, nothing is shown
-worker.py       ->  retention.py      once an hour: old conversations, accounts, records and closed tickets
+worker.py       ->  retention.py      once an hour: old conversations, accounts, records, closed tickets and old leave
 ```
 
-A person can also ask for something to be done. Today that is one thing, a ticket for the IT desk. The model that chooses this action never sees a document, and the action itself is a second request, from the person:
+A person can also ask for something to be done. Today that is a ticket for the IT desk, or a request for leave. The model that chooses the action never sees a document, and the action itself is a second request, from the person:
 
 ```
 "Please open a ticket"  ->  ticket_proposal.py  ->  a form with a title and a description, nothing is stored
 the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store.py  ->  PostgreSQL
+```
+
+A request for leave takes several steps, and days can lie between them. So the database remembers where it is, and no model takes part after the first line:
+
+```
+"Leave from 3 to 7 May"  ->  leave_proposal.py  ->  a form with two days, nothing is stored
+the person sends it      ->  api/leave_desk.py  ->  leave_store.py  ->  "waiting"
+a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approved" or "declined"
 ```
 
 ## Folders
@@ -75,11 +83,11 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 |---|---|
 | `src/handbook_assistant/` | The application. Nothing else is needed to run it, apart from documents and settings |
 | `src/handbook_assistant/api/` | The web API: the same assistant, at a web address |
-| `src/handbook_assistant/api/page/` | The login page, the chat page, the page with the documents, the page with the tickets, and the page with a person's own data. The browser reads these files as they are |
+| `src/handbook_assistant/api/page/` | The login page, the chat page, the page with the documents, the pages with the tickets and the leave, and the page with a person's own data. The browser reads these files as they are |
 | `src/handbook_assistant/migrations/` | Numbered changes to the database tables |
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
-| `data/evaluation/` | Questions with known answers, attacks, messages that ask for a ticket, and the saved search score |
+| `data/evaluation/` | Questions with known answers, attacks, messages that ask for a ticket or for leave, and the saved search score |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
@@ -101,7 +109,7 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 | `document_library.py` | Add, replace and delete files in the handbook folder, and ask for the work on them |
 | `job_store.py` | Remember in the database which documents still need work. All SQL about jobs is here |
 | `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml`, and start the clean-up |
-| `retention.py` | Delete conversations, accounts, records and closed tickets that are too old |
+| `retention.py` | Delete conversations, accounts, records, closed tickets and requests for leave that are too old |
 | `database.py` | Connect to the database, and explain failures |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
@@ -114,19 +122,23 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 | `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here, except for the clean-up in `retention.py` |
 | `ticket_proposal.py` | Before step 2: does the person want a ticket? Then prepare one, only from what they have typed |
 | `ticket_store.py` | Keep the tickets for the IT desk. All SQL about them is here, except for the clean-up in `retention.py`. A company can put its own ticket system here |
+| `leave_proposal.py` | Before step 2: does the person ask for leave? Then prepare a request, only from what they have typed |
+| `leave_store.py` | Keep the requests for leave, and allow only the steps that make sense. All SQL about them is here, except for the clean-up in `retention.py` |
 | `session_store.py` | Keep users, their groups and their sessions in the database. All SQL about them is here, except for the clean-up in `retention.py` |
 | `audit_store.py` | Keep the record of who did what. It never contains a question, an answer or a name |
-| `usage_store.py` | Count how often people ask, upload, download their data and send tickets, and stop at a limit. All SQL about it is here |
+| `usage_store.py` | Count how often people ask, upload, download their data, and send tickets and requests for leave, and stop at a limit. All SQL about it is here |
 | `assistant.py` | Run the steps in order |
 | `evaluation.py` | Decide what is right, and compare scores |
 | `attacks.py` | Attack the assistant with known tricks, and count which ones work |
 | `ticket_exam.py` | Send messages with and without a request for a ticket, and compare the choice |
+| `leave_exam.py` | The same for leave, and compare the days |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
 | `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
 | `api/guard.py` | Stand in front of every address: who is asking, and does it come from our own page? |
 | `api/login.py` | Sign people in with the login service of the company, and sign them out |
 | `api/application.py` | The addresses of the web API, and what happens at each one |
 | `api/service.py` | What all requests share, and how much one person and everybody may use |
+| `api/leave_desk.py` | Everything that people can do with leave, and who may do it |
 | `api/schemas.py` | The shape of everything that goes in and out |
 | `api/problems.py` | Turn every failure into the same kind of reply. Details go to the log |
 | `api/pages.py` | Deliver the pages, with rules for what the browser may load |
@@ -136,8 +148,11 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
 | `api/page/documents.js` | In the browser: upload and delete documents, and follow the work on them |
-| `api/page/ticket.js` | In the browser: the form to check, change and send a ticket. Nothing else sends one |
+| `api/page/confirm_form.js` | In the browser: a form for something that is prepared. It keeps what the person writes, and sends it only once |
+| `api/page/ticket.js` | In the browser: this form for a ticket. Nothing else sends one |
+| `api/page/leave_form.js` | In the browser: this form for leave. Nothing else sends a request |
 | `api/page/tickets.js` | In the browser: write a ticket, follow your own, and close them as the IT desk |
+| `api/page/leave.js` | In the browser: ask for leave, follow your own requests, and decide as a manager |
 | `api/page/privacy.js` | In the browser: show what we keep about the person, download it, and delete all conversations |
 | `api/page/elements.js` | In the browser: create parts of a page |
 | `logs.py` | The form of the log, for the programs that run for a long time. It leaves out what is about a person |
@@ -146,7 +161,7 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore`, `UsageStore`, `AuditStore` and `TicketStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore`, `UsageStore`, `AuditStore`, `TicketStore` and `LeaveStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -162,5 +177,6 @@ the person presses "Create the ticket"  ->  api/application.py  ->  ticket_store
 15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
 16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.
 17. **Keep about people only what we need, and only as long as we need it.** A new table with something about a person needs a link to `users`, so that it goes with the account, a time in `retention.py` if it can go earlier, and a line on the page "Your data". Only the record has no link, on purpose: it stays, but without the account nobody knows whose number it was.
-18. **First write down who sees or changes something, then do it.** This is also true for the IT desk, when it looks at the tickets of others. The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
+18. **First write down who sees or changes something, then do it.** This is also true for the IT desk, when it looks at the tickets of others, and for managers. The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
 19. **A model may prepare an action, but only a person starts it.** The model that chooses an action reads only what this person has typed, never a document or an earlier answer. The model that reads documents has no tools. The action is an ordinary request with the rights of the person, and with an id, so that sending it twice does it only once.
+20. **A process with several steps lives in the database, not in a conversation.** Each step checks again who may do it and if it still fits, in the same command that makes the change. A model has no part in a decision, and nobody decides about their own request.

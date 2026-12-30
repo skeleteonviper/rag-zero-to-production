@@ -8,6 +8,7 @@ nowhere.
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from enum import StrEnum
 from uuid import UUID
 
@@ -68,6 +69,15 @@ class Proposal:
 
 
 @dataclass(frozen=True)
+class LeaveProposal:
+    """A request for leave that a model has prepared. An empty day is for the person to fill in."""
+
+    id: UUID
+    first_day: date | None
+    last_day: date | None
+
+
+@dataclass(frozen=True)
 class Answer:
     """What we tell the person."""
 
@@ -82,7 +92,9 @@ class Answer:
     # Every web address, e-mail address and phone number in the answer. A document can hold a
     # false one.
     contacts: list[str] = field(default_factory=list)
-    proposal: Proposal | None = None  # only with the outcome PROPOSED
+    # Only with the outcome PROPOSED, and only one of them.
+    proposal: Proposal | None = None
+    leave: LeaveProposal | None = None
     # What the model really wrote. For finding mistakes, not for the person.
     model_text: str = ""
 

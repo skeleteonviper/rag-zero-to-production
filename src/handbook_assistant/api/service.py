@@ -12,7 +12,8 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from handbook_assistant.access import folder_of
-from handbook_assistant.answer_check import Answer, Proposal
+from handbook_assistant.answer_check import Answer, LeaveProposal, Proposal
+from handbook_assistant.api.leave_desk import LeaveDesk
 from handbook_assistant.assistant import write_answer
 from handbook_assistant.audit_store import (
     ABOUT_DOCUMENTS,
@@ -42,6 +43,8 @@ from handbook_assistant.errors import (
 )
 from handbook_assistant.follow_up import EXCHANGES_TO_READ, Exchange, complete_question
 from handbook_assistant.job_store import JobStore, borrow_job_store
+from handbook_assistant.leave_proposal import show_leave
+from handbook_assistant.leave_store import LeaveRequest, LeaveStore, borrow_leave_store
 from handbook_assistant.model_service import open_client
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match, check_searchable
@@ -58,6 +61,7 @@ WAIT_FOR_OWN_QUESTION = 10
 
 DOWNLOADS_PER_DAY = 10
 TICKETS_PER_DAY = 20
+LEAVE_REQUESTS_PER_DAY = 20
 
 # In a download, instead of a name that the person may not see any more.
 CLOSED_DOCUMENT = "a document that you may no longer read"
@@ -71,8 +75,9 @@ class Understood:
     # The folders of the earlier answers that helped to complete it. Something from them may be in
     # the question now.
     folders: frozenset[str] = frozenset()
-    # Or it was no question, but a request for a ticket. Then this one waits for the person.
+    # Or it was no question, but a request for a ticket or for leave. Then it waits for the person.
     proposal: Proposal | None = None
+    leave: LeaveProposal | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,7 @@ class PersonalData:
     left_out: int  # answers from folders that this person may no longer read
     events: list[Event]
     tickets: list[Ticket]
+    leave: list[LeaveRequest]
 
 
 class QuestionService:
@@ -98,6 +104,7 @@ class QuestionService:
         borrow_usage: Callable[[], AbstractContextManager[UsageStore]],
         borrow_audit: Callable[[], AbstractContextManager[AuditStore]],
         borrow_tickets: Callable[[], AbstractContextManager[TicketStore]],
+        borrow_leave: Callable[[], AbstractContextManager[LeaveStore]],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -112,6 +119,9 @@ class QuestionService:
         self._help_desk = split_names(settings.login_help_desk)
         self._ticket_words = split_names(settings.ticket_words)
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
+        self.leave = LeaveDesk(
+            settings, borrow_leave, chat_model, self._count_leave_request, self.record
+        )
         self._embedding_model = embedding_model
         self._reranker = reranker
         self._chat_model = chat_model
@@ -192,6 +202,12 @@ class QuestionService:
         reason = f"You have sent {TICKETS_PER_DAY} tickets in a day, and more are not possible."
         self._count([Limit("ticket", user.id, TICKETS_PER_DAY, DAY, reason)])
 
+    def _count_leave_request(self, user: User) -> None:
+        """Count a new request for leave. A manager has to read each one."""
+        most = LEAVE_REQUESTS_PER_DAY
+        reason = f"You have sent {most} requests for leave in a day, and more are not possible."
+        self._count([Limit("leave request", user.id, most, DAY, reason)])
+
     def _count(self, limits: list[Limit]) -> None:
         with self._borrow_usage() as store:
             store.use(limits)
@@ -215,8 +231,9 @@ class QuestionService:
             readable = handbook.read_as(user.reader).rules().keys()
         with self._borrow_tickets() as store:
             tickets = store.of_user(user.id)
+        leave = self.leave.requests_of(user)
         seen = [_as_seen_today(event, readable) for event in events]
-        return PersonalData(exchanges, left_out, seen, tickets)
+        return PersonalData(exchanges, left_out, seen, tickets, leave)
 
     def sign_in(self, person: Person, old_token: str | None) -> str:
         """Start a new session, and return its token. The old one of this browser ends."""
@@ -286,10 +303,8 @@ class QuestionService:
             raise NoHelpDeskError("LOGIN_HELP_DESK is empty.")
         return self._borrow_tickets()
 
-    def _propose(self, user: User, conversation_id: UUID | None, message: str) -> Proposal | None:
-        """Prepare a ticket, if the person asks for one."""
-        if not self.has_help_desk:
-            return None
+    def _prepare(self, user: User, conversation_id: UUID | None, message: str) -> Understood | None:
+        """Prepare a ticket or a request for leave, if the person asks for one."""
         earlier: list[str] = []
         if conversation_id is not None:
             with self._borrow_conversations() as store:
@@ -299,15 +314,23 @@ class QuestionService:
             # Only what the person has typed. "understood_as" may hold words from an answer, and so
             # from a document.
             earlier = [one.question for one in stored]
-        return propose_ticket(self._chat_model, self._ticket_words, message, earlier)
+        # One after the other, each with its own short prompt. A message has seldom the words of
+        # both, so the model is asked once at most. In most cases, it is not asked at all.
+        if self.has_help_desk:
+            ticket = propose_ticket(self._chat_model, self._ticket_words, message, earlier)
+            if ticket:
+                return Understood(message, proposal=ticket)
+        if leave := self.leave.propose(message, earlier):
+            return Understood(message, leave=leave)
+        return None
 
     def understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
-        """Before step 2: prepare a ticket, or complete a follow-up question.
+        """Before step 2: prepare a ticket or a leave request, or complete a follow-up question.
 
-        A request for a ticket is no question, so there is nothing to complete.
+        Somebody who asks for an action has no question, so there is nothing to complete.
         """
-        if proposal := self._propose(user, conversation_id, question):
-            return Understood(question, proposal=proposal)
+        if prepared := self._prepare(user, conversation_id, question):
+            return prepared
         if conversation_id is None:
             return Understood(question)
         with self._borrow_conversations() as store:
@@ -364,13 +387,15 @@ class QuestionService:
         return matches
 
     def answer(self, understood: Understood, matches: list[Match], typed: str) -> Answer:
-        """Steps 3 and 4: let the model answer, then check it. A prepared ticket needs no answer.
+        """Steps 3 and 4: let the model answer, then check it. What we have prepared needs none.
 
         This takes much longer than the search and needs no database. So the connection is
         already free again, and others can search in the meantime.
         """
         if understood.proposal:
             return show_proposal(understood.proposal, [match.chunk for match in matches])
+        if understood.leave:
+            return show_leave(understood.leave, [match.chunk for match in matches])
         return write_answer(self._chat_model, understood.question, matches, typed)
 
     def check_ready(self) -> None:
@@ -387,6 +412,7 @@ class QuestionService:
             audit.check_ready()
         with self._borrow_tickets() as tickets:
             tickets.check_ready()
+        self.leave.check_ready()
         self.library.check_ready()
 
 
@@ -417,6 +443,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_usage_store(pool, settings),
             lambda: borrow_audit_store(pool, settings),
             lambda: borrow_ticket_store(pool, settings),
+            lambda: borrow_leave_store(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

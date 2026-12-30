@@ -280,8 +280,10 @@ def test_without_an_it_desk_there_are_no_tickets(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", WRITTEN)
     anna = visit(make_service(chunks, model, **own_login))
     assert anna.get("/api/v1/me").json()["has_tickets"] is False
-    assert PrivacyOut.from_settings(Settings(**own_login), 0, False).ticket_days is None
-    assert PrivacyOut.from_settings(Settings(**own_login), 0, True).ticket_days == 365  # old ones
+    assert PrivacyOut.from_settings(Settings(**own_login), 0, False, False).ticket_days is None
+    assert (
+        PrivacyOut.from_settings(Settings(**own_login), 0, True, False).ticket_days == 365
+    )  # old ones
     reply = anna.post("/api/v1/answers", json={"question": REQUEST}).json()
     assert reply["outcome"] == "answered"
     assert model.tool_prompts == []

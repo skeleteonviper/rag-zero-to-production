@@ -58,7 +58,7 @@ def test_people_get_their_own_data_and_nobody_elses(chunks: list[Chunk]) -> None
     assert reply.headers["cache-control"] == "no-store"
     data = reply.json()
     assert data["user"]["name"] == ANNA.name
-    assert data["groups"] == ["managers"]
+    assert data["groups"] == ["handbook-managers", "managers"]
     (asked,) = data["questions"]
     assert (asked["question"], asked["answer"]) == ("The question of Anna?", "On Fridays [1]")
     assert asked["pages"]
@@ -92,6 +92,8 @@ def test_the_record_and_the_tickets_must_live_as_long_as_the_conversations() -> 
         Settings(keep_audit_days=30, keep_conversations_days=31)
     with pytest.raises(ValidationError, match="KEEP_TICKETS_DAYS"):
         Settings(keep_tickets_days=30, keep_conversations_days=31)
+    with pytest.raises(ValidationError, match="KEEP_LEAVE_DAYS"):
+        Settings(keep_leave_days=30, keep_conversations_days=31)
 
 
 def test_downloads_have_a_limit(chunks: list[Chunk]) -> None:
@@ -125,6 +127,7 @@ def test_the_page_tells_the_real_times_and_places(chunks: list[Chunk]) -> None:
         "account_days": 365,
         "record_days": 365,
         "ticket_days": 365,
+        "leave_days": 365,
         "sent_to": [],
     }
 
@@ -140,6 +143,6 @@ def test_the_page_names_every_other_computer_that_gets_the_question() -> None:
         reranker_url="https://rank.example.com/v1",
         keep_conversations_days=7,
     )
-    kept = PrivacyOut.from_settings(settings, 0, False)
+    kept = PrivacyOut.from_settings(settings, 0, False, False)
     assert kept.sent_to == ["api.openai.com", "rank.example.com"]
     assert kept.conversation_days == 7

@@ -17,23 +17,29 @@ from starlette.requests import ClientDisconnect
 from handbook_assistant.api.schemas import ProblemOut, WrongInput
 from handbook_assistant.errors import (
     AnotherPersonError,
+    ApproversOnlyError,
     BusyError,
     DocumentNameError,
     DocumentTooLargeError,
     ForeignRequestError,
     HandbookAssistantError,
     HelpDeskOnlyError,
+    LeaveConflictError,
     LimitError,
     ModelError,
+    NoApproversError,
     NoHelpDeskError,
     NotAllowedError,
     NotSignedInError,
+    OwnRequestError,
     SameNameError,
     StorageError,
     TicketAlreadySentError,
     UnknownConversationError,
     UnknownDocumentError,
+    UnknownLeaveError,
     UnknownTicketError,
+    WrongLeaveError,
 )
 
 log = logging.getLogger(__name__)
@@ -73,6 +79,17 @@ def describe(error: Exception) -> ProblemOut:
             "To send the new text as a second ticket, press the button again."
         )
         return _problem(HTTPStatus.CONFLICT, detail)
+    if isinstance(error, LeaveConflictError):
+        return _problem(HTTPStatus.CONFLICT, str(error))
+    if isinstance(error, WrongLeaveError):
+        return _problem(HTTPStatus.UNPROCESSABLE_ENTITY, str(error))
+    if isinstance(error, ApproversOnlyError):
+        log.warning("Refused: %s", error)
+        return _problem(HTTPStatus.FORBIDDEN, "Only a manager can do this.")
+    if isinstance(error, OwnRequestError):
+        log.warning("Refused: %s", error)
+        detail = "This is your own request, so another manager must decide."
+        return _problem(HTTPStatus.FORBIDDEN, detail)
     if isinstance(error, HelpDeskOnlyError):
         log.warning("Refused: %s", error)
         return _problem(HTTPStatus.FORBIDDEN, "Only the IT desk can do this.")
@@ -88,6 +105,10 @@ def describe(error: Exception) -> ProblemOut:
         return _problem(HTTPStatus.NOT_FOUND, "This document does not exist any more.")
     if isinstance(error, UnknownTicketError):
         return _problem(HTTPStatus.NOT_FOUND, "There is no such open ticket.")
+    if isinstance(error, UnknownLeaveError):
+        return _problem(HTTPStatus.NOT_FOUND, "There is no such request for leave.")
+    if isinstance(error, NoApproversError):
+        return _problem(HTTPStatus.NOT_FOUND, "This assistant cannot send requests for leave.")
     if isinstance(error, NoHelpDeskError):
         return _problem(HTTPStatus.NOT_FOUND, "This assistant cannot send tickets.")
     for kind, status in REFUSED_DOCUMENTS.items():

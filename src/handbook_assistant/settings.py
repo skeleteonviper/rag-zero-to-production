@@ -44,6 +44,7 @@ LOCAL_LOGIN = {
     "login_editors_claim": "groups",
     "login_editors": "handbook-editors",
     "login_help_desk": "handbook-help-desk",
+    "login_leave_approvers": "handbook-managers",
 }
 GOOGLE = "https://accounts.google.com"
 
@@ -125,6 +126,7 @@ class Settings(BaseSettings):
     keep_accounts_days: int = Field(default=365, ge=8, le=3650)  # longer than any session
     keep_audit_days: int = Field(default=365, ge=1, le=3650)
     keep_tickets_days: int = Field(default=365, ge=1, le=3650)  # after somebody has closed it
+    keep_leave_days: int = Field(default=365, ge=1, le=3650)  # after the last day of the leave
 
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
@@ -156,6 +158,13 @@ class Settings(BaseSettings):
         "ticket, report, IT desk, help desk, helpdesk, tell IT, inform IT, contact IT, write to IT"
     )
 
+    # Who approves requests for leave. Empty turns them off, because nobody would answer.
+    login_leave_approvers: str = ""
+
+    # The same for a request for leave. The message must also say when: a number, a weekday or a
+    # month. So the many questions about leave do not wait.
+    leave_words: str = "leave, holiday, vacation, day off, days off, time off"
+
     # A session ends when the person does nothing for a time, and in any case after some hours.
     session_idle_minutes: int = Field(default=30, ge=1, le=1440)
     session_hours: int = Field(default=8, ge=1, le=168)
@@ -165,9 +174,11 @@ class Settings(BaseSettings):
         """A person can read old answers again. Until then, the record must say who that is."""
         if self.keep_audit_days < self.keep_conversations_days:
             raise ValueError("KEEP_AUDIT_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
-        # Else an old conversation would offer to send a ticket that is done and deleted.
+        # Else an old conversation would offer to send something that is done and deleted.
         if self.keep_tickets_days < self.keep_conversations_days:
             raise ValueError("KEEP_TICKETS_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
+        if self.keep_leave_days < self.keep_conversations_days:
+            raise ValueError("KEEP_LEAVE_DAYS must not be less than KEEP_CONVERSATIONS_DAYS")
         return self
 
     @model_validator(mode="after")
@@ -181,6 +192,7 @@ class Settings(BaseSettings):
                 self.login_client_id,
                 self.login_editors,
                 self.login_help_desk,
+                self.login_leave_approvers,
                 self.login_google_domain,
             )
             if any(own) or self.login_client_secret.get_secret_value():

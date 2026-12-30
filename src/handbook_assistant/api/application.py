@@ -27,9 +27,13 @@ from handbook_assistant.api.problems import PROBLEM_TYPE, add_problem_handlers, 
 from handbook_assistant.api.schemas import (
     AnswerOut,
     ConversationOut,
+    DecisionIn,
     DocumentOut,
     DocumentsOut,
     FolderOut,
+    LeaveIn,
+    LeaveListOut,
+    LeaveOut,
     PageOut,
     PersonalDataOut,
     PrivacyOut,
@@ -83,6 +87,24 @@ HELP_DESK_ONLY: dict[int | str, dict[str, Any]] = {
     403: {"model": ProblemOut, "description": "This person does not handle tickets"}
 }
 
+NO_LEAVE: dict[int | str, dict[str, Any]] = {
+    404: {"model": ProblemOut, "description": "There is no such request, or nobody approves leave"}
+}
+LEAVE_CONFLICT: dict[int | str, dict[str, Any]] = {
+    409: {
+        "model": ProblemOut,
+        "description": "It was already sent with other days, or somebody has already decided",
+    }
+}
+WRONG_LEAVE: dict[int | str, dict[str, Any]] = {
+    422: {
+        "model": ProblemOut,
+        "description": "The days make no sense or are already taken, or the reason is missing",
+    }
+}
+APPROVERS_ONLY: dict[int | str, dict[str, Any]] = {
+    403: {"model": ProblemOut, "description": "Only a manager decides, and never about their own"}
+}
 UNKNOWN_DOCUMENT: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such document"}
 }
@@ -176,7 +198,7 @@ def create_app(
 
         When the person asks for a ticket, the outcome is `proposed`. Nothing has been created yet:
         show the ticket in `proposal` to the person, and send it to `/api/v1/tickets/{id}` only when
-        they agree.
+        they agree. In the same way, `leave` is for `/api/v1/leave/{id}`.
         """
         understood = service.understand(user, asked.conversation_id, asked.question)
         matches = service.search(user, understood)
@@ -274,6 +296,8 @@ def create_app(
             may_edit=user.may_edit,
             has_tickets=service.has_help_desk,
             is_help_desk=service.is_help_desk(user),
+            has_leave=service.leave.is_open,
+            approves_leave=service.leave.is_approver(user),
         )
 
     @app.get("/api/v1/me/privacy", tags=["user"], responses=UNAVAILABLE)
@@ -281,8 +305,10 @@ def create_app(
         """Say what we keep about this person, and for how long."""
         response.headers["Cache-Control"] = "no-store"
         has_tickets = service.keeps_tickets_of(user)
+        has_leave = bool(service.leave.requests_of(user))
         with service.conversations() as store:
-            return PrivacyOut.from_settings(settings, store.count(user.id), has_tickets)
+            count = store.count(user.id)
+        return PrivacyOut.from_settings(settings, count, has_tickets, has_leave)
 
     @app.post("/api/v1/me/data", tags=["user"], responses=UNAVAILABLE | TOO_MANY)
     def download_data(user: SignedIn, response: Response) -> PersonalDataOut:
@@ -331,6 +357,46 @@ def create_app(
     def close_ticket(user: SignedIn, ticket_id: UUID) -> None:
         """Mark a ticket as done. Only the IT desk may do this."""
         service.close_ticket(user, ticket_id)
+
+    @app.get("/api/v1/leave", tags=["leave"], responses=UNAVAILABLE | NO_LEAVE)
+    def list_leave(user: SignedIn, response: Response) -> LeaveListOut:
+        """Return this person's requests for leave. A manager also gets what waits for them."""
+        response.headers["Cache-Control"] = "no-store"
+        return LeaveListOut.from_stored(*service.leave.read(user))
+
+    @app.put(
+        "/api/v1/leave/{request_id}",
+        tags=["leave"],
+        responses=UNAVAILABLE | TOO_MANY | NO_LEAVE | LEAVE_CONFLICT | WRONG_LEAVE,
+    )
+    def request_leave(user: SignedIn, request_id: UUID, days: LeaveIn) -> LeaveOut:
+        """Ask for leave. Do this only when the person has checked the days.
+
+        Take the id of the proposal, or a new random one. If the reply is lost, send the same
+        again: there will be only one request.
+        """
+        sent = service.leave.send(user, request_id, days.first_day, days.last_day)
+        return LeaveOut.from_request(sent)
+
+    @app.post(
+        "/api/v1/leave/{request_id}/withdraw",
+        tags=["leave"],
+        status_code=204,
+        responses=UNAVAILABLE | NO_LEAVE | LEAVE_CONFLICT,
+    )
+    def withdraw_leave(user: SignedIn, request_id: UUID) -> None:
+        """Take back a request that nobody has decided about yet."""
+        service.leave.withdraw(user, request_id)
+
+    @app.post(
+        "/api/v1/leave/{request_id}/decision",
+        tags=["leave"],
+        status_code=204,
+        responses=UNAVAILABLE | NO_LEAVE | LEAVE_CONFLICT | WRONG_LEAVE | APPROVERS_ONLY,
+    )
+    def decide_leave(user: SignedIn, request_id: UUID, decision: DecisionIn) -> None:
+        """Approve or decline the request of somebody else. Only a manager may do this."""
+        service.leave.decide(user, request_id, decision.approved, decision.reason)
 
     @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
     def list_documents(user: SignedIn, response: Response) -> DocumentsOut:

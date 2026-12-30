@@ -17,10 +17,15 @@ export async function showUser() {
   }
   actFor(shown.id);
   document.getElementById("user").textContent = shown.name;
-  // Only some companies use tickets. The page with the tickets has no link to itself.
-  const tickets = document.getElementById("tickets");
-  if (tickets) tickets.hidden = !shown.has_tickets;
+  // Only some companies use these. A page has no link to itself.
+  offer("tickets", shown.has_tickets);
+  offer("leave", shown.has_leave);
   return shown;
+}
+
+function offer(id, exists) {
+  const link = document.getElementById(id);
+  if (link) link.hidden = !exists;
 }
 
 function signInIfNeeded(error) {

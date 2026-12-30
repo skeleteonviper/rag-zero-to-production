@@ -54,6 +54,8 @@ class DatedExchange:
     pages: list[str]
     # A ticket that was only prepared, as it is stored: with an id, a title and a description.
     proposal: dict[str, str] | None = None
+    # The same for a request for leave: with an id, and two days that may be empty.
+    leave: dict[str, str | None] | None = None
 
 
 class ConversationStore(Protocol):
@@ -205,7 +207,7 @@ class PostgresConversationStore:
                 " answer->>'text',"
                 " ARRAY(SELECT page->'chunk'->>'source'"
                 "  FROM json_array_elements(answer->'sources') AS page),"
-                " answer->'proposal',"
+                " answer->'proposal', answer->'leave',"
                 " folders <@ ARRAY(SELECT folder FROM access_rules WHERE readers && %s)"
                 " FROM exchanges JOIN conversations ON conversations.id = conversation_id"
                 " WHERE user_id = %s ORDER BY exchanges.id",

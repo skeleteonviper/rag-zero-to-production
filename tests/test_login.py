@@ -175,6 +175,8 @@ def test_a_person_signs_in_and_out(
         "may_edit": True,
         "has_tickets": True,
         "is_help_desk": False,
+        "has_leave": True,
+        "approves_leave": False,
     }
     token = browser.cookies[COOKIE]
     assert browser.post("/logout").headers["location"] == "/login?message=ended&page=%2F"

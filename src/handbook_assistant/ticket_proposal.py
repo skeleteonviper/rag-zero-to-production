@@ -84,6 +84,11 @@ def show_proposal(proposal: Proposal, chunks: Sequence[Chunk]) -> Answer:
 
 
 def may_want_ticket(words: Collection[str], message: str) -> bool:
+    """Is one of the words of TICKET_WORDS in the message?"""
+    return has_word(words, message)
+
+
+def has_word(words: Collection[str], message: str) -> bool:
     """Is one of the words in the message? "report" also finds "reporting", but not "airport"."""
     text = one_line(message.replace("-", " "))  # "IT-desk" is the same as "IT desk"
     wanted = [re.escape(word.replace("-", " ")) for word in words]

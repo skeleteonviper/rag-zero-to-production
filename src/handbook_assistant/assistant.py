@@ -1,10 +1,12 @@
 """The assistant: all four steps of RAG, in order."""
 
 from collections.abc import Collection, Sequence
+from datetime import date
 
-from handbook_assistant.answer_check import Answer, Outcome, Proposal, check_answer
+from handbook_assistant.answer_check import Answer, LeaveProposal, Outcome, Proposal, check_answer
 from handbook_assistant.chat_model import ChatModel
 from handbook_assistant.follow_up import Exchange, complete_question
+from handbook_assistant.leave_proposal import propose_leave
 from handbook_assistant.prompt import NOT_FOUND, build_prompt
 from handbook_assistant.search import HandbookSearch, Match
 from handbook_assistant.ticket_proposal import propose_ticket
@@ -23,6 +25,12 @@ class HandbookAssistant:
     ) -> Proposal | None:
         """Before everything else: does the person want a ticket, and not an answer?"""
         return propose_ticket(self._model, words, message, earlier)
+
+    def propose_leave(
+        self, words: Collection[str], message: str, earlier: Sequence[str], today: date
+    ) -> LeaveProposal | None:
+        """The same for leave."""
+        return propose_leave(self._model, words, message, earlier, today)
 
     def complete(self, earlier: Sequence[Exchange], question: str) -> str:
         """Before step 2: complete a follow-up question with the help of the conversation."""

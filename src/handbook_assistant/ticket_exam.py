@@ -57,15 +57,23 @@ class RequestResult:
 
 def load_ticket_requests(path: Path) -> list[TicketRequest]:
     """Read the messages, and refuse any that could give a false score."""
+    requests = read_messages(path, TicketRequestSet).requests
+    refuse_repeated([request.id for request in requests])
+    return requests
+
+
+def read_messages[Content: BaseModel](path: Path, kind: type[Content]) -> Content:
+    """Read a file with messages. The exam in leave_exam.py uses this too."""
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-        requests = TicketRequestSet.model_validate(data).requests
+        return kind.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError) as error:  # ValueError covers wrong TOML and wrong fields
         raise EvaluationError(f"Could not use {path}:\n{explain(error)}") from None
-    ids = [request.id for request in requests]
+
+
+def refuse_repeated(ids: list[str]) -> None:
+    """Nobody could say which of two messages with the same id was wrong."""
     if repeated := sorted({name for name in ids if ids.count(name) > 1}):
         raise EvaluationError(f"These message ids are used twice: {', '.join(repeated)}")
-    return requests
 
 
 def try_request(

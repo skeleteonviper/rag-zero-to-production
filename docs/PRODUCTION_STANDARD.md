@@ -71,7 +71,7 @@ A box is ticked only when the feature exists and is tested.
 - [x] Limits on the size of requests and documents, and on how often a person and everybody together may ask (17)
 - [x] A document that never ends cannot stop the work on the others: it is read in a process of its own (17). A limit for memory follows (23)
 - [x] [Reviewed](SECURITY_REVIEW.md) against the OWASP Top 10 for LLM applications (17)
-- [x] People can see, download and delete their conversations. Old conversations, accounts, records and closed tickets expire by themselves, except for blocked accounts (18, 19)
+- [x] People can see, download and delete their conversations. Old conversations, accounts, records, closed tickets and requests for leave expire by themselves, except for blocked accounts (18, 19, 20)
 - [x] The log has no questions, names or addresses of people (18)
 - [x] Record of who has seen pages of which document, and who changed what. Without this record, no new pages are shown (18)
 - [ ] The application itself cannot change the record (23)
@@ -79,9 +79,9 @@ A box is ticked only when the feature exists and is tested.
 **Actions**
 - [x] Nothing is created or changed before the person has seen it and said yes (19)
 - [x] An action uses the rights of the person who asks, and never happens twice by accident (19)
-- [ ] Requests that need approval wait for the right manager, and every decision is recorded (20)
+- [x] Requests that need approval wait for a manager, nobody decides about their own, and every decision is recorded (20). The managers are one group: who leads whom, we do not know
 - [x] Right choice of action measured, and a test that no document ever reaches the model that chooses (19)
-- [ ] The same for requests with several steps (20)
+- [x] The same for requests with several steps (20)
 
 **Operations**
 - [ ] Logs, measurements and tracing for each request, with alerts (21)

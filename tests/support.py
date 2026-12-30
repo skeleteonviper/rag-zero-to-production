@@ -51,21 +51,26 @@ class ModelWithoutTools:
 
 
 class FakeChatModel(ModelWithoutTools):
-    """Remembers what it was asked. Gives a fixed answer, or fails like a real service."""
+    """Remembers what it was asked. Gives a fixed answer, or fails like a real service.
+
+    "Written" is what it writes into a tool. It chooses only the tool that has these fields.
+    """
 
     def __init__(
-        self, answer: str | Exception, ticket: dict[str, str] | Exception | None = None
+        self, answer: str | Exception, written: dict[str, str] | Exception | None = None
     ) -> None:
         self.prompts: list[str] = []
         self.tool_prompts: list[str] = []
         self._answer = answer
-        self._ticket = ticket
+        self._written = written
 
     def use_tool(self, prompt: str, tool: Tool) -> dict[str, str] | None:
         self.tool_prompts.append(prompt)
-        if isinstance(self._ticket, Exception):
-            raise self._ticket
-        return self._ticket
+        if isinstance(self._written, Exception):
+            raise self._written
+        if self._written is None or not self._written.keys() <= tool.fields.keys():
+            return None
+        return self._written
 
     def reply(self, prompt: str) -> str:
         self.prompts.append(prompt)

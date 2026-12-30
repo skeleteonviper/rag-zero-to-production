@@ -18,6 +18,7 @@ from api_support import (
     OWN_PAGE,
     FakeAuditStore,
     FakeConversationStore,
+    FakeLeaveStore,
     FakeSessionStore,
     FakeTicketStore,
     FakeUsageStore,
@@ -70,6 +71,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "names_missing_page": False,
         "contacts": [],
         "proposal": None,
+        "leave": None,
     }
     assert page["number"] == 1
     assert page["title"] == "holidays.md > Pets"
@@ -356,6 +358,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         lambda: lend(FakeUsageStore()),
         lambda: lend(FakeAuditStore()),
         lambda: lend(FakeTicketStore()),
+        lambda: lend(FakeLeaveStore()),
         FakeEmbeddingModel(),
         None,
         WatchingModel(),
