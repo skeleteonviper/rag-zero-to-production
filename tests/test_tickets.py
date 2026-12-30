@@ -117,7 +117,7 @@ def test_asking_for_a_ticket_creates_nothing(chunks: list[Chunk], address: str) 
     (kept,) = anna.get(f"/api/v1/conversations/{conversation}").json()["exchanges"]
     assert kept["answer"]["proposal"]["title"] == WRITTEN["title"]
     assert kept["answer"]["pages"]
-    assert "not sent yet" in kept["answer"]["text"]
+    assert "Nothing is sent until" in kept["answer"]["text"]
 
 
 def test_no_document_and_no_answer_reaches_the_model_that_can_act(chunks: list[Chunk]) -> None:

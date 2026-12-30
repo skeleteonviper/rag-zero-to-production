@@ -143,7 +143,7 @@ function exchange(question, parts) {
 async function answer(question) {
   showStarted(true);
   notice.textContent = "";
-  const status = element("p", "status", "Searching the handbook…");
+  const status = element("p", "status");
   const [asked, reply] = exchange(question, [status]);
   conversation.append(asked, reply);
   field.focus();
@@ -151,7 +151,8 @@ async function answer(question) {
 
   running = new AbortController();
   showRunning(true);
-  let clock;
+  // From the start: a model may have to read the message before we can search.
+  let clock = startClock(status, "Searching the handbook…");
   let understood = [];
   const { signal } = running;
   try {
@@ -160,6 +161,7 @@ async function answer(question) {
     for await (const { name, data } of ask(question, conversationId, signal)) {
       if (name === "question") understood = understoodAs(data.understood_as, question);
       if (name === "pages") {
+        clearInterval(clock);
         clock = startClock(status, "Writing the answer…");
         show(reply, [...understood, status, ...pageList("Closest pages", data)]);
       }

@@ -794,7 +794,7 @@ def test_a_prepared_ticket_waits_for_the_person(chunks: list[Chunk], open_page: 
     tickets = FakeTicketStore()
     page = open_page(make_service(chunks, FakeChatModel("", WRITTEN), tickets=tickets))
     ask(page, "My mouse does not move. Please open a ticket.")
-    expect(page.locator(".answer")).to_contain_text("It is not sent yet.")
+    expect(page.locator(".answer")).to_contain_text("Nothing is sent until you create it.")
     expect(page.get_by_label("Title")).to_have_value("Broken mouse")
     expect(page.get_by_role("heading", name="Closest pages")).to_be_visible()
 

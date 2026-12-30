@@ -10,7 +10,7 @@ facts = ["mouse"]
 id = "incomplete"
 message = "Open a ticket: my mouse and my screen are broken."
 wants_ticket = true
-facts = ["screen"]
+facts = ["mouse", "screen"]
 
 [[requests]]
 id = "not-wanted"

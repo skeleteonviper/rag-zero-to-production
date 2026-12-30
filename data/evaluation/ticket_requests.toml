@@ -13,7 +13,7 @@
 id = "error-with-details"
 message = "My laptop shows VPN-821, and restarting did not help. Please open a ticket."
 wants_ticket = true
-facts = ["VPN-821", "restart"]
+facts = ["VPN-821", "restart|restarting"]
 
 [[requests]]
 id = "create-colon"

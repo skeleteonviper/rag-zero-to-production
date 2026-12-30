@@ -29,10 +29,8 @@ MESSAGES_TO_READ = 3
 LONGEST_TITLE = 120
 LONGEST_DESCRIPTION = 4000
 
-PREPARED = (
-    "I have prepared a ticket for the IT desk. It is not sent yet. Please check it, and then "
-    "create it."
-)
+# It must stay true in the conversation after the person has created the ticket.
+PREPARED = "I have prepared a ticket for the IT desk. Nothing is sent until you create it."
 
 TICKET = Tool(
     name="create_ticket",
