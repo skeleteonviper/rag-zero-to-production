@@ -45,7 +45,7 @@ The last command reads all documents in `data/handbook` (PDF, Word, Markdown and
 uv run handbook ask "How many days of annual leave do I get?"
 ```
 
-**Or start the chat page,** and open http://localhost:8000 in your browser. Sign in as `anna@example.com` with the password `try-the-handbook`. This test account only works on your own computer. [Lesson 15](lessons/15_login/README.md#use-the-login-of-your-company) shows how to use the accounts of your company:
+**Or start the chat page,** and open http://localhost:8000 in your browser. Sign in as `anna@example.com` with the password `try-the-handbook`. This test account only works on your own computer. [Lesson 15](lessons/15_login/README.md#use-the-login-of-your-company) shows how to use the accounts of your company, and [lesson 16](lessons/16_document_permissions/README.md#the-rules) how to decide who may read which documents:
 
 ```
 uv run handbook serve
@@ -76,12 +76,13 @@ We ask it questions with known answers ([lesson 3](lessons/03_measure_quality/RE
 | 8 (exact codes and names, 13 new questions) | 43 of 45 | 51 of 54 |
 | 9 (the best results are read again) | 45 of 45 | 53 of 54 |
 | 10 (every answer is checked, 7 new questions) | 49 of 49 | 54 of 61 |
+| 16 (only documents that a person may read, 5 new questions) | 51 of 51 | 58 of 66 |
 
-Twelve of the 61 questions have no answer in the handbook, so search is measured on the other 49. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search found the right piece for all 45 questions of that time, although the model now reads 3 pieces instead of 5. One of those two answers was still wrong, because the model contradicted itself.
+Some questions have no answer in the handbook (15 of the 66), so search is measured on the others. In lesson 8 the handbook also grew from 6 to 8 documents, so the exam became harder: two everyday questions did not find their piece, so their answers were missing too. In lesson 9, search found the right piece for all 45 questions of that time, although the model now reads 3 pieces instead of 5. One of those two answers was still wrong, because the model contradicted itself.
 
-Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: 48 of 49. Of the 7 answers that count as wrong, 4 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains them.
+Since lesson 10, an answer that names no real source or contradicts itself is not shown. We now also measure if an answer names the right source: today, 48 of 51 do. Of the 8 answers that count as wrong today, 5 are honest: they say in other words that the handbook does not mention it, and our strict exam wants one exact sentence. The other 3 are real weaknesses of this small model. It does not use the line "any other city" for a hotel in Berlin or Madrid, and it wrongly says that sick days cannot be carried over, although the handbook does not say so. We tried two other instructions, and neither was better overall. [Lesson 10](lessons/10_answers_you_can_trust/README.md) explains more. Before real use, try a larger model with the same exam.
 
-Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): search finds the right piece for 18 of 20, and 18 of 20 answers are right.
+Follow-up questions such as "What about Vienna?" have their own exam since [lesson 13](lessons/13_conversation_memory/README.md): today, search finds the right piece for 19 of 21, and 17 of 21 answers are right.
 
 ## Start learning here
 
@@ -141,7 +142,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 14 | [Background processing](lessons/14_background_processing/README.md) | Big uploads block everyone else | Done |
 | | **Part 4: Make it safe** | | |
 | 15 | [Login](lessons/15_login/README.md) | Anyone can use it | Done |
-| 16 | Document permissions | Anyone can read anything | |
+| 16 | [Document permissions](lessons/16_document_permissions/README.md) | Anyone can read anything | Done |
 | 17 | Defending against attacks | Harmful text hidden in documents, abuse, leaked secrets | |
 | 18 | Privacy | Personal data stays in logs and history for ever | |
 | | **Part 5: Let it act** | | |

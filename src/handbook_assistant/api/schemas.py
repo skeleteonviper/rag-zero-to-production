@@ -153,10 +153,22 @@ class DocumentOut(BaseModel):
         )
 
 
+class FolderOut(BaseModel):
+    """A folder for new documents."""
+
+    name: str = Field(description='"." is the main folder. Its documents have no folder in front')
+    readers: list[str] = Field(
+        description='The groups that may read it, or "everyone"', examples=[["everyone"]]
+    )
+
+
 class DocumentsOut(BaseModel):
-    """All documents, and what can be uploaded."""
+    """The documents that this person may read, and what can be uploaded."""
 
     documents: list[DocumentOut]
+    folders: list[FolderOut] = Field(
+        description="Where this person can add documents. Empty when they may not"
+    )
     kinds: list[str] = Field(description="The kinds of files that we can read", examples=[[".md"]])
     most_bytes: int = Field(description="The size of the largest file that we accept")
     worker_running: bool = Field(

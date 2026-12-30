@@ -54,7 +54,7 @@ class BrokenModel(FakeEmbeddingModel):
 
 
 def texts(store: FakeChunkStore) -> list[str]:
-    return [chunk.text for chunk in store.chunks()]
+    return [chunk.text for chunk in store.everything()]
 
 
 def test_document_is_prepared_and_the_job_goes(

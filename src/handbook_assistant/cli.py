@@ -6,10 +6,12 @@ import sys
 from collections.abc import Sequence
 from uuid import UUID
 
+from handbook_assistant.access import EVERYONE, Reader, folder_of, read_rules
 from handbook_assistant.answer_check import Answer, Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.chat_model import create_chat_model
-from handbook_assistant.chunk_store import open_chunk_store
+from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
+from handbook_assistant.documents import find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
 from handbook_assistant.evaluate_command import run_evaluation
@@ -61,6 +63,8 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
         "--remove-many", action="store_true", help="allow removing most of the handbook"
     )
 
+    commands.add_parser("access", help="use the rules in access.toml, and show who may read what")
+
     commands.add_parser("work", help="prepare uploaded documents in the background")
 
     ask = commands.add_parser("ask", help="answer a question")
@@ -69,6 +73,13 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
     find = commands.add_parser("search", help="show the best pieces, without writing an answer")
     find.add_argument("question", type=_question)
+    for reading in (ask, find):
+        reading.add_argument(
+            "--group",
+            action="append",
+            default=[],
+            help="also read what this group may read",
+        )
 
     evaluate = commands.add_parser("evaluate", help="measure quality with known questions")
     choice = evaluate.add_mutually_exclusive_group()
@@ -128,8 +139,20 @@ def _run(options: argparse.Namespace) -> None:
 
     # "with" closes both connections when we are done, also after an error.
     with open_client(settings) as client, open_chunk_store(settings) as store:
+        if options.command == "access":
+            _load_rules(settings, store)
+            _print_rules(store)
+            if find_documents(settings.handbook_folder).keys() != store.documents().keys():
+                print(
+                    "\nSome documents are new, moved or gone, or could not be read. "
+                    "To bring them up to date: uv run handbook ingest"
+                )
+            return
+
         embedding_model = create_embedding_model(settings, client)
         if options.command == "ingest":
+            # First the rules. So a new secret document is never there with the old rules.
+            _load_rules(settings, store)
             with open_job_store(settings) as jobs:
                 failed = [name for name, job in jobs.jobs().items() if job.status == "failed"]
             report = ingest(
@@ -144,14 +167,22 @@ def _run(options: argparse.Namespace) -> None:
             fine = {*report.added, *report.changed, *report.unchanged, *report.removed}
             with open_job_store(settings) as jobs:
                 jobs.settle([name for name in failed if name in fine - report.failed.keys()])
+            closed = {folder_of(name) for name in store.documents()} - store.rules().keys()
+            if closed:
+                names = ", ".join(sorted(closed))
+                print(f"NOBODY can read these folders: {names} (see: uv run handbook access)")
             _print_report(report, store.count_chunks())
             return
 
-        search = HandbookSearch(store, embedding_model, create_reranker(settings, client), settings)
+        # Whoever can run this command also has the password of the database. So "--group" is only
+        # for trying the rules, and protects nothing.
+        reader = Reader(frozenset(getattr(options, "group", [])))
+        reranker = create_reranker(settings, client)
+        search = HandbookSearch(store, reader, embedding_model, reranker, settings)
         chat_model = create_chat_model(settings, client)
         assistant = HandbookAssistant(search, chat_model, settings.search_limit)
         if options.command == "evaluate":
-            run_evaluation(assistant, store.chunks(), settings, options)
+            run_evaluation(assistant, store.read_as(reader).chunks(), settings, options)
             return
 
         matches = assistant.search(options.question)
@@ -165,6 +196,24 @@ def _run(options: argparse.Namespace) -> None:
     if options.explain and answer.outcome is not Outcome.ANSWERED:
         print(f"The model wrote: {answer.model_text}\n")
     _print_answer(answer)
+
+
+def _load_rules(settings: Settings, store: ChunkStore) -> None:
+    """Copy the rules from access.toml to the database. When they are wrong, the old ones stay."""
+    store.set_rules(read_rules(settings.handbook_folder))
+
+
+def _print_rules(store: ChunkStore) -> None:
+    """Show who may read each folder. Point out what looks like a typing mistake."""
+    documents = [folder_of(name) for name in store.documents()]
+    rules = store.rules()
+    for folder in sorted(rules.keys() | set(documents)):
+        nobody = "NOBODY" if folder in rules else "NOBODY, because there is no rule for it"
+        readers = ", ".join(rules.get(folder, ())) or nobody
+        print(f"  {folder:<16} documents: {documents.count(folder):<4}  readers: {readers}")
+    for folder in sorted(rules.keys() - set(documents)):
+        print(f'\nThere is a rule for "{folder}", but no document. Is the name right?')
+    print(f'\n"{EVERYONE}" means everybody who can sign in.')
 
 
 def _manage_users(settings: Settings, options: argparse.Namespace) -> None:

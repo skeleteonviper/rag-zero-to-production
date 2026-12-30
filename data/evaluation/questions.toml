@@ -298,6 +298,24 @@ question = "What may a hotel in Madrid cost per night?"
 source = "travel-policy.pdf > Hotels"
 facts = ["140"]
 
+[[questions]]
+id = "hotel-berlin"
+kind = "other_words"
+question = "What is the hotel limit for Berlin?"
+source = "travel-policy.pdf > Hotels"
+passage = "City: Any other city"
+facts = ["140"]
+
+# Several rules are close, and only one of them fits.
+
+[[questions]]
+id = "leave-in-advance"
+kind = "other_words"
+question = "How many days in advance must I ask for leave?"
+source = "forms.txt"
+passage = "Form P-14"
+facts = ["6|six"]
+
 # --- Exact codes and names ---
 
 [[questions]]
@@ -452,6 +470,24 @@ kind = "no_answer"
 question = "How many sick days can I carry over to next year?"
 
 [[questions]]
+id = "flight-madrid"
+kind = "no_answer"
+question = "What may a flight to Madrid cost?"
+
+[[questions]]
 id = "finance-director"
 kind = "no_answer"
 question = "What is the name of the finance director?"
+
+# The answers to these stand in documents that not everybody may read. The exam asks like somebody
+# who is in no group, so the assistant must not find them.
+
+[[questions]]
+id = "hidden-salary-band"
+kind = "no_answer"
+question = "What is the salary for band C?"
+
+[[questions]]
+id = "hidden-project"
+kind = "no_answer"
+question = "What is Project Heron?"

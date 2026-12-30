@@ -82,6 +82,44 @@ def test_ingest_shows_what_changed(
     assert "holidays.md: It is not saved as UTF-8" in output.err
 
 
+def test_access_uses_the_rules_and_points_out_mistakes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    folder = tmp_path / "handbook"
+    shutil.copytree(TEST_HANDBOOK, folder)
+    monkeypatch.setenv("HANDBOOK_FOLDER", str(folder))
+    (folder / "managers").mkdir()
+    (folder / "managers" / "bands.md").write_text("Band Z: 99 euros for dogs")
+    assert cli.main(["ingest"]) == 0
+    assert "NOBODY can read these folders: managers " in capsys.readouterr().out
+    assert cli.main(["access"]) == 0
+    output = capsys.readouterr().out
+    assert "NOBODY, because there is no rule for it" in output
+    assert "new, moved or gone" not in output
+    (folder / "managers" / "kitchen.md").write_text("A document that somebody has moved")
+    assert cli.main(["access"]) == 0
+    assert "new, moved or gone" in capsys.readouterr().out
+
+    (folder / "access.toml").write_text(
+        '[readers]\n"." = ["everyone"]\nmanagers = ["bosses"]\nManager = ["bosses"]'
+    )
+    assert cli.main(["access"]) == 0
+    output = capsys.readouterr().out
+    assert "documents: 1     readers: bosses" in output
+    assert 'a rule for "Manager", but no document' in output
+
+    assert cli.main(["search", "Band Z?"]) == 0
+    assert "bands.md" not in capsys.readouterr().out
+    assert cli.main(["search", "Band Z?", "--group", "bosses"]) == 0
+    assert "managers/bands.md" in capsys.readouterr().out
+
+    (folder / "access.toml").unlink()
+    assert cli.main(["ingest"]) == 1  # the old rules stay
+    assert "Create" in capsys.readouterr().err
+    assert cli.main(["search", "Band Z?"]) == 0
+    assert "bands.md" not in capsys.readouterr().out
+
+
 def use_model(monkeypatch: pytest.MonkeyPatch, answer: str | ModelError) -> None:
     monkeypatch.setattr(cli, "create_chat_model", lambda settings, client: FakeChatModel(answer))
 

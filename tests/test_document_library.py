@@ -9,6 +9,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
+from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader
 from handbook_assistant.chunk_store import StoredDocument
 from handbook_assistant.document_library import DocumentLibrary
 from handbook_assistant.embedding_model import Embedding, Progress
@@ -24,6 +25,8 @@ from handbook_assistant.settings import Settings
 from handbook_assistant.worker import work_once
 from support import FakeChunkStore, FakeEmbeddingModel, FakeJobStore
 
+GUEST = Reader(frozenset())  # may read what everyone may
+
 
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
@@ -36,6 +39,7 @@ def folder(tmp_path: Path) -> Path:
 @pytest.fixture
 def store() -> FakeChunkStore:
     store = FakeChunkStore()
+    store.set_rules({MAIN_FOLDER: (EVERYONE,), "rules": (EVERYONE,), "missing": (EVERYONE,)})
     with store.only_writer():
         store.replace("pets.md", StoredDocument("fingerprint", "a-model"), [], [], "english")
     return store
@@ -52,8 +56,28 @@ def library(folder: Path, store: FakeChunkStore, jobs: FakeJobStore) -> Document
     return DocumentLibrary(settings, lambda: nullcontext(store), lambda: nullcontext(jobs))
 
 
+def test_only_folders_that_exist_are_offered(library: DocumentLibrary) -> None:
+    assert library.folders(GUEST) == {MAIN_FOLDER: (EVERYONE,), "rules": (EVERYONE,)}
+
+
+def test_the_rules_count_again_when_a_document_has_arrived(
+    library: DocumentLibrary, store: FakeChunkStore, folder: Path, jobs: FakeJobStore
+) -> None:
+    (folder / "rules" / "bands.md").write_text("Old")
+    for name in ("rules/bands.md", "rules/Bands.md"):  # the second would name the first
+        store.set_rules({"rules": (EVERYONE,)})
+        with (
+            pytest.raises(DocumentNameError, match='has no folder "rules"'),
+            library.receive(GUEST, name) as upload,
+        ):
+            upload.write(b"New")
+            store.set_rules({"rules": ("bosses",)})
+    assert (folder / "rules" / "bands.md").read_text() == "Old"
+    assert jobs.jobs() == {}
+
+
 def send(library: DocumentLibrary, name: str, content: bytes = b"New rule.") -> None:
-    with library.receive(name) as upload:
+    with library.receive(GUEST, name) as upload:
         for start in range(0, len(content), 400_000):
             upload.write(content[start : start + 400_000])
 
@@ -173,7 +197,7 @@ def test_largest_allowed_document(library: DocumentLibrary, folder: Path) -> Non
 
 
 def test_person_who_leaves_changes_nothing(library: DocumentLibrary, folder: Path) -> None:
-    with pytest.raises(ConnectionError), library.receive("pets.md") as upload:
+    with pytest.raises(ConnectionError), library.receive(GUEST, "pets.md") as upload:
         upload.write(b"Half a ru")
         assert (folder / "pets.md").read_text() == "Dogs only."
         raise ConnectionError
@@ -183,7 +207,10 @@ def test_person_who_leaves_changes_nothing(library: DocumentLibrary, folder: Pat
 def test_full_disk_is_explained(
     library: DocumentLibrary, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(StorageError, match="No space left"), library.receive("pets.md") as upload:
+    with (
+        pytest.raises(StorageError, match="No space left"),
+        library.receive(GUEST, "pets.md") as upload,
+    ):
         disk = SimpleNamespace(write=Mock(side_effect=[2, OSError("No space left on device")]))
         monkeypatch.setattr(upload, "file", disk)
         upload.write(b"New rule.")
@@ -211,13 +238,13 @@ def test_missing_handbook_folder(
         send(library, "new.txt")
     # Otherwise the file, and with it the deleted rule, would come back with the network drive.
     with pytest.raises(StorageError, match="cannot be opened"):
-        library.delete("pets.md")
+        library.delete(GUEST, "pets.md")
     assert jobs.jobs() == {}
     assert list(store.documents()) == ["pets.md"]
 
 
 def test_folder_that_disappears_during_an_upload(library: DocumentLibrary, folder: Path) -> None:
-    with pytest.raises(StorageError), library.receive("rules/new.txt") as upload:
+    with pytest.raises(StorageError), library.receive(GUEST, "rules/new.txt") as upload:
         upload.write(b"New rule.")
         upload.file.close()  # Windows does not move a folder with an open file
         os.unlink(next((folder / "rules").iterdir()))
@@ -243,8 +270,8 @@ def test_old_leftovers_are_deleted(library: DocumentLibrary, folder: Path) -> No
 def test_delete_removes_the_file_and_asks_the_worker(
     library: DocumentLibrary, folder: Path, store: FakeChunkStore, jobs: FakeJobStore
 ) -> None:
-    library.delete("pets.md")
-    library.delete("pets.md")  # for example because the first reply was lost
+    library.delete(GUEST, "pets.md")
+    library.delete(GUEST, "pets.md")  # for example because the first reply was lost
     assert files(folder) == []
     assert store.documents() == {}  # at once, without waiting for the worker
     assert jobs.jobs()["pets.md"].is_removal
@@ -281,7 +308,7 @@ def test_fast_worker_does_not_bring_a_deleted_document_back(
 
     thread = Thread(target=work_once, args=(settings, Model(), store, jobs))
     jobs.add = add_and_start  # type: ignore[method-assign]
-    library.delete("pets.md")
+    library.delete(GUEST, "pets.md")
     deleted.set()
     thread.join(20)
     assert list(store.documents()) == ["pets.md"]  # it came back for a moment
@@ -293,7 +320,7 @@ def test_delete_works_when_the_file_is_already_gone(
     library: DocumentLibrary, folder: Path, jobs: FakeJobStore
 ) -> None:
     (folder / "pets.md").unlink()
-    library.delete("pets.md")
+    library.delete(GUEST, "pets.md")
     assert jobs.jobs()["pets.md"].is_removal
 
 
@@ -303,7 +330,7 @@ def test_only_known_documents_can_be_deleted(
 ) -> None:
     (folder.parent / "notes.txt").write_text("Private")
     with pytest.raises(UnknownDocumentError):
-        library.delete(name)
+        library.delete(GUEST, name)
     assert (folder / "pets.md").exists()
     assert (folder.parent / "notes.txt").exists()
 
@@ -324,7 +351,7 @@ def test_list_shows_stored_documents_and_open_work(
 ) -> None:
     send(library, "Arrival.txt")
     jobs.add("pets.md", is_removal=False)
-    shown = library.documents()
+    shown = library.documents(GUEST)
     assert list(shown) == ["Arrival.txt", "pets.md"]
     assert [(job and job.status, in_search) for job, in_search in shown.values()] == [
         ("waiting", False),

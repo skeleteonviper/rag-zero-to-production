@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import uvicorn
 from fastapi.testclient import TestClient
 
+from handbook_assistant.access import Reader
 from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.chat_model import ChatModel
@@ -22,9 +23,9 @@ from handbook_assistant.session_store import Person, User
 from handbook_assistant.settings import Settings
 from support import FakeChatModel, FakeChunkStore, FakeEmbeddingModel, FakeJobStore, filled_store
 
-# Two people, and the tokens of their sessions. Anna may change documents.
-ANNA = User(uuid4(), "Anna Berg", "anna@example.com", may_edit=True)
-BEN = User(uuid4(), "Ben Costa", "ben@example.com", may_edit=False)
+# Two people, and the tokens of their sessions. Anna is a manager, and may change documents.
+ANNA = User(uuid4(), "Anna Berg", "anna@example.com", True, Reader(frozenset({"managers"})))
+BEN = User(uuid4(), "Ben Costa", "ben@example.com", False, Reader(frozenset()))
 
 # What a browser sends along when our own page asks for something.
 OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
@@ -47,7 +48,9 @@ class FakeSessionStore:
             raise BlockedUserError("User 1 is blocked.")
         self.people.append(person)
         token = f"token-{len(self.people)}"
-        self.sessions[token] = User(uuid4(), person.name, person.email, person.may_edit)
+        self.sessions[token] = User(
+            uuid4(), person.name, person.email, person.may_edit, Reader(person.groups)
+        )
         return token
 
     def user(self, token: str, *, is_active: bool) -> User | None:
@@ -59,9 +62,10 @@ class FakeSessionStore:
 
 
 class FakeConversationStore:
-    """Keeps conversations in memory."""
+    """Keeps conversations in memory. Uses the rules of the handbook, like the real one."""
 
-    def __init__(self) -> None:
+    def __init__(self, handbook: FakeChunkStore) -> None:
+        self._handbook = handbook
         self.conversations: dict[UUID, list[StoredExchange]] = {}
         self.owners: dict[UUID, UUID] = {}
 
@@ -75,9 +79,11 @@ class FakeConversationStore:
         return conversation_id
 
     def exchanges(
-        self, owner: UUID, conversation_id: UUID, last: int | None = None
+        self, owner: UUID, reader: Reader, conversation_id: UUID, last: int | None = None
     ) -> list[StoredExchange]:
-        return self._find(owner, conversation_id)[-last if last else 0 :]
+        readable = self._handbook.read_as(reader).rules().keys()
+        found = [one for one in self._find(owner, conversation_id) if one.folders <= readable]
+        return found[-last if last else 0 :]
 
     def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
         self._find(owner, conversation_id).append(exchange)
@@ -104,7 +110,7 @@ def make_service(
     options = Settings(embedding_model_name="test-model", **settings)
     ready = filled_store(chunks) if store is None else store
     model = FakeChatModel(answer) if isinstance(answer, str | Exception) else answer
-    conversations = FakeConversationStore()
+    conversations = FakeConversationStore(ready)
     open_jobs = jobs or FakeJobStore()
     open_sessions = sessions or FakeSessionStore()
     return QuestionService(
@@ -159,8 +165,11 @@ def running(service: QuestionService, name: str = "127.0.0.1", port: int = 0) ->
         place.bind(("127.0.0.1", port))
         address = f"http://{name}:{place.getsockname()[1]}"
         app = create_app(service, Settings(), address)
-        web = uvicorn.Server(uvicorn.Config(app, log_config=None))
-        thread = threading.Thread(target=web.run, kwargs={"sockets": [place]})
+        # On Windows, Python sometimes misses that a browser has cut a connection. Without a limit,
+        # the server would then wait for it forever.
+        web = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=5))
+        # "daemon": should it still not stop, then only this test fails, and the others go on.
+        thread = threading.Thread(target=web.run, kwargs={"sockets": [place]}, daemon=True)
         thread.start()
         try:
             wait_until(lambda: web.started)

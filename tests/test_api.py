@@ -223,7 +223,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
             return "On Fridays [1]"
 
     settings = Settings(embedding_model_name="test-model")
-    conversations = FakeConversationStore()
+    conversations = FakeConversationStore(store)
     service = QuestionService(
         settings,
         borrow_store,

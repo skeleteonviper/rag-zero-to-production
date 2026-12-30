@@ -40,6 +40,7 @@ LOCAL_LOGIN = {
     "login_client_id": "handbook",
     "login_client_secret": SecretStr("only-for-this-computer"),
     "login_scopes": "openid profile email groups",
+    "login_groups_claim": "groups",
     "login_editors_claim": "groups",
     "login_editors": "handbook-editors",
 }
@@ -116,6 +117,9 @@ class Settings(BaseSettings):
     login_client_secret: SecretStr = SecretStr("")
     login_scopes: str = "openid profile email"  # what we want to know about a person
     login_google_domain: str = ""
+
+    # Where the login service names the groups of a person. The rules in access.toml use them.
+    login_groups_claim: str = "groups"
 
     # Who may change the documents: people for whom the login service names one of these groups.
     login_editors_claim: str = "groups"

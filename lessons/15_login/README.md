@@ -153,7 +153,7 @@ A login that lets good people in is easy to test. The important question is who 
 
 ## Limits
 
-- **Everybody who is signed in can read every document.** [Lesson 16](../../README.md#lessons) changes this.
+- **Everybody who is signed in can read every document.** [Lesson 16](../16_document_permissions/README.md) changes this.
 - **A change of groups counts from the next login**, so after 8 hours at the latest. Block and unblock the person to make it count at once.
 - **With Google, the right to change documents belongs to an address.** When somebody leaves, also remove their address from `LOGIN_EDITORS`.
 - **"Sign out" ends only our session**, not the one at the login service. On a shared computer, also sign out there. The page says so.
@@ -169,4 +169,4 @@ A login that lets good people in is easy to test. The important question is who 
 2. Sign in as Anna. In a second terminal, block her, as described [above](#somebody-leaves-the-company). What happens at her next question? Unblock her afterwards.
 3. Set `SESSION_IDLE_MINUTES=1`, start the server again, sign in, and type a question, but do not send it. Wait two minutes, and sign in again. Is your question lost?
 
-**Next:** Lesson 16 makes sure that people only get answers from documents that they may read.
+**Next:** [Lesson 16](../16_document_permissions/README.md) makes sure that people only get answers from documents that they may read.

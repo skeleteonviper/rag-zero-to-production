@@ -26,16 +26,21 @@ staticClients:
       - http://localhost:8001/login/callback
       - http://localhost:8002/login/callback
 
-# Two people to try it with. Both have the password: try-the-handbook
+# Three people to try it with. All have the password: try-the-handbook
 enablePasswordDB: true
 staticPasswords:
   - email: anna@example.com
     username: Anna Berg
     userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b01
     hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
-    groups: ["handbook-editors"] # may change the documents
+    groups: ["handbook-editors", "handbook-managers"] # may change documents, and is a manager
   - email: ben@example.com
     username: Ben Costa
     userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b02
     hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
     groups: []
+  - email: carla@example.com
+    username: Carla Diaz
+    userID: 5f0c7a52-0a53-4c0e-9d0e-6c1f5a3f1b03
+    hash: "$2b$10$fxLx6dBGDTyh.G0j46/XG.Y6frA5OG/9WL..BS/siGazPhV74O6G6"
+    groups: ["handbook-people-team"]

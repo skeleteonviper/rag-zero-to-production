@@ -1,5 +1,6 @@
 """All steps together, with fake models."""
 
+from handbook_assistant.access import Reader
 from handbook_assistant.answer_check import Outcome
 from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.documents import Chunk
@@ -13,6 +14,7 @@ def search_in(chunks: list[Chunk]) -> HandbookSearch:
     """Search in these pieces."""
     return HandbookSearch(
         filled_store(chunks),
+        Reader(frozenset()),
         FakeEmbeddingModel(),
         None,
         Settings(embedding_model_name="test-model"),

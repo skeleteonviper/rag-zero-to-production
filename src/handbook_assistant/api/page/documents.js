@@ -7,10 +7,14 @@ import { explain, look, Problem, request } from "/page/api.js";
 import { element } from "/page/elements.js";
 
 const ADDRESS = "/api/v1/documents";
+const MAIN = "."; // the name of the main folder
+const NO_FOLDER =
+  "There is no folder where you can add documents. Please ask the people who run the assistant.";
 const LOOK_AGAIN = 2000; // milliseconds, while the worker is busy
 const LOOK_RARELY = 15000; // otherwise. Somebody else may change the documents too
 
 const files = document.getElementById("files");
+const folder = document.getElementById("folder");
 const kinds = document.getElementById("kinds");
 const notice = document.getElementById("notice");
 const problems = document.getElementById("problems");
@@ -23,13 +27,26 @@ let user = null; // who is signed in. The server only has to tell us once
 let mostBytes = 0; // the server tells us, and before that nobody can choose files
 let sending = false;
 let timer;
+let mustChoose = false; // the chosen folder is gone, so we do not choose another one ourselves
 let latest = 0; // only the newest request may change the list
+
+folder.addEventListener("change", () => {
+  files.disabled = !folder.value;
+  if (folder.value) mustChoose = false;
+});
 
 files.addEventListener("change", async () => {
   const chosen = [...files.files];
   if (!chosen.length) return;
+  if (!folder.value) {
+    // The list came again while the window with the files was open, and the folder was gone.
+    files.value = "";
+    notice.textContent = "Nothing was sent. Please choose a folder first.";
+    return;
+  }
   const wasHere = document.activeElement === files; // Safari does not select it after a click
-  sending = files.disabled = true;
+  const target = folder.value; // all files go to the same folder, whatever happens in between
+  sending = files.disabled = folder.disabled = true;
   addEventListener("beforeunload", askToStay);
   problems.replaceChildren();
   news.textContent = ""; // it may be about an older version of the same document
@@ -39,7 +56,7 @@ files.addEventListener("change", async () => {
     notice.textContent =
       `Sending ${place + 1} of ${chosen.length}: ${file.name}. Please keep this page open.`;
     try {
-      await upload(file);
+      await upload(target, file);
       received += 1;
     } catch (error) {
       problems.append(element("li", "", `${file.name}: ${explain(error)}`));
@@ -50,7 +67,8 @@ files.addEventListener("change", async () => {
     `${received} of ${chosen.length} received. ` +
     (received ? "You can leave this page now." : "");
   files.value = ""; // so that the same file can be chosen again
-  sending = files.disabled = false;
+  sending = folder.disabled = false;
+  files.disabled = !folder.value;
   removeEventListener("beforeunload", askToStay);
   // Give the keyboard its place back, but only if the person has not moved on.
   if (wasHere && document.activeElement === document.body) files.focus();
@@ -64,12 +82,12 @@ function askToStay(event) {
 refresh();
 
 /** Send one file as it is. The server puts it in the handbook when it is complete. */
-async function upload(file) {
+async function upload(target, file) {
   // The server checks this too. But here a person knows it before they wait for the upload.
   if (file.size > mostBytes) {
     throw new Problem(`This document is too large. The limit is ${mostBytes / 1e6} MB.`);
   }
-  await request("PUT", addressOf(file.name), file);
+  await request("PUT", addressOf(target === MAIN ? file.name : `${target}/${file.name}`), file);
 }
 
 /** Load the list, and again after a while. */
@@ -84,8 +102,9 @@ async function refresh() {
     if (mine !== latest) return;
     mostBytes = reply.most_bytes;
     files.accept = reply.kinds.join(",");
-    files.disabled = sending;
-    setText(kinds, hint(reply));
+    showFolders(reply.folders);
+    files.disabled = sending || !folder.value;
+    setText(kinds, reply.folders.length ? hint(reply) : NO_FOLDER);
     show(reply.documents);
     busy = reply.documents.some(({ status }) => status === "waiting" || status === "running");
     if (busy && !reply.worker_running) {
@@ -95,7 +114,7 @@ async function refresh() {
           "Nothing is lost. Please tell the people who run the assistant.",
       );
     } else {
-      setText(connection, reply.documents.length ? "" : "There are no documents yet.");
+      setText(connection, reply.documents.length ? "" : "There are no documents that you may read.");
     }
   } catch (error) {
     if (mine !== latest) return;
@@ -105,16 +124,36 @@ async function refresh() {
 }
 
 /** Say what a person can upload. */
-function hint({ documents, kinds, most_bytes }) {
-  const inFolder = documents.find(({ name }) => name.includes("/"));
-  return [
-    `Kinds: ${kinds.join(", ")}. Up to ${most_bytes / 1e6} MB each.`,
-    "A document with the same name replaces the old one.",
-    // The browser only tells us the name of a file, not the folder that it belongs to.
-    inFolder && `Documents in a folder, such as ${inFolder.name}, cannot be replaced here.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+function hint({ kinds, most_bytes }) {
+  return (
+    `First choose a folder. Kinds: ${kinds.join(", ")}. Up to ${most_bytes / 1e6} MB each. ` +
+    "A document with the same name in the same folder replaces the old one. " +
+    "Documents in a folder inside another one cannot be replaced here."
+  );
+}
+
+/** Offer the folders, and say who can read each. Leave a choice alone that somebody has made. */
+function showFolders(folders) {
+  const options = folders.map(({ name, readers }) => {
+    const place = name === MAIN ? "Main folder" : name;
+    return new Option(`${place} – can be read by: ${readers.join(", ")}`, name);
+  });
+  const isSame = (one, other) => one.value === other?.value && one.text === other.text;
+  const [chosen] = folder.selectedOptions; // there is none when the page has just been opened
+  const still = options.find((one) => isSame(one, chosen));
+  // The folder is gone, or other people can read it now. Then the person must choose again.
+  // Otherwise a secret document could go to a folder that is open for everybody.
+  if (chosen && !still) {
+    mustChoose = true;
+    if (chosen.value && !sending) {
+      notice.textContent = "The folder that you chose has changed. Please choose again.";
+    }
+  }
+  if (options.length !== 1 || mustChoose) options.unshift(new Option("Please choose a folder", ""));
+  const old = folder.options;
+  if (options.length === old.length && options.every((one, i) => isSame(one, old[i]))) return;
+  folder.replaceChildren(...options);
+  folder.value = still && !mustChoose ? still.value : options[0].value;
 }
 
 /** Show the documents. Change only what is different, so that nobody loses their place. */
@@ -128,7 +167,7 @@ function show(documents) {
     if (names.has(name)) continue;
     if (row.contains(document.activeElement)) heading.focus();
     row.remove();
-    changes.push(`${name} is deleted.`);
+    changes.push(`${name} is no longer in the list.`); // deleted, or not for us any more
   }
   documents.forEach((one, place) => {
     const old = rows.get(one.name);

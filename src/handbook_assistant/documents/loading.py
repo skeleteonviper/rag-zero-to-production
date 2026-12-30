@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
+from handbook_assistant.access import RULES_FILE
 from handbook_assistant.documents.markdown import read_markdown
 from handbook_assistant.documents.pdf import read_pdf
 from handbook_assistant.documents.plain_text import read_plain_text
@@ -42,6 +43,8 @@ def find_documents(folder: Path) -> dict[str, Path]:
         if path.name.startswith((".", "~$")):
             continue
         name = path.relative_to(folder).as_posix()
+        if name == RULES_FILE:
+            continue  # it says who may read the documents, and is not one itself
         if path.is_dir():
             logger.warning("%s: skipped, because we do not follow links to folders.", name)
         elif path.suffix.lower() in READERS:

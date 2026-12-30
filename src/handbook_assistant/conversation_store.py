@@ -14,6 +14,7 @@ import psycopg
 from psycopg_pool import ConnectionPool
 from pydantic import TypeAdapter
 
+from handbook_assistant.access import Reader
 from handbook_assistant.answer_check import Answer
 from handbook_assistant.database import borrow_connection, explain_problems
 from handbook_assistant.errors import UnknownConversationError
@@ -30,6 +31,9 @@ class StoredExchange:
     question: str  # as the person typed it
     understood_as: str  # completed with the help of the conversation
     answer: Answer
+    # Every folder from which something may have gone into this answer. Only somebody who may read
+    # all of them may still see it.
+    folders: frozenset[str]
 
 
 class ConversationStore(Protocol):
@@ -48,9 +52,13 @@ class ConversationStore(Protocol):
         ...
 
     def exchanges(
-        self, owner: UUID, conversation_id: UUID, last: int | None = None
+        self, owner: UUID, reader: Reader, conversation_id: UUID, last: int | None = None
     ) -> list[StoredExchange]:
-        """Return the exchanges, oldest first: all of them, or only the last ones."""
+        """Return the exchanges, oldest first: all of them, or only the last ones.
+
+        The rules may have changed since then. An answer from a folder that the reader may no longer
+        read is left out.
+        """
         ...
 
     def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
@@ -83,7 +91,7 @@ class PostgresConversationStore:
         return conversation_id
 
     def exchanges(
-        self, owner: UUID, conversation_id: UUID, last: int | None = None
+        self, owner: UUID, reader: Reader, conversation_id: UUID, last: int | None = None
     ) -> list[StoredExchange]:
         """Return the exchanges, oldest first: all of them, or only the last ones."""
         with explain_problems(), self._connection.transaction():
@@ -94,13 +102,18 @@ class PostgresConversationStore:
                 raise UnknownConversationError
             rows = self._connection.execute(
                 # "LIMIT NULL" means no limit. "::text" gives us the JSON as it was stored.
-                "SELECT question, understood_as, answer::text FROM exchanges"
-                " WHERE conversation_id = %s ORDER BY id DESC LIMIT %s",
-                [conversation_id, last],
+                # "<@" means that all folders on the left are also on the right.
+                "SELECT question, understood_as, answer::text, folders FROM exchanges"
+                " WHERE conversation_id = %s AND folders <@"
+                " ARRAY(SELECT folder FROM access_rules WHERE readers && %s)"
+                " ORDER BY id DESC LIMIT %s",
+                [conversation_id, reader.names, last],
             ).fetchall()
         return [
-            StoredExchange(question, understood_as, ANSWER_FORMAT.validate_json(answer))
-            for question, understood_as, answer in reversed(rows)
+            StoredExchange(
+                question, understood_as, ANSWER_FORMAT.validate_json(answer), frozenset(folders)
+            )
+            for question, understood_as, answer, folders in reversed(rows)
         ]
 
     def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
@@ -109,11 +122,18 @@ class PostgresConversationStore:
         answer = ANSWER_FORMAT.dump_json(replace(exchange.answer, model_text="")).decode()
         with explain_problems(), self._connection.transaction():
             added = self._connection.execute(
-                "INSERT INTO exchanges (conversation_id, question, understood_as, answer)"
+                "INSERT INTO exchanges (conversation_id, question, understood_as, answer, folders)"
                 # "FOR KEY SHARE" makes a delete at the same moment wait for us.
-                " SELECT id, %s, %s, %s FROM conversations WHERE id = %s AND user_id = %s"
+                " SELECT id, %s, %s, %s, %s FROM conversations WHERE id = %s AND user_id = %s"
                 " FOR KEY SHARE",
-                [exchange.question, exchange.understood_as, answer, conversation_id, owner],
+                [
+                    exchange.question,
+                    exchange.understood_as,
+                    answer,
+                    sorted(exchange.folders),
+                    conversation_id,
+                    owner,
+                ],
             )
             if not added.rowcount:
                 raise UnknownConversationError

@@ -1,0 +1,11 @@
+# Who may read which documents. There is one rule for each folder, with the groups that may read it.
+# The groups come from the login service. "everyone" means everybody who can sign in.
+#
+# Nobody can read a folder without a rule. After a change: uv run handbook access
+# (A running "handbook work" notices the change by itself, but this can take a moment.)
+# Did you move a document to another folder? Then: uv run handbook ingest
+
+[readers]
+"." = ["everyone"]                     # the documents that are in no folder
+managers = ["handbook-managers"]
+people-team = ["handbook-people-team"]

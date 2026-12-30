@@ -7,12 +7,16 @@ a second worker as a reserve. Only one works at a time, and if one stops, the ot
 
 import logging
 import time
+from collections.abc import Callable
 from contextlib import closing
+from functools import partial
 
+from handbook_assistant.access import read_rules
 from handbook_assistant.chunk_store import ChunkStore, PostgresChunkStore
 from handbook_assistant.database import connect
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import (
+    AccessRulesError,
     DatabaseError,
     DocumentError,
     HandbookAssistantError,
@@ -48,21 +52,58 @@ class _NewerJobError(Exception):
 def work(settings: Settings, model: EmbeddingModel) -> None:
     """Work until somebody stops the program."""
     log.info("Waiting for documents. Press Ctrl+C to stop.")
+    rules = RulesKeeper(settings)
     while True:
         try:
             with closing(connect(settings)) as connection:
                 store, jobs = PostgresChunkStore(connection), PostgresJobStore(connection)
                 jobs.announce_worker()
                 while True:
-                    if not work_once(settings, model, store, jobs):
+                    rules.update(store)
+                    if not work_once(settings, model, store, jobs, partial(rules.update, store)):
                         time.sleep(LOOK_AGAIN_SECONDS)
         except DatabaseError as error:
             log.warning("%s Trying again in %s seconds.", error, DATABASE_SECONDS)
             time.sleep(DATABASE_SECONDS)
 
 
-def work_once(settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs: JobStore) -> bool:
-    """Do the next job. Returns False when there was nothing to do."""
+class RulesKeeper:
+    """Brings changes of access.toml into the database.
+
+    We look every few seconds, and also in the middle of a large document. So nobody can read for
+    a long time what they may not read any more.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self._folder = settings.handbook_folder
+        self._last_problem = ""
+
+    def update(self, store: ChunkStore) -> None:
+        """Use the rules in the file. When they are wrong, the old ones stay."""
+        problem = ""
+        try:
+            rules = read_rules(self._folder)
+            if rules != store.rules():
+                store.set_rules(rules)
+                log.info("New rules from access.toml: %s", dict(rules))
+        except AccessRulesError as error:
+            problem = str(error)
+        if problem and problem != self._last_problem:  # say it once, not every two seconds
+            log.error("The old rules about who may read what stay in use. %s", problem)
+        self._last_problem = problem
+
+
+def work_once(
+    settings: Settings,
+    model: EmbeddingModel,
+    store: ChunkStore,
+    jobs: JobStore,
+    in_between: Callable[[], None] = lambda: None,
+) -> bool:
+    """Do the next job. Returns False when there was nothing to do.
+
+    "in_between" is called again and again during the work.
+    """
     # Look first without the lock. Otherwise we would hold it again and again for nothing, and
     # "handbook ingest" could not start.
     if not jobs.is_due():
@@ -71,14 +112,19 @@ def work_once(settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs
         with store.only_writer():
             job = jobs.take()
             if job:
-                _do(job, settings, model, store, jobs)
+                _do(job, settings, model, store, jobs, in_between)
             return job is not None
     except OtherWriterError:
         return False  # another worker or "handbook ingest" is busy
 
 
 def _do(
-    job: Job, settings: Settings, model: EmbeddingModel, store: ChunkStore, jobs: JobStore
+    job: Job,
+    settings: Settings,
+    model: EmbeddingModel,
+    store: ChunkStore,
+    jobs: JobStore,
+    in_between: Callable[[], None],
 ) -> None:
     """Do one job, and write down how it ended."""
     name = job.document
@@ -90,6 +136,7 @@ def _do(
         return
 
     def show_progress(done: int, total: int) -> None:
+        in_between()
         if not jobs.show_progress(name, done, total):
             raise _NewerJobError
 

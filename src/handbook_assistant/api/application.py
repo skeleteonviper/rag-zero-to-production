@@ -27,6 +27,7 @@ from handbook_assistant.api.schemas import (
     ConversationOut,
     DocumentOut,
     DocumentsOut,
+    FolderOut,
     PageOut,
     ProblemOut,
     QuestionIn,
@@ -35,7 +36,6 @@ from handbook_assistant.api.schemas import (
     UserOut,
 )
 from handbook_assistant.api.service import QuestionService
-from handbook_assistant.conversation_store import StoredExchange
 from handbook_assistant.documents import READERS
 from handbook_assistant.job_store import Job
 from handbook_assistant.settings import THIS_COMPUTER, Settings
@@ -141,11 +141,11 @@ def create_app(
     )
     def ask(user: SignedIn, asked: QuestionIn) -> AnswerOut:
         """Answer a question. The reply comes when everything is ready."""
-        question = service.understand(user.id, asked.conversation_id, asked.question)
-        answer = service.answer(question, service.search(question), typed=asked.question)
-        exchange = StoredExchange(asked.question, question, answer)
-        service.remember(user.id, asked.conversation_id, exchange)
-        return AnswerOut.from_answer(question, answer)
+        understood = service.understand(user, asked.conversation_id, asked.question)
+        matches = service.search(user.reader, understood.question)
+        answer = service.answer(understood.question, matches, typed=asked.question)
+        service.remember(user, asked.conversation_id, asked.question, understood, matches, answer)
+        return AnswerOut.from_answer(understood.question, answer)
 
     @app.post(
         "/api/v1/answers/stream",
@@ -165,9 +165,10 @@ def create_app(
         # The reply has already started, so an error can no longer change its status. It must
         # travel inside the reply.
         try:
-            question = service.understand(user.id, asked.conversation_id, asked.question)
+            understood = service.understand(user, asked.conversation_id, asked.question)
+            question = understood.question
             yield ServerSentEvent(event="question", data=QuestionOut(understood_as=question))
-            matches = service.search(question)
+            matches = service.search(user.reader, question)
             pages = [
                 PageOut.from_source(Source(number, match.chunk))
                 for number, match in enumerate(matches, 1)
@@ -178,8 +179,9 @@ def create_app(
             answer = service.answer(question, matches, typed=asked.question)
             # Before we send it: a person who left while the model was writing finds the answer
             # when they come back.
-            exchange = StoredExchange(asked.question, question, answer)
-            service.remember(user.id, asked.conversation_id, exchange)
+            service.remember(
+                user, asked.conversation_id, asked.question, understood, matches, answer
+            )
             yield ServerSentEvent(event="answer", data=AnswerOut.from_answer(question, answer))
         except Exception as error:
             problem = describe(error).model_dump(mode="json", exclude_none=True)
@@ -201,10 +203,13 @@ def create_app(
     def read_conversation(
         user: SignedIn, conversation_id: UUID, response: Response
     ) -> ConversationOut:
-        """Return all questions and answers of a conversation."""
+        """Return the questions and answers of a conversation.
+
+        An answer is missing when the person may no longer read a folder that it came from.
+        """
         response.headers["Cache-Control"] = "no-store"  # private, so no browser keeps a copy
         with service.conversations() as store:
-            exchanges = store.exchanges(user.id, conversation_id)
+            exchanges = store.exchanges(user.id, user.reader, conversation_id)
         return ConversationOut.from_stored(conversation_id, exchanges)
 
     @app.delete(
@@ -225,13 +230,18 @@ def create_app(
         return UserOut(id=user.id, name=user.name, email=user.email, may_edit=user.may_edit)
 
     @app.get("/api/v1/documents", tags=["documents"], responses=UNAVAILABLE)
-    def list_documents(response: Response) -> DocumentsOut:
-        """Return all documents of the handbook, and what the worker is doing with each."""
+    def list_documents(user: SignedIn, response: Response) -> DocumentsOut:
+        """Return the documents that the person may read, and what the worker does with each."""
         response.headers["Cache-Control"] = "no-store"  # it changes all the time
+        # Only those who can add a document need to know the groups.
+        folders = service.library.folders(user.reader) if user.may_edit else {}
         return DocumentsOut(
             documents=[
                 DocumentOut.from_library(name, job, in_search)
-                for name, (job, in_search) in service.library.documents().items()
+                for name, (job, in_search) in service.library.documents(user.reader).items()
+            ],
+            folders=[
+                FolderOut(name=name, readers=list(readers)) for name, readers in folders.items()
             ],
             kinds=list(READERS),
             most_bytes=service.library.most_bytes,
@@ -248,7 +258,7 @@ def create_app(
             "requestBody": {"required": True, "content": {"application/octet-stream": {}}}
         },
     )
-    async def upload_document(name: str, request: Request) -> DocumentOut:
+    async def upload_document(user: SignedIn, name: str, request: Request) -> DocumentOut:
         """Add a document, or replace the one with the same name. Send the file as the body.
 
         The reply comes when we have the file. A worker prepares it later: follow it in the list
@@ -256,7 +266,9 @@ def create_app(
         """
         # "async", because the file arrives in small parts over a long time. A thread for each
         # upload would soon leave none for the questions. Only the slow steps get one.
-        async with contextmanager_in_threadpool(service.library.receive(name)) as upload:
+        async with contextmanager_in_threadpool(
+            service.library.receive(user.reader, name)
+        ) as upload:
             # Most programs say the size first. Then we can refuse before the file arrives.
             upload.check_size(int(request.headers.get("content-length", 0)))
             async for part in request.stream():
@@ -270,13 +282,13 @@ def create_app(
         dependencies=[Editor],
         responses=UNAVAILABLE | NOT_ALLOWED | UNKNOWN_DOCUMENT,
     )
-    def delete_document(name: str) -> None:
+    def delete_document(user: SignedIn, name: str) -> None:
         """Delete a document. New answers no longer use it.
 
         It stays in the list until the worker has checked that nothing is left. Only if somebody
         was storing the document at this very moment, answers can use it until then.
         """
-        service.library.delete(name)
+        service.library.delete(user.reader, name)
 
     @app.get("/health/live", tags=["health"])
     async def live() -> StatusOut:
