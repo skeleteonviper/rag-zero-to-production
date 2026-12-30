@@ -7,9 +7,11 @@ functions of the library leave out text in text boxes, forms, footnotes and acce
 import logging
 import re
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import docx
 from docx.document import Document
@@ -28,6 +30,12 @@ MOST_PARTS = 5_000
 MOST_TEXT_BYTES = 50_000_000
 MOST_BYTES = 500_000_000  # with all pictures
 
+PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".emf", ".wmf", ".svg")
+NO_TEXT = (*PICTURES, ".webp", ".ttf", ".odttf", ".wav", ".mp3", ".mp4")
+
+SMALLEST_LETTERS = 2  # in points. Nobody can read smaller ones
+MOST_COLUMNS = 63  # Word has no wider tables
+
 PARAGRAPH, TABLE, ROW, CELL = qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 TEXT = {qn("w:t"), f"{MATH}t"}
@@ -42,10 +50,19 @@ OTHER_SIGNS = {
 }
 # In a formula, "1/2" must not become "12".
 FORMULA_PARTS = {f"{MATH}num": "", f"{MATH}den": "/", f"{MATH}sup": "^", f"{MATH}sub": "_"}
-# Text that was moved away, and the second copy of a text box for old versions of Word.
-LEFT_OUT = {
-    qn("w:moveFrom"),
-    "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback",
+LEFT_OUT = {qn("w:moveFrom")}  # text that was moved away
+VALUE, HIDDEN, OTHER_FILE = qn("w:val"), qn("w:hidden"), qn("w:altChunk")
+COMPATIBILITY = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+# Newer things, such as text boxes, are in a file twice: for a Word that knows them, and for others.
+MICROSOFT = "http://schemas.microsoft.com/office"
+KNOWN_BY_WORD = {
+    f"{MICROSOFT}/word/2010/wordprocessingShape",
+    f"{MICROSOFT}/word/2010/wordprocessingGroup",
+    f"{MICROSOFT}/word/2010/wordprocessingCanvas",
+    f"{MICROSOFT}/word/2010/wordml",
+    f"{MICROSOFT}/word/2012/wordml",
+    f"{MICROSOFT}/drawing/2010/main",
 }
 
 
@@ -55,15 +72,18 @@ def read_word(path: Path) -> list[Section]:
         _check_unpacked_size(path)
         document = docx.Document(str(path))
         notes = list(_notes(document))
-        places = [document.element.body, *notes]
+        places = [document.element, *(note for _, note in notes)]
         hidden = _remove_hidden(document, places)
-        sections = _read(document, notes)
+        used_notes = [note for kind, part in notes for note in _used(document, kind, part)]
+        sections = _read(document, used_notes)
         if any(True for place in places for _ in _find(place, SYMBOL, FORMULA)):
             logger.warning(
                 "%s: it contains formulas or special signs, which we cannot read exactly. "
                 "Check what search finds for them.",
                 path.name,
             )
+        if any(True for _ in _find(document.element, OTHER_FILE)):
+            logger.warning("%s: it contains another document, which we cannot read.", path.name)
         if hidden:
             logger.warning("%s: it has hidden text, which we left out.", path.name)
         return sections
@@ -78,15 +98,21 @@ def read_word(path: Path) -> list[Section]:
 
 
 def _check_unpacked_size(path: Path) -> None:
-    """Refuse a file that would fill our memory. The archive says the sizes before we unpack it."""
+    """Refuse a file that would fill our memory, before we unpack it.
+
+    The archive itself says how large its parts are, and it could lie. Then the process ends in
+    which we read documents, and not the whole application.
+    """
     with zipfile.ZipFile(path) as archive:
         parts = archive.infolist()
-    text = sum(part.file_size for part in parts if part.filename.endswith((".xml", ".rels")))
+    # A part with text can have any name, so everything counts that is not a picture or a letter
+    # shape. They stay packed.
+    text = sum(part.file_size for part in parts if not part.filename.lower().endswith(NO_TEXT))
     if (
         len(parts) > MOST_PARTS
         or text > MOST_TEXT_BYTES
         or sum(part.file_size for part in parts) > MOST_BYTES
-        # Word uses only these two. For others, Python does not stop at the size that they claim.
+        # Word uses only these two ways of packing.
         or any(
             part.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for part in parts
         )
@@ -100,40 +126,127 @@ def _remove_hidden(document: Document, places: list[Any]) -> bool:
     Somebody may have hidden an order to the model there. White letters stay, because they are
     normal on a dark background.
     """
-    styles = {style.get(qn("w:styleId")): style for style in document.styles.element}
-
-    def is_hidden(run: Any) -> bool:
-        """A run is a text with one look. The nearest place that says something decides."""
-        paragraph = next(run.iterancestors(PARAGRAPH), None)
-        choices = [_hides(run), _style_hides(run, "r", styles)]
-        if paragraph is not None:
-            choices.append(_style_hides(paragraph, "p", styles))
-        return next((choice for choice in choices if choice is not None), False)
-
+    is_hidden = _find_hidden_looks(document.styles.element)
     # First find all, because we must not change the tree while we walk through it.
     hidden = [run for place in places for run in place.iter(*RUNS) if is_hidden(run)]
-    for run in hidden:
-        run.getparent().remove(run)
-    return any(_text(run).strip() for run in hidden)
+    for place in places:
+        hidden += [row for row in place.iter(ROW) if _is_on(row.find(f"{qn('w:trPr')}/{HIDDEN}"))]
+        hidden += _unknown_parts(place)
+    for element in hidden:
+        element.getparent().remove(element)
+    return any(_text(element).strip() for element in hidden)
 
 
-def _hides(element: Any) -> bool | None:
-    """Return if this run or style hides its text. None: it does not say."""
-    switch = element.find(f"{qn('w:rPr')}/{qn('w:vanish')}")
-    return None if switch is None else switch.get(qn("w:val")) not in ("0", "false", "off")
+def _find_hidden_looks(all_styles: Any) -> Callable[[Any], bool]:
+    """Return a function that says if a run is hidden. A run is a text with one look.
+
+    The look comes from the run itself, from its style, from the style of its paragraph and from
+    the normal look of the document. A style can be based on another one.
+    """
+    styles = {style.get(qn("w:styleId")): style for style in all_styles.iter(qn("w:style"))}
+    normal = next(
+        (
+            name
+            for name, style in styles.items()
+            if style.get(qn("w:type")) == "paragraph" and _is_on(style, qn("w:default"))
+        ),
+        None,
+    )
+    whole_document = all_styles.find(f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}")
+
+    @cache
+    def look_of_style(name: str | None) -> Look:
+        look = Look()
+        for _ in styles:  # never more steps than styles, in case two of them point to each other
+            if (style := styles.get(name)) is None:
+                break
+            look = look.or_else(_look(style))
+            based_on = style.find(qn("w:basedOn"))
+            name = None if based_on is None else based_on.get(VALUE)
+        return look
+
+    def is_hidden(run: Any) -> bool:
+        own = _look(run)
+        letters = look_of_style(_style_name(run, "r"))
+        paragraph = next(run.iterancestors(PARAGRAPH), None)
+        around = look_of_style(None if paragraph is None else _style_name(paragraph, "p") or normal)
+        default = Look() if whole_document is None else _look(whole_document)
+        hides = own.hides
+        if hides is None:
+            # Two styles that both hide a text show it again. This is a rule of Word.
+            hides = bool(default.hides) or bool(letters.hides) != bool(around.hides)
+        size = own.or_else(letters).or_else(around).or_else(default).size
+        return hides or (size is not None and size < SMALLEST_LETTERS)
+
+    return is_hidden
 
 
-def _style_hides(element: Any, kind: str, styles: dict[str, Any]) -> bool | None:
-    """Do the same for the style of a run ("r") or a paragraph ("p"), and those it is based on."""
-    name = element.find(f"{qn(f'w:{kind}Pr')}/{qn(f'w:{kind}Style')}")
-    for _ in styles:  # never more steps than styles, in case two of them point to each other
-        style = None if name is None else styles.get(name.get(qn("w:val")))
-        if style is None:
-            return None
-        if (choice := _hides(style)) is not None:
-            return choice
-        name = style.find(qn("w:basedOn"))
-    return None
+@dataclass(frozen=True)
+class Look:
+    """What we need to know about the look of a text. None: this place does not say it."""
+
+    hides: bool | None = None
+    size: float | None = None  # in points
+
+    def or_else(self, other: Self) -> Self:
+        """Take from the other one what this one does not say."""
+        return replace(
+            self,
+            hides=other.hides if self.hides is None else self.hides,
+            size=other.size if self.size is None else self.size,
+        )
+
+
+def _look(element: Any) -> Look:
+    look = element.find(qn("w:rPr"))
+    if look is None:
+        return Look()
+    vanish, size = look.find(qn("w:vanish")), look.find(qn("w:sz"))
+    half_points = "" if size is None else size.get(VALUE, "")
+    return Look(
+        None if vanish is None else _is_on(vanish),
+        int(half_points) / 2 if re.fullmatch(r"[0-9]{1,4}", half_points) else None,
+    )
+
+
+def _is_on(switch: Any, name: str = VALUE) -> bool:
+    """A switch without a value is on, but one that does not exist is off."""
+    if switch is None:
+        return False
+    return switch.get(name, "true" if name == VALUE else "false") not in ("0", "false", "off")
+
+
+def _style_name(element: Any, kind: str) -> str | None:
+    """Return the style that a run ("r") or a paragraph ("p") names."""
+    style = element.find(f"{qn(f'w:{kind}Pr')}/{qn(f'w:{kind}Style')}")
+    return None if style is None else style.get(VALUE)
+
+
+def _unknown_parts(place: Any) -> list[Any]:
+    """Return what this version of Word leaves out, because it is made for a newer or other one.
+
+    Such a part comes with a second version for everybody else, or is marked as not important.
+    """
+    unknown = []
+    for choice in place.iter(f"{COMPATIBILITY}AlternateContent"):
+        shown = next(
+            (
+                option
+                for option in choice
+                if option.tag == f"{COMPATIBILITY}Choice"
+                and all(
+                    option.nsmap.get(name) in KNOWN_BY_WORD
+                    for name in option.get("Requires", "?").split()
+                )
+            ),
+            choice.find(f"{COMPATIBILITY}Fallback"),
+        )
+        unknown += [option for option in choice if option is not shown]
+    names = [place.nsmap.get(name) for name in place.get(f"{COMPATIBILITY}Ignorable", "").split()]
+    for name in names:
+        if name and name != WORD:
+            unknown += place.iter(f"{{{name}}}*")
+    return unknown
 
 
 def _read(document: Document, all_notes: list[Any]) -> list[Section]:
@@ -154,7 +267,7 @@ def _read(document: Document, all_notes: list[Any]) -> list[Section]:
             is_list = text and any(style.startswith("list") for style in styles)
             outline.add_text(f"- {text}" if is_list else text)
 
-    paragraphs = (item for part in all_notes for item in _find(part, PARAGRAPH))
+    paragraphs = (item for note in all_notes for item in _find(note, PARAGRAPH))
     notes = [note for paragraph in paragraphs if (note := _text(paragraph).strip())]
     if notes:
         outline.add_heading(1, "Notes")
@@ -212,20 +325,28 @@ def _cells(table: Any) -> list[list[str]]:
     """Return the text of all cells, each one in its right column."""
     rows: list[list[str]] = []
     for row in _find(table, ROW):
-        cells = [""] * row.grid_before  # a row may start further to the right
+        cells = [""] * min(row.grid_before, MOST_COLUMNS)  # it may start further to the right
         for cell in _find(row, CELL):
             if cell.vMerge == "continue" and rows and len(cells) < len(rows[-1]):
                 text = rows[-1][len(cells)]  # one cell over several rows counts for each row
             else:
                 text = _text(cell)
             # A cell over several columns keeps their places, so that the next ones stay right.
-            cells += [text] + [""] * (cell.grid_span - 1)
+            cells += [text] + [""] * (min(cell.grid_span, MOST_COLUMNS) - 1)
         rows.append(cells)
     return rows
 
 
-def _notes(document: Document) -> Iterator[Any]:
+def _notes(document: Document) -> Iterator[tuple[str, Any]]:
     """Return the footnotes and the endnotes. Word keeps them in separate parts of the file."""
     for relation in document.part.rels.values():
-        if relation.reltype.endswith(("/footnotes", "/endnotes")):
-            yield parse_xml(relation.target_part.blob)
+        for kind in ("footnote", "endnote"):
+            if relation.reltype.endswith(f"/{kind}s"):
+                yield kind, parse_xml(relation.target_part.blob)
+
+
+def _used(document: Document, kind: str, notes: Any) -> list[Any]:
+    """Return the notes that the text points to. Word does not show the others."""
+    name = qn("w:id")
+    used = {sign.get(name) for sign in document.element.iter(qn(f"w:{kind}Reference"))}
+    return [note for note in notes if note.get(name) in used]

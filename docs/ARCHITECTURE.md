@@ -93,6 +93,7 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer |
 | `model_service.py` | Send a request to a model provider, and explain failures |
+| `contacts.py` | Find web addresses, e-mail addresses and phone numbers in a text |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source or with an invented address, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
 | `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here |
@@ -137,4 +138,4 @@ cli.py  ->  worker.py  <-  job_store.py  <--------------------------------------
 13. **Whoever reads the handbook says for whom.** The only way is `store.read_as(reader)`, and there is no reader who may read everything. The check is inside the search, never after it, and never in the prompt.
 14. **What a person may not read looks as if it did not exist.** Every reply is the same as for something that is really not there. A folder without a rule is closed for everybody.
 15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
-16. **Everything has an upper limit:** the size of a request, an answer and a document, and the time and number of what people do.
+16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.

@@ -1,12 +1,16 @@
 """Read documents in a process of its own, which we can end.
 
 A damaged document, or one that somebody has made on purpose, can keep a reader busy for hours or
-need all memory. In our own process, nothing could stop that. Here, only the child process suffers.
+fall over. In our own process, nothing could stop that. Here, we end the child process and go on.
+What we cannot stop here is a child that fills the memory of the whole computer. The limits in the
+readers make this hard, and lesson 23 sets a limit for the whole program.
 """
 
 import logging
 import multiprocessing
+import os
 import signal
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -126,7 +130,7 @@ class ReadingProcess:
             return self._connection
         self._end()  # it may have died while it waited, which is not the fault of this document
         connection, other_end = self._start_with.Pipe()
-        # "daemon": Python ends it together with us.
+        # "daemon": Python ends it when we end normally. "_leave_with_parent" does the rest.
         child = self._start_with.Process(target=_serve, args=(other_end,), daemon=True)
         try:
             child.start()
@@ -150,9 +154,17 @@ class ReadingProcess:
             self._child = None
 
 
+def _leave_with_parent() -> None:
+    """End this process when the parent is gone, also in the middle of a document."""
+    if parent := multiprocessing.parent_process():
+        parent.join()
+        os._exit(1)
+
+
 def _serve(connection: Connection) -> None:
     """Work in the child: read what we are asked for, until the other end is closed."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # after Ctrl+C, the parent ends us
+    threading.Thread(target=_leave_with_parent, daemon=True).start()
     warnings: list[str] = []
 
     def collect(record: logging.LogRecord) -> bool:

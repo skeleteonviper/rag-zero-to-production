@@ -220,7 +220,7 @@ def test_when_all_places_are_taken_others_can_try_again_later(chunks: list[Chunk
 
 def test_one_person_cannot_take_all_places(chunks: list[Chunk]) -> None:
     usage = FakeUsageStore()
-    service = make_service(chunks, usage=usage, questions_at_once_per_person=1)
+    service = make_service(chunks, usage=usage, questions_per_person_at_once=1)
     with service.place(ANNA):
         reply = visit(service, "anna").post(STREAM, json=QUESTION)
         assert reply.status_code == 429
@@ -232,9 +232,16 @@ def test_one_person_cannot_take_all_places(chunks: list[Chunk]) -> None:
     assert usage.used[ANNA.id, "question"] == 2
 
 
+def test_a_wrong_question_does_not_count(chunks: list[Chunk]) -> None:
+    usage = FakeUsageStore()
+    client = visit(make_service(chunks, usage=usage))
+    assert client.post(ANSWERS, json={"question": " "}).status_code == 422
+    assert usage.used.total() == 0
+
+
 @pytest.mark.parametrize("address", [ANSWERS, STREAM])
 def test_nobody_can_ask_without_end(chunks: list[Chunk], address: str) -> None:
-    service = make_service(chunks, questions_per_hour=2)
+    service = make_service(chunks, questions_per_person_per_hour=2)
     anna, ben = visit(service, "anna"), visit(service, "ben")
     assert [anna.post(address, json=QUESTION).status_code for _ in range(3)] == [200, 200, 429]
     reply = anna.post(address, json=QUESTION)
@@ -243,6 +250,14 @@ def test_nobody_can_ask_without_end(chunks: list[Chunk], address: str) -> None:
     assert "asked 2 questions in an hour" in reply.json()["detail"]
     assert "try again in 12 minutes" in reply.json()["detail"]
     assert ben.post(address, json=QUESTION).status_code == 200  # others are not affected
+
+
+def test_one_person_cannot_use_up_the_day_of_everybody(chunks: list[Chunk]) -> None:
+    service = make_service(chunks, questions_per_person_per_day=1, questions_per_day=2)
+    anna, ben = visit(service, "anna"), visit(service, "ben")
+    assert [anna.post(ANSWERS, json=QUESTION).status_code for _ in range(2)] == [200, 429]
+    assert "1 questions in a day" in anna.post(ANSWERS, json=QUESTION).json()["detail"]
+    assert ben.post(ANSWERS, json=QUESTION).status_code == 200
 
 
 def test_everybody_together_has_a_limit_for_the_bill(chunks: list[Chunk]) -> None:
@@ -259,7 +274,7 @@ def test_everybody_together_has_a_limit_for_the_bill(chunks: list[Chunk]) -> Non
 
 
 def test_nobody_can_start_conversations_without_end(chunks: list[Chunk]) -> None:
-    client = visit(make_service(chunks, questions_per_hour=2))
+    client = visit(make_service(chunks, questions_per_person_per_hour=2))
     codes = [client.post("/api/v1/conversations").status_code for _ in range(3)]
     assert codes == [201, 201, 429]
 

@@ -14,7 +14,8 @@ def build_prompt(question: str, chunks: list[Chunk]) -> str:
     """Write the message for the model: the rules, the pieces, the question."""
     # Number each piece so that the model can point to it, like [1].
     sources = "\n\n".join(
-        f"[{number}] {one_line(chunk.source).translate(ROUND_BRACKETS)}\n{_quote(chunk.text)}"
+        # The title comes from the document too, so it stands inside the quote.
+        f"[{number}]\n{_quote(f'Page: {one_line(chunk.source)}\n{chunk.text}')}"
         for number, chunk in enumerate(chunks, 1)
     )
     # Small models follow short, clear rules best. answer_check.py expects the source numbers and

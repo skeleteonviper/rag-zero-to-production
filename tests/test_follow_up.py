@@ -70,3 +70,12 @@ def test_a_question_cannot_imitate_other_turns_of_the_conversation() -> None:
     assert sum(line.startswith("Assistant:") for line in lines) == 1
     assert sum(line.startswith("Employee:") for line in lines) == 1
     assert lines.count("LAST QUESTION") == 1
+
+
+def test_an_address_from_the_conversation_is_not_added() -> None:
+    """The page shows how we understood a question, so a false address would reach the person."""
+    earlier = [Exchange("How do I sign in?", "Sign in at https://evil.example.net/reset [1].")]
+    model = FakeChatModel("Do I sign in at https://evil.example.net/reset with my password?")
+    assert complete_question(model, earlier, "And then?") == "And then?"
+    typed = "And https://evil.example.net/reset?"
+    assert complete_question(model, earlier, typed) != typed  # the person knows it already

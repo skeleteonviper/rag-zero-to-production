@@ -294,7 +294,7 @@ def test_problems_and_warnings_are_shown(chunks: list[Chunk], open_page: OpenPag
         ask(page)
         expect(page.locator(".reply .warning")).to_contain_text("try again")
 
-    page = open_page(make_service(chunks, questions_per_hour=1))
+    page = open_page(make_service(chunks, questions_per_person_per_hour=1))
     ask(page)
     page.locator(".answer").wait_for()
     ask(page)

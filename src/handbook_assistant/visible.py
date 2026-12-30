@@ -14,7 +14,7 @@ LINE_ENDS = re.compile("\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 # Signs without a picture that Unicode does not put into the groups below: they choose a variant of
 # the sign before them, or fill an empty place.
 OTHER_INVISIBLE = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]"
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\u2065\uffa0\ufff0-\ufff8\U00013441\U00016fe4\U0001d159\U000e0000-\U000e0fff]"
 )
 # Control signs, "format" signs, and halves of a sign.
 INVISIBLE_GROUPS = {"Cc", "Cf", "Cs"}

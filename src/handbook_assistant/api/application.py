@@ -7,7 +7,7 @@ runs each in its own thread, so a slow model never stops the others.
 import sys
 from collections.abc import Iterator
 from importlib.metadata import version
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -139,20 +139,21 @@ def create_app(
     add_problem_handlers(app)
     add_pages(app)
 
-    def take_place(user: SignedIn) -> Iterator[None]:
-        # FastAPI continues after "yield" when the whole reply is sent, also if the person left.
+    def take_place(user: SignedIn, asked: QuestionIn) -> Iterator[QuestionIn]:
+        # The question comes through here, so that FastAPI checks it first. A wrong one takes no
+        # place, and does not count.
         with service.place(user):
-            yield
+            # FastAPI continues below when the whole reply is sent, also if the person left.
+            yield asked
 
-    place = Depends(take_place)
+    WithPlace = Annotated[QuestionIn, Depends(take_place)]
 
     @app.post(
         "/api/v1/answers",
         tags=["questions"],
-        dependencies=[place],
         responses=UNAVAILABLE | TOO_MANY | UNKNOWN | WRONG_INPUT,
     )
-    def ask(user: SignedIn, asked: QuestionIn) -> AnswerOut:
+    def ask(user: SignedIn, asked: WithPlace) -> AnswerOut:
         """Answer a question. The reply comes when everything is ready."""
         understood = service.understand(user, asked.conversation_id, asked.question)
         matches = service.search(user.reader, understood.question)
@@ -163,11 +164,10 @@ def create_app(
     @app.post(
         "/api/v1/answers/stream",
         tags=["questions"],
-        dependencies=[place],
         responses=EVENTS | UNAVAILABLE | TOO_MANY | WRONG_INPUT,
         response_class=EventSourceResponse,
     )
-    def ask_and_follow(user: SignedIn, asked: QuestionIn) -> Iterator[ServerSentEvent]:
+    def ask_and_follow(user: SignedIn, asked: WithPlace) -> Iterator[ServerSentEvent]:
         """Answer a question in steps, so that nobody waits in silence.
 
         First comes the event `question`: how we understood it. Then `pages` with the closest

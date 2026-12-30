@@ -12,16 +12,18 @@ from pathlib import Path
 from handbook_assistant.chunk_store import ChunkStore, StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
 from handbook_assistant.embedding_model import EmbeddingModel
-from handbook_assistant.errors import DatabaseError, DocumentError, UnreadableFileError
+from handbook_assistant.errors import (
+    DatabaseError,
+    DocumentError,
+    SecretKeyError,
+    UnreadableFileError,
+)
 from handbook_assistant.secret_keys import has_secret_key
 from handbook_assistant.settings import Settings
 
 # Raise this number when the readers, the splitting or the stored words change. Then every
 # document is prepared again, although the files are the same.
 PREPARATION_VERSION = 2
-
-# About 2,000 pages. One worker prepares the documents of everybody, so none may keep it for days.
-MOST_PIECES = 5_000
 
 # Losing this many documents at once is more often a mistake than a wish.
 FEW_REMOVALS = 3
@@ -173,7 +175,12 @@ def _update(
     if new == old:
         return "unchanged"
     chunks = read(path, name, settings.chunk_characters, lambda: progress(0, 0))
-    _check_pieces(chunks)
+    try:
+        _refuse_secret_keys(chunks)
+    except SecretKeyError:
+        # The old version may have the key too, from the time when we did not look for keys.
+        store.remove(name)
+        raise
     progress(0, len(chunks))
     embeddings = model.embed_documents(
         [chunk.text for chunk in chunks], lambda ready: progress(ready, len(chunks))
@@ -182,18 +189,13 @@ def _update(
     return "changed" if old else "added"
 
 
-def _check_pieces(chunks: list[Chunk]) -> None:
-    """Refuse a document that would harm others. Its old version stays, if there is one."""
-    if len(chunks) > MOST_PIECES:
-        raise DocumentError(
-            f"It is too long: {len(chunks)} pieces, and the limit is {MOST_PIECES}. "
-            "Cut it into several documents."
-        )
+def _refuse_secret_keys(chunks: list[Chunk]) -> None:
     for chunk in chunks:
         if has_secret_key(chunk.text):
-            raise DocumentError(
-                f"It seems to contain a secret key, in {chunk.source}. Remove the key and upload "
-                "the document again. If others could read it, create a new key too."
+            raise SecretKeyError(
+                f"It seems to contain a secret key, in {chunk.source}. So nobody can find this "
+                "document now. Remove the key and add the document again. If others could read "
+                "it, create a new key too."
             )
 
 

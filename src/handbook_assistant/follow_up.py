@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from handbook_assistant.answer_check import remove_citations
 from handbook_assistant.chat_model import ChatModel
+from handbook_assistant.contacts import new_contacts
 from handbook_assistant.prompt import one_line
 
 # How many earlier exchanges the model reads. People rarely refer to something older, and a
@@ -47,6 +48,9 @@ def complete_question(model: ChatModel, earlier: Sequence[Exchange], question: s
     # to search for what the person typed.
     lost = [part for part in WITH_DIGITS.findall(question) if not _contains(completed, part)]
     if lost or completed.split() == question.split() or len(completed) > LONGEST_QUESTION:
+        return question
+    # The page shows how we understood the question. Nobody has checked an address in it.
+    if new_contacts(completed, question):
         return question
     return completed or question
 

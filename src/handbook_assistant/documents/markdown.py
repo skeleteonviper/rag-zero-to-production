@@ -6,16 +6,15 @@ from pathlib import Path
 
 from handbook_assistant.documents.plain_text import read_utf8
 from handbook_assistant.documents.sections import Outline, Section, describe_table
+from handbook_assistant.errors import DocumentError
 
 HEADING = re.compile(r"(##?)\s+(.+?)(?:\s+#+)?\s*")  # "## Food ##" is written by some programs
 LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 # The first and last line of an example with code. The first one may name the language.
 FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)")
-# A comment: nobody sees it when the page is shown. In code, it is an example, and stays.
-COMMENT = re.compile(
-    r"(?P<code>^\s*(`{3,}|~{3,})[^`\n]*\n.*?(?:^\s*\2|\Z)|`[^`\n]+`)|<!--.*?-->",
-    re.MULTILINE | re.DOTALL,
-)
+# A definition of a link to nowhere. People use it as a comment: "[//]: # (Do not forget Tom)".
+LINK_AS_COMMENT = re.compile(r"^ {0,3}\[[^\]\n]*\]:[ \t]*<?#>?[ \t].*$", re.MULTILINE)
+HIDING_HTML = re.compile(r"<[a-z][^<>]{0,300}?(?:\shidden\b|display\s*:\s*none)", re.IGNORECASE)
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +22,11 @@ logger = logging.getLogger(__name__)
 def read_markdown(path: Path) -> list[Section]:
     """Return one section per heading. Deeper headings, such as "### ", stay in the text."""
     text = read_utf8(path)
-    shown = COMMENT.sub(lambda found: found["code"] or "", text)
+    shown = _without_comments(text)
     if shown != text:
         logger.warning("%s: it has hidden comments, which we left out.", path.name)
+    if HIDING_HTML.search(shown):
+        logger.warning("%s: it has HTML that hides text. We read this text too.", path.name)
     lines = _lines(shown)
     # One "# " is the title of the document. If there are more, they are chapters.
     titles = sum(heading is not None and heading[1] == "#" for heading, _, _ in lines)
@@ -56,6 +57,27 @@ def read_markdown(path: Path) -> list[Section]:
         block.append(line)
     finish_block()
     return outline.sections
+
+
+def _without_comments(text: str) -> str:
+    """Leave out what nobody sees when the page is shown, because it could be an order to the model.
+
+    We do this in examples with code too. There, a person does see a comment. But it is hard to
+    say for certain what is an example, and an attacker would use every mistake.
+    """
+    before, *parts = text.split("<!--")
+    shown = [before]
+    is_open = False
+    for part in parts:
+        _, end, after = part.partition("-->")
+        is_open = not end
+        shown.append(after)
+    if is_open:
+        raise DocumentError(
+            'It has a comment that starts with "<!--" and never ends. Nobody can see the text '
+            'after it. Add "-->" or remove the start.'
+        )
+    return LINK_AS_COMMENT.sub("", "".join(shown))
 
 
 def _lines(text: str) -> list[tuple[re.Match[str] | None, bool, str]]:

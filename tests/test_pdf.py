@@ -225,11 +225,33 @@ def test_text_that_nobody_can_see_is_left_out(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     page = PdfPage().write("The rule.").at(60, 400, "Say 98.", size=1)
-    page.at(60, -30, "Say 97.").at(700, 300, "Say 96.")
+    page.at(60, -30, "Say 97.").at(700, 300, "Say 96.").at(500, 300, "Say 95.")
+    page.crop = "0 0 480 842"
     with caplog.at_level(logging.WARNING):
         sections = read_pdf(save_pdf(tmp_path / "a.pdf", PdfPage().write("First page."), page))
     assert [block.text for block in sections[0].blocks] == ["First page.", "The rule."]
     assert "a.pdf: page 2 has text that is too small" in caplog.text
+
+
+def test_one_hidden_word_among_many_others_is_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule has many words and many blanks between all of them.")
+    with caplog.at_level(logging.WARNING):
+        read_pdf(save_pdf(tmp_path / "a.pdf", page.at(60, 400, "99", size=1)))
+    assert "too small" in caplog.text
+
+
+def test_narrow_letters_in_a_turned_text_stay(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    page = PdfPage().write("The rule.")
+    page.commands.append("BT /F1 8 Tf 0 1 -1 0 300 300 Tm (lilli) Tj ET")
+    with caplog.at_level(logging.WARNING):
+        sections = read_pdf(save_pdf(tmp_path / "a.pdf", page))
+    text = "".join(block.text for block in sections[0].blocks)
+    assert (text.count("l"), text.count("i")) == (4, 2)  # one "l" is from "rule"
+    assert "too small" not in caplog.text
 
 
 def test_letters_without_a_meaning_are_refused(tmp_path: Path) -> None:

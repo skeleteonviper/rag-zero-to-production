@@ -1,6 +1,8 @@
 """Reading in a process of its own: whatever a document does there, we go on."""
 
 import logging
+import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -109,6 +111,28 @@ def test_the_next_document_is_not_blamed_for_a_lost_process(
     monkeypatch.setattr("multiprocessing.context.SpawnProcess.start", no_room)
     with pytest.raises(UnreadableFileError, match="no room"):  # so we try again later
         reading.read(tmp_path / "a.md", "a.md", 1000, nothing)
+
+
+def test_the_process_ends_when_the_program_is_killed(endless: Path) -> None:
+    """Then nobody can tell it to stop. It must not go on for ever, once for each restart."""
+    program = (
+        "import sys; from pathlib import Path\n"
+        "from handbook_assistant.documents import ReadingProcess, reading_process\n"
+        "reading_process.LOOK_AROUND_SECONDS = 0.05\n"
+        "if __name__ == '__main__':\n"
+        "    with ReadingProcess() as reading:\n"
+        "        show = lambda: print(reading._child.pid, flush=True)\n"
+        "        reading.read(Path(sys.argv[1]), 'endless.pdf', 1000, show)\n"
+    )
+    command = [sys.executable, "-c", program, str(endless)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as parent:  # noqa: S603
+        assert parent.stdout
+        assert int(parent.stdout.readline())
+        parent.kill()
+        # Both processes hold the other end of this line. It is closed when both are gone.
+        started = time.monotonic()
+        parent.stdout.read()
+        assert time.monotonic() - started < 5
 
 
 def test_nothing_is_left_at_the_end(tmp_path: Path) -> None:

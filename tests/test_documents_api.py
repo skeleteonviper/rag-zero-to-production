@@ -102,7 +102,7 @@ def test_size_is_also_checked_without_an_announcement(client: TestClient, folder
 
 
 def test_nobody_can_upload_without_end(folder: Path) -> None:
-    client = visit(make_service([], handbook_folder=folder, uploads_per_hour=2))
+    client = visit(make_service([], handbook_folder=folder, uploads_per_person_per_hour=2))
     codes = [client.put(f"{DOCUMENTS}/{name}.txt", content=b"x").status_code for name in "bcd"]
     assert codes == [202, 202, 429]
     assert sorted(path.name for path in folder.iterdir()) == ["b.txt", "c.txt"]

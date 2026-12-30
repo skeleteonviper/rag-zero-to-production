@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from handbook_assistant.contacts import new_contacts
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.visible import visible_text
@@ -33,18 +34,6 @@ CITATION = re.compile(
 NUMBER = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,:]\d+)*")
 # The number of a line in a list: "2. Ask your manager".
 LIST_NUMBER = re.compile(r"^[ \t*-]*\d+[.)]\**\s", re.MULTILINE)
-# An e-mail or web address: anna@example.com, https://example.com/help or example.com. The end in
-# small letters keeps out a missing blank, as in "24 days.You".
-ADDRESS = re.compile(
-    r"(?:https?://|www\.)[^\s<>\"]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-    r"|(?<![\w.-])(?:[\w-]+\.)+(?!(?:md|txt|pdf|docx)\b)[a-z]{2,}(?![\w-])(?:/[^\s<>\"]*)?"
-)
-# A phone number: +49 30 1234567, (0900) 555 0147 or 212 555 0147. Dates and other numbers do not
-# start like this. A hidden number can cost as much as a false address.
-PHONE = re.compile(
-    r"(?<![\w.,/+-])(?!\d\d?[/-]\d\d?[/-]\d\d)"
-    r"(?:\+\d|0\d|(?:1[ -])?\d{3}[ -](?=\d{3}[ -]\d{4}\b))[\d ()/-]{4,20}\d(?!\w)"
-)
 # fmt: off
 WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
          "twelve"]
@@ -107,21 +96,22 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
 
     # An invented address or phone number may belong to anybody, also to a thief. So here we are
     # strict.
+    shown = remove_citations(model_text)
     read = "\n".join([question, *(source.chunk.text for source in cited)])
-    contacts = _contacts(remove_citations(model_text))
-    if contacts.keys() - _contacts(read).keys():
+    pages = "\n".join(source.chunk.source for source in cited)
+    if new_contacts(shown, f"{read}\n{pages}"):
         return Answer(UNCONFIRMED, Outcome.UNCONFIRMED, sources, model_text=model_text)
 
     # Repeating a number from the question is fine: "Yes, 45 hours are too many."
     known = _known_numbers(read)
-    used = NUMBER.findall(LIST_NUMBER.sub("", remove_citations(model_text)))
+    used = NUMBER.findall(LIST_NUMBER.sub("", shown))
     return Answer(
         CITATION.sub(lambda found: _keep_real_sources(found, len(sources)), model_text).strip(),
         Outcome.ANSWERED,
         cited,
         [number for number in dict.fromkeys(used) if _plain(number) not in known],
         names_missing_source=len(cited) < len(named),
-        contacts=list(contacts.values()),
+        contacts=new_contacts(shown, pages),  # "it-help.md" is only the name of a page
         model_text=model_text,
     )
 
@@ -129,16 +119,6 @@ def check_answer(question: str, model_text: str, chunks: list[Chunk]) -> Answer:
 def remove_citations(text: str) -> str:
     """Return the text without source numbers: the "3" in "[3]" is not a fact."""
     return CITATION.sub("", text)
-
-
-def _contacts(text: str) -> dict[str, str]:
-    """Return each address and phone number as it is written, by a form that is always the same."""
-    found = [address.rstrip(".,;:!?'*_)]") for address in ADDRESS.findall(text)]
-    contacts = {
-        re.sub(r"^(https?://)?(www\.)?", "", address.lower()).rstrip("/"): address
-        for address in found
-    }
-    return contacts | {re.sub(r"[^\d+]", "", phone): phone for phone in PHONE.findall(text)}
 
 
 def _numbers_in(citation: re.Match[str]) -> list[int]:

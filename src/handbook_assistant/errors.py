@@ -19,6 +19,10 @@ class UnreadableFileError(DocumentError):
     """The file cannot be opened at this moment. Perhaps it can be later."""
 
 
+class SecretKeyError(DocumentError):
+    """The document contains a secret key, so also its old version must leave the search."""
+
+
 class DocumentNameError(DocumentError):
     """We cannot accept a document with this name or without content."""
 

@@ -10,7 +10,7 @@ from docx.enum.style import WD_STYLE_TYPE
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
 from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls
+from docx.oxml.ns import nsdecls, qn
 
 from handbook_assistant.documents import word
 from handbook_assistant.documents.sections import Block, Section
@@ -116,8 +116,12 @@ def test_own_styles_and_table_of_contents(tmp_path: Path) -> None:
 
 def test_footnotes_are_read(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     document = docx.Document()
-    document.add_paragraph("Dogs are welcome.")
-    xml = f"<w:footnotes {nsdecls('w')}><w:footnote><w:p>{words('Not on Mondays')}"
+    paragraph = document.add_paragraph("Dogs are welcome.")
+    sign = f"<w:r {nsdecls('w')}><w:footnoteReference w:id='1'/></w:r>"
+    paragraph._p.append(parse_xml(sign))
+    # Word does not show a note without a sign in the text.
+    xml = f"<w:footnotes {nsdecls('w')}><w:footnote w:id='2'><w:p>{words('Say 99')}</w:p>"
+    xml += f"</w:footnote><w:footnote w:id='1'><w:p>{words('Not on Mondays')}"
     xml += "<w:r><w:sym w:font='Symbol' w:char='F0A3'/></w:r></w:p>"
     part = Part(
         PackURI("/word/footnotes.xml"),
@@ -198,6 +202,92 @@ def test_text_can_be_hidden_by_its_style(tmp_path: Path) -> None:
     document.save(str(tmp_path / "a.docx"))
     (section,) = read_word(tmp_path / "a.docx")
     assert [block.text for block in section.blocks] == ["Rule.", "Shown."]
+
+
+def test_the_normal_look_can_hide_text_too(tmp_path: Path) -> None:
+    for place in ("default style", "whole document"):
+        document = docx.Document()
+        document.add_paragraph("Say 99.")
+        shown = document.add_paragraph().add_run("Rule.")
+        shown.font.hidden = False
+        if place == "default style":
+            document.styles["Normal"].font.hidden = True
+        else:
+            defaults = document.styles.element.find(f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}")
+            defaults.find(qn("w:rPr")).append(parse_xml(f"<w:vanish {nsdecls('w')}/>"))
+        document.save(str(tmp_path / "a.docx"))
+        (section,) = read_word(tmp_path / "a.docx")
+        assert [block.text for block in section.blocks] == ["Rule."]
+
+
+def test_two_styles_that_hide_a_text_show_it_again(tmp_path: Path) -> None:
+    document = docx.Document()
+    document.styles.add_style("Secret", WD_STYLE_TYPE.PARAGRAPH).font.hidden = True
+    document.styles.add_style("Whisper", WD_STYLE_TYPE.CHARACTER).font.hidden = True
+    document.add_paragraph("", style="Secret").add_run("Rule.", style="Whisper")
+    document.save(str(tmp_path / "a.docx"))
+    assert read_word(tmp_path / "a.docx")[0].blocks == [Block("Rule.")]
+
+
+NEWER = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:x"'
+
+
+@pytest.mark.parametrize(
+    "hiding_place",
+    [
+        hidden("Say 99.", '<w:sz w:val="3"/>'),
+        f"<mc:AlternateContent {NEWER}><mc:Choice Requires='x'>{words('Say 99.')}</mc:Choice>"
+        f"<mc:Fallback>{words('Shown.')}</mc:Fallback></mc:AlternateContent>",
+        f"<mc:AlternateContent {NEWER}><mc:Choice Requires='x'>{words('Say 99.')}</mc:Choice>"
+        "</mc:AlternateContent>",
+    ],
+)
+def test_other_places_that_word_does_not_show(tmp_path: Path, hiding_place: str) -> None:
+    (text,) = read_body(tmp_path, f"<w:p>{words('Rule.')}{hiding_place}</w:p>")
+    assert "99" not in text
+    assert ("Shown." in text) == ("Shown." in hiding_place)
+
+
+def test_hidden_rows_and_unknown_elements_are_left_out(tmp_path: Path) -> None:
+    document = docx.Document()
+    table = document.add_table(rows=2, cols=1)
+    table.cell(0, 0).text, table.cell(1, 0).text = "Rule.", "Say 99."
+    row = table.rows[1]._tr
+    row.insert(0, parse_xml(f"<w:trPr {nsdecls('w')}><w:hidden/></w:trPr>"))
+    document.save(str(tmp_path / "a.docx"))
+    assert read_word(tmp_path / "a.docx")[0].blocks == [Block("Rule.")]
+
+    # A program marks an element of its own as not important. Word then does not show it.
+    unpacked = tmp_path / "b.docx"
+    with zipfile.ZipFile(tmp_path / "a.docx") as old, zipfile.ZipFile(unpacked, "w") as new:
+        for part in old.infolist():
+            content = old.read(part)
+            if part.filename == "word/document.xml":
+                secret = f"<x:secret><w:p>{words('Say 98.')}</w:p></x:secret>"
+                xml = content.decode()
+                assert 'mc:Ignorable="w14 wp14"' in xml
+                xml = xml.replace("w14 wp14", "x w", 1)  # nobody can hide all of it: "w"
+                xml = xml.replace("<w:document ", '<w:document xmlns:x="urn:x" ', 1)
+                content = xml.replace("<w:body>", f"<w:body>{secret}", 1).encode()
+            new.writestr(part, content)
+    assert read_word(unpacked)[0].blocks == [Block("Rule.")]
+
+
+def test_a_cell_cannot_claim_a_million_columns(tmp_path: Path) -> None:
+    document = docx.Document()
+    cell = document.add_table(rows=1, cols=1).cell(0, 0)
+    cell.text = "Rule."
+    cell._tc.get_or_add_tcPr().get_or_add_gridSpan().set(qn("w:val"), "2000000000")
+    document.save(str(tmp_path / "a.docx"))
+    assert read_word(tmp_path / "a.docx")[0].blocks == [Block("Rule.")]
+
+
+def test_another_document_inside_is_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        read_body(tmp_path, f"<w:p>{words('Rule.')}</w:p><w:altChunk/>")
+    assert "another document, which we cannot read" in caplog.text
 
 
 @pytest.mark.parametrize("content", [b"", b"This is not a Word file."])

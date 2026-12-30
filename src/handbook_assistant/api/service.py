@@ -98,7 +98,7 @@ class QuestionService:
     @contextmanager
     def _own_place(self, user: User) -> Iterator[None]:
         with self._one_change:
-            if self._asking[user.id] >= self._settings.questions_at_once_per_person:
+            if self._asking[user.id] >= self._settings.questions_per_person_at_once:
                 raise LimitError(
                     "Your earlier questions are still being answered.", WAIT_FOR_OWN_QUESTION
                 )
@@ -122,23 +122,27 @@ class QuestionService:
 
     def count_question(self, user: User) -> None:
         """Count a question. Raise LimitError when this person, or everybody, has asked enough."""
-        most, most_together = self._settings.questions_per_hour, self._settings.questions_per_day
-        reason = f"You have asked {most} questions in an hour, and more are not possible."
-        limits = [Limit("question", user.id, most, HOUR, reason)]
-        if most_together:
+        settings = self._settings
+        hour, day = settings.questions_per_person_per_hour, settings.questions_per_person_per_day
+        asked = "You have asked {} questions in {}, and more are not possible."
+        limits = [
+            Limit("question", user.id, hour, HOUR, asked.format(hour, "an hour")),
+            Limit("question in a day", user.id, day, DAY, asked.format(day, "a day")),
+        ]
+        if settings.questions_per_day:
             reason = "Today, the assistant has answered as many questions as it may."
-            limits.append(Limit("question", None, most_together, DAY, reason))
+            limits.append(Limit("question in a day", None, settings.questions_per_day, DAY, reason))
         self._count(limits)
 
     def count_conversation(self, user: User) -> None:
         """Count a new conversation. One without a question has no use, so the limit is the same."""
-        most = self._settings.questions_per_hour
+        most = self._settings.questions_per_person_per_hour
         reason = f"You have started {most} conversations in an hour, and more are not possible."
         self._count([Limit("conversation", user.id, most, HOUR, reason)])
 
     def count_upload(self, user: User) -> None:
         """Count an upload, also one that fails later."""
-        most = self._settings.uploads_per_hour
+        most = self._settings.uploads_per_person_per_hour
         reason = f"You have uploaded {most} documents in an hour, and more are not possible."
         self._count([Limit("upload", user.id, most, HOUR, reason)])
 

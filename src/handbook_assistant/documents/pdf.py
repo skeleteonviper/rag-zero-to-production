@@ -161,14 +161,18 @@ def _read_page(whole: Page, hidden_on: list[int]) -> list[Line]:
         Invisible or white letters stay: a scan with recognised text is made that way, and white is
         normal on a dark background.
         """
-        x0, top, x1, bottom = whole.bbox
-        inside = (
+        if item["object_type"] != "char":
+            return True
+        inside = all(
             item["x1"] > x0 and item["x0"] < x1 and item["bottom"] > top and item["top"] < bottom
+            for x0, top, x1, bottom in (whole.mediabox, whole.cropbox)
         )
-        return item["object_type"] != "char" or bool(inside and item["size"] >= SMALLEST_LETTERS)
+        # In a text that is turned, the height of a letter is in the other direction.
+        size = item["size"] if item["upright"] else max(item["width"], item["height"])
+        return bool(inside and size >= SMALLEST_LETTERS)
 
     page = whole.filter(is_visible)
-    if len(page.chars) < sum(not char["text"].isspace() for char in whole.chars):
+    if any(not char["text"].isspace() and not is_visible(char) for char in whole.chars):
         hidden_on.append(whole.page_number)
     found = []
     cells = []

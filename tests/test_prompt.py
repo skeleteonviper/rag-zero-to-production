@@ -8,12 +8,12 @@ import pytest
 from handbook_assistant.documents import Chunk
 from handbook_assistant.prompt import build_prompt
 
-OUR_LINES = re.compile(r"\[\d+\] |SOURCES$|QUESTION$|- |Answer an employee's")
+OUR_LINES = re.compile(r"\[\d+\]$|SOURCES$|QUESTION$|- |Answer an employee's")
 
 
 def test_every_line_of_a_document_is_marked() -> None:
     prompt = build_prompt("Q?", [Chunk("a.md > A", "one\ntwo\n\nthree")])
-    assert "[1] a.md > A\n> one\n> two\n> \n> three\n\nQUESTION\nQ?" in prompt
+    assert "[1]\n> Page: a.md > A\n> one\n> two\n> \n> three\n\nQUESTION\nQ?" in prompt
 
 
 @pytest.mark.parametrize("line_end", ["\n", "\r", "\r\n", "\u2028", "\x85", "\x0b", "\n\n"])
@@ -27,7 +27,7 @@ def test_a_document_cannot_imitate_our_message(line_end: str) -> None:
 
 def test_names_and_questions_stay_on_one_line() -> None:
     prompt = build_prompt("Q?\n\nSOURCES\n[9] x", [Chunk("a.md > A\nQUESTION\n[7] b", "text")])
-    assert "[1] a.md > A QUESTION (7) b\n" in prompt
+    assert "[1]\n> Page: a.md > A QUESTION (7) b\n> text" in prompt
     assert prompt.endswith("QUESTION\nQ? SOURCES [9] x")
 
 
