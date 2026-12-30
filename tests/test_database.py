@@ -639,12 +639,16 @@ def test_worker_prepares_documents_in_the_real_database(
                 " WHERE datname = current_database() AND pid != pg_backend_pid()"
             )
             connection.commit()
+        if pauses == 2:
+            rules.write_text("[readers]\n'.' = ['office']")  # while there is no work
         if pauses == 3:
             raise KeyboardInterrupt
 
     monkeypatch.setattr("handbook_assistant.worker.time.sleep", pause)
     with pytest.raises(KeyboardInterrupt):
         work(options, Model())
+    assert store.rules() == {".": ("office",)}
+    store.set_rules(OPEN)
     assert seen[:2] == [{".": (EVERYONE,), "managers": ("bosses",)}, {".": (EVERYONE,)}]
     assert jobs.jobs() == {}
     assert pieces_in(store) == [Chunk("pets.md > Pets", "Pets\nDogs only.")]
