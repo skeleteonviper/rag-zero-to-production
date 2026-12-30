@@ -14,9 +14,15 @@ LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 # It can stand in a list: "2. ```bash".
 FENCE = re.compile(r"\s*(?P<item>(?:[-*+]|\d+[.)])\s+)?(?P<signs>`{3,}|~{3,})(?P<language>[^`]*)")
 # A definition of a link to nowhere. People use it as a comment: "[//]: # (Do not forget Tom)".
-# The part in brackets can stand in the next line.
+# Each part of it can stand in the next line. Without brackets or quotes, a person sees the text.
+NEXT_LINE = r"\n(?![ \t]*\n)(?![^\[\n]{0,20}\[[^\]\n]*\]:)"  # not empty, and no new definition
 LINK_AS_COMMENT = re.compile(
-    r"^[ >*+-]{0,20}\[[^\]\n]*\]:[ \t]*(?:#|<#?>)(?:[ \t]|\n[ \t]*(?=[\"'(])).*$", re.MULTILINE
+    r"^(?:[ >*+-]|\d{1,9}[.)] ){0,20}\[[^\]\n]*\]:[ \t]*(?:\n[ \t>]*)?(?:#|<#?>)"
+    r"(?:[ \t]+|[ \t]*\n[ \t>]*)"
+    rf"(?:\((?:[^)\\\n]|\\.|{NEXT_LINE})*\)"
+    rf"|\"(?:[^\"\\\n]|\\.|{NEXT_LINE})*\""
+    rf"|'(?:[^'\\\n]|\\.|{NEXT_LINE})*')[ \t]*$",
+    re.MULTILINE,
 )
 HIDING_HTML = re.compile(
     r"<[a-z][^<>]{0,300}?(?:\shidden(?=[\s=>/])|display\s*:\s*none)", re.IGNORECASE
@@ -90,11 +96,14 @@ def _lines(text: str) -> list[tuple[re.Match[str] | None, bool, str]]:
     """Return each line, and say if it is a heading or part of an example with code."""
     lines = []
     fence = ""  # inside an example, "# " starts a comment and not a heading
+    is_in_list = False
     for line in text.splitlines():
+        if is_in_list and HEADING.fullmatch(line):
+            fence = ""  # a line that is not indented ends the list, and the example in it
         mark = FENCE.fullmatch(line)
         is_code = bool(fence or (mark and not mark["item"]))
         if mark and not fence:
-            fence = mark["signs"]
+            fence, is_in_list = mark["signs"], bool(mark["item"])
         elif (
             mark
             and not mark["item"]

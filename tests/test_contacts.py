@@ -39,6 +39,8 @@ from handbook_assistant.contacts import find_contacts, new_contacts
         "(+49) 30 1234567",
         "01-23-45-67-89",
         "01.23.45.67.89",
+        "http://[2001:db8::1]/login",
+        "http://[2001:db8::1]",
     ],
 )
 def test_contacts_are_found(address: str) -> None:
@@ -61,10 +63,14 @@ def test_dots_of_other_languages_are_dots(dot: str) -> None:
         "Open expenses.xlsx, report.csv, setup.exe, index.html or Node.js",
         "Until 01. 02. 2026 10:00, 1. 2. 2026 or 01.02.2026 10:00",
         "01-02-2026, 01.02.2026, 2026-12-30, 01/02/26 or 03/2026",
+        "01.02.2026-05.02.2026, 01/02/2026-05/02/2026, 01/02/26-05/02/26 or 01-06/2026",
+        "01.02.2026\u201305.02.2026, 01.\u201305.02.2026 or 01.02.\u201305.02.2026",
+        "01/02-05/02/2026 or 01.02.2026/02.02.2026",
         "0800-1700, 09.30 - 17.00 and 08:00 to 17:00",
         "2 500 000 euros, 0.38 euros, 10,000 or 1.5 hours",
         "VPN-821, P-14, 4711-0815-2222 and version 1.2.3",
         "The U.S. office and a.m. or p.m.",
+        "An address starts with www. or http:// there",
     ],
 )
 def test_other_texts_are_no_contacts(text: str) -> None:
@@ -101,6 +107,11 @@ def test_a_phone_number_with_other_lines_is_checked_too(line: str) -> None:
     assert new_contacts(f"Call 212{line}555{line}0147.", known) == []
     assert new_contacts(f"Call 212{line}555{line}9999.", known) == ["212-555-9999"]
     assert new_contacts(f"Call 0900 555{line}9999.", known) == ["0900 555-9999"]
+
+
+def test_the_whole_contact_is_found() -> None:
+    assert list(find_contacts("Call _0900 555 0147_ now.").values()) == ["0900 555 0147"]
+    assert list(find_contacts("See evil.example.net.2 there.").values()) == ["evil.example.net"]
 
 
 def test_a_small_difference_is_another_contact() -> None:

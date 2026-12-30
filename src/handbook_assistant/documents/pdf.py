@@ -175,7 +175,7 @@ def _read_page(whole: Page, hidden_on: list[int]) -> list[Line]:
         # In a text that is turned, the height of a letter is in the other direction.
         size = item["size"] if item["upright"] else max(item["width"], item["height"])
         # Some old programs write size 1, and make the letters large in another place. Then a
-        # letter is wider than its size, which never happens otherwise.
+        # letter is wider than its size, which is rare otherwise.
         is_small = size * unit < SMALLEST_LETTERS and item["width"] <= size * 1.2
         return bool(inside and not is_small)
 

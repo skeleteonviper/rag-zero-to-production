@@ -139,7 +139,7 @@ def _remove_hidden(document: Document, places: list[Any]) -> bool:
     copies = [copy for place in places for copy in _second_versions(place)]
     # Only text that a person would miss is worth a warning, and not the same text again.
     has_text = any(_text(element).strip() for element in hidden) or any(
-        _text(copy).split() != ([] if shown is None else _text(shown).split())
+        (words := _text(copy).split()) and words != ([] if shown is None else _text(shown).split())
         for copy, shown in copies
     )
     for element in (*hidden, *(copy for copy, _ in copies)):
@@ -258,14 +258,15 @@ def _second_versions(place: Any) -> Iterator[tuple[Any, Any]]:
 def _unknown_parts(place: Any) -> list[Any]:
     """Return what the file itself calls not important, and what Word does not know.
 
-    Word leaves it out. Every element may name such kinds of elements, but only for itself.
+    Word leaves it out. An element names such kinds only for itself and for what is inside it. We
+    leave them out everywhere, because Word would not show them in another place either.
     """
     kinds = {
         element.nsmap.get(name)
         for element in place.iter("*")
         for name in element.get(f"{COMPATIBILITY}Ignorable", "").split()
     } - {None, WORD, *KNOWN_BY_WORD}
-    return [element for kind in kinds for element in place.iter(f"{{{kind}}}*")]
+    return [element for element in place.iter("*") if element.tag[1:].partition("}")[0] in kinds]
 
 
 def _read(document: Document, all_notes: list[Any]) -> list[Section]:

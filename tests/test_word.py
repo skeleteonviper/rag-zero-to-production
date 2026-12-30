@@ -71,6 +71,12 @@ def words(text: str) -> str:
             "</mc:Fallback></mc:AlternateContent></w:r></w:p>",
             ["Box"],
         ),
+        (  # a small picture, such as a smile, which older versions of Word write as a letter
+            "<w:p><w:r><mc:AlternateContent><mc:Choice Requires='w16se'><w16se:symEx "
+            "xmlns:w16se='http://schemas.microsoft.com/office/word/2015/wordml/symex'/>"
+            f"</mc:Choice><mc:Fallback>{words('Hi')}</mc:Fallback></mc:AlternateContent></w:r></w:p>",
+            ["Hi"],
+        ),
     ],
 )
 def test_text_in_unusual_places(

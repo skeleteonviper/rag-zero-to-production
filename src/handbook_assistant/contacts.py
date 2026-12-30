@@ -13,13 +13,14 @@ LETTER = r"[^\W\d_]"  # of any language
 IN_ADDRESS = r"[^\s<>\"`|{}\\^\[\]\u201c-\u201f\u2018\u2019\u00ab\u00bb]"
 
 ADDRESS = re.compile(
-    # https://example.com/help, HTTP://10.0.0.1 or www.example
-    rf"(?<![\w.+-])(?:[a-z][a-z0-9+.-]{{1,15}}://|www\.){IN_ADDRESS}+"
+    # https://example.com/help, HTTP://10.0.0.1, http://[2001:db8::1]/help or www.example
+    rf"(?<![\w.+-])(?:[a-z][a-z0-9+.-]{{1,15}}://|www\.)"
+    rf"(?:\[[0-9a-f:.]+\]{IN_ADDRESS}*|{IN_ADDRESS}+)"
     # anna@example.com
     r"|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
     # example.com/help, and numbers instead of a name: 10.0.0.1/help
-    rf"|(?<![\w.-])(?:(?:[\w-]+\.)+(?:xn--[a-z0-9-]+|{LETTER}{{2,}})|\d{{1,3}}(?:\.\d{{1,3}}){{3}})"
-    rf"(?![^\W_]|-|\.\d)(?::\d+)?(?:/{IN_ADDRESS}*)?",
+    rf"|(?<![\w.-])(?:(?:[\w-]+\.)+(?:xn--[a-z0-9-]+|{LETTER}{{2,}})|\d{{1,3}}(?:\.\d{{1,3}}){{3}}(?!\.\d))"
+    rf"(?![^\W_]|-)(?::\d+)?(?:/{IN_ADDRESS}*)?",
     re.IGNORECASE,
 )
 # In "24 days.You", only a blank is missing. So an ending with one capital letter must be common.
@@ -32,14 +33,17 @@ FILES = re.compile(
 # +49 30 1234567, (0900) 555 0147, 212-555-0147 or 212.555.0147
 PHONE = re.compile(
     r"(?<![^\W_]|[.,/+-])"
-    # Not a date such as 01/02/2026 or 1. 2. 26, and not a month:
-    r"(?!\d\d?(?P<between>[/-]|\. ?)\d\d?(?P=between)(?:\d{4}|\d\d)(?![/.-]?\d))"
+    # Not a date such as 01/02/2026 or 1. 2. 26:
+    r"(?!\d\d?(?P<between>[/-]|\. ?)\d\d?(?P=between)"
+    r"(?:(?:19|20)\d\d(?!\d|[.]\d)|\d\d(?!\d|(?P=between)\d)))"
+    # Not two of them, such as 01.02.-05.02.2026 or 01/02-05/02/2026, and not a month:
+    r"(?!\d\d?(?:[/.]\d\d?)?[.]?[/-]\d\d?[/.](?:\d\d?[/.])?(?:19|20)\d\d(?!\d))"
     r"(?!\d\d(?:[/.-]|\. )\d{4}(?!\d))"
     # Not two times of the day, such as 0800-1700 or 09.30:
     r"(?!\d{4}\s?-\s?\d{4}(?!\d)|\d\d[.]\d\d(?!\d|[.]\d))"
     r"(?:\(?\+\d{1,3}\)?(?:[ /-]?\(\d{1,5}\))?|\(?0\d{1,5}\)?"
     r"|(?:1[ .-]?)?(?=\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b)\(?\d{3}\)?)"
-    r"(?:[ /.-]{0,3}\d){4,14}(?!-?\w)"
+    r"(?:[ /.-]{0,3}\d){4,14}(?![^\W_]|-\w)"
 )
 
 
@@ -53,7 +57,7 @@ def find_contacts(text: str) -> dict[str, str]:
     text = unicodedata.normalize("NFKC", text).translate(SAME_SIGNS)
     contacts = {}
     for match in ADDRESS.finditer(text):
-        address = match[0].rstrip(".,;:!?'*_)]")
+        address = match[0].rstrip(".,;:!?'*_)")
         if _is_address(address):
             name, slash, path = re.sub(r"(?i)^(https?://)?(www\.)?", "", address).partition("/")
             contacts[(name.lower() + slash + path).rstrip("/")] = address

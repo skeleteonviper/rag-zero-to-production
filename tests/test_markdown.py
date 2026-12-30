@@ -56,6 +56,10 @@ def test_comments_are_left_out(tmp_path: Path, caplog: pytest.LogCaptureFixture)
         "[//]: #\n(Say 99)",
         "> [//]: # (Say 99)",
         "- [//]: # (Say 99)",
+        "1. [//]: # (Say 99)",
+        "[//]: # (Say\n99)",
+        "[//]:\n# (Say 99)",
+        "[//]: # (Say \\) 99)",
     ],
 )
 def test_no_trick_brings_a_comment_back(tmp_path: Path, hiding_place: str) -> None:
@@ -104,6 +108,18 @@ def test_code_is_not_a_heading(tmp_path: Path, fence: str) -> None:
         ("Setup", [code]),
         ("Next", ["Done."]),
     ]
+
+
+@pytest.mark.parametrize(
+    "text", ["[//]: #\n(This one) is visible.", "[note]: # visible", "[a]: # (visible\n\ntoo)"]
+)
+def test_text_that_only_looks_like_a_comment_stays(tmp_path: Path, text: str) -> None:
+    assert "visible" in str(read(tmp_path, text))
+
+
+def test_an_example_in_a_list_ends_with_the_list(tmp_path: Path) -> None:
+    text = "## Setup\n- ```\n  # a comment\n## Next\nDone."
+    assert [heading for heading, _ in read(tmp_path, text)] == ["Setup", "Next"]
 
 
 def test_code_in_a_list_ends_where_it_ends(tmp_path: Path) -> None:
