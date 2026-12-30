@@ -40,6 +40,17 @@ jobs:
 
       - name: Install exactly the packages in uv.lock
         run: uv sync --locked
+      # GitHub gives us a different processor each time. Ollama has a version of its calculations for
+      # each kind, and they round a little differently, so the model can choose other words. We keep
+      # only the one that runs on all of them. Then two scores differ because of our change.
+      - name: Calculate in the same way on every processor
+        env:
+          OLLAMA: ${{ job.services.ollama.id }}
+        run: |
+          docker exec "$OLLAMA" sh -c '
+            cd /usr/lib/ollama && test -f libggml-cpu-haswell.so &&
+            find . -maxdepth 1 -name "libggml-cpu-*.so" ! -name "libggml-cpu-haswell.so" -delete &&
+            ls libggml-cpu-*'
       - name: Download the models
         run: |
           for model in embeddinggemma-2:270m qwen3.5:4b; do
