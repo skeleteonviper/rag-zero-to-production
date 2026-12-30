@@ -38,6 +38,12 @@ folder.addEventListener("change", () => {
 files.addEventListener("change", async () => {
   const chosen = [...files.files];
   if (!chosen.length) return;
+  if (!folder.value) {
+    // The list came again while the window with the files was open, and the folder was gone.
+    files.value = "";
+    notice.textContent = "Nothing was sent. Please choose a folder first.";
+    return;
+  }
   const wasHere = document.activeElement === files; // Safari does not select it after a click
   const target = folder.value; // all files go to the same folder, whatever happens in between
   sending = files.disabled = folder.disabled = true;

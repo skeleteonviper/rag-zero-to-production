@@ -64,6 +64,17 @@ def test_a_missing_folder_is_not_a_missing_rule(tmp_path: Path) -> None:
         read_rules(tmp_path / "network-drive")
 
 
+def test_a_folder_that_denies_access_does_not_stop_the_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def denied(path: Path) -> bool:
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr(Path, "is_dir", denied)
+    with pytest.raises(AccessRulesError, match="access denied"):
+        read_rules(tmp_path)
+
+
 def test_rules_written_by_an_old_windows_program(tmp_path: Path) -> None:
     (tmp_path / "access.toml").write_text("[readers]\na = ['b']", encoding="utf-8-sig")
     assert read_rules(tmp_path) == {"a": ("b",)}

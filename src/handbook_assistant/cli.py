@@ -143,7 +143,10 @@ def _run(options: argparse.Namespace) -> None:
             _load_rules(settings, store)
             _print_rules(store)
             if find_documents(settings.handbook_folder).keys() != store.documents().keys():
-                print("\nDocuments are new, moved or gone. To use them: uv run handbook ingest")
+                print(
+                    "\nSome documents are new, moved or gone, or could not be read. "
+                    "To bring them up to date: uv run handbook ingest"
+                )
             return
 
         embedding_model = create_embedding_model(settings, client)
