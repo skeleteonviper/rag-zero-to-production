@@ -48,12 +48,12 @@ Five small files, and no framework:
 | File | What it does |
 |---|---|
 | [index.html](../../src/handbook_assistant/api/page/index.html) | What is on the page. Start here |
-| [chat.css](../../src/handbook_assistant/api/page/chat.css) | How it looks, on light and dark screens |
+| [chat.css](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/chat.css) | How it looks, on light and dark screens |
 | [stream.js](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/stream.js) | Sends the question, and reads the events from [lesson 11](../11_api_with_streaming/README.md) one by one |
 | [chat.js](../../src/handbook_assistant/api/page/chat.js) | Shows each event on the page |
 | [icon.svg](../../src/handbook_assistant/api/page/icon.svg) | The small picture in the browser's tab |
 
-[chat_page.py](../../src/handbook_assistant/api/chat_page.py) delivers them from the same server as the API.
+[chat_page.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/chat_page.py) delivers them from the same server as the API.
 
 **Why no framework?** Tools like React are good for large pages with many parts. They also bring hundreds of packages and a build step, and all of that needs updates. Our page has one form and one list. The browser can do this by itself. If the page grows a lot one day, the API stays the same, and you can replace only the page.
 
