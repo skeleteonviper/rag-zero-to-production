@@ -159,7 +159,8 @@ class AnswerOut(BaseModel):
     outcome: Outcome = Field(
         description="answered: the answer names real pages. not found: the handbook does not say. "
         "unconfirmed: the model wrote something that we could not confirm, so we do not show it. "
-        "proposed: the person asked for a ticket or for leave, and it is prepared, but not sent"
+        "proposed: the person asked for a ticket or for leave, and it is prepared, but not sent. "
+        "unavailable: a model does not work at the moment, so there are only pages"
     )
     text: str
     pages: list[PageOut] = Field(
@@ -174,6 +175,9 @@ class AnswerOut(BaseModel):
     contacts: list[str] = Field(
         description="Web addresses, e-mail addresses and phone numbers in the answer. They are "
         "in the pages too, but a person should check them before using them"
+    )
+    is_limited: bool = Field(
+        description="True when only a part of the search worked, so a better page may be missing"
     )
     proposal: ProposalOut | None = Field(
         description="A ticket, only with the outcome proposed. Never create it without asking the "
@@ -203,6 +207,7 @@ class AnswerOut(BaseModel):
             unknown_numbers=answer.unknown_numbers,
             names_missing_page=answer.names_missing_source,
             contacts=answer.contacts,
+            is_limited=answer.is_limited,
             proposal=ProposalOut.from_proposal(answer.proposal) if answer.proposal else None,
             leave=LeaveProposalOut.from_proposal(answer.leave) if answer.leave else None,
         )
@@ -472,6 +477,9 @@ class PrivacyOut(BaseModel):
     leave_days: int | None = Field(
         description="A request for leave goes so long after its last day. Empty when there are none"
     )
+    answer_minutes: int = Field(
+        description="The server remembers answers for so long, without the person. 0 means: never"
+    )
     sent_to: list[str] = Field(
         description="Other computers that get the questions, and for a follow-up, a ticket or a "
         "request for leave also earlier ones, because a model runs there. Empty when all models "
@@ -497,6 +505,7 @@ class PrivacyOut(BaseModel):
             record_days=settings.keep_audit_days,
             ticket_days=settings.keep_tickets_days if tickets else None,
             leave_days=settings.keep_leave_days if leave else None,
+            answer_minutes=settings.answer_cache_minutes,
             sent_to=sorted(computers - set(THIS_COMPUTER)),
         )
 

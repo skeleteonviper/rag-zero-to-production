@@ -37,9 +37,10 @@ from api_support import (
     wait_until,
 )
 from handbook_assistant.api.service import QuestionService
+from handbook_assistant.cache import CachedEmbeddingModel
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import ModelError
-from support import FakeChatModel, FakeJobStore, filled_store
+from handbook_assistant.errors import DatabaseError, ModelError
+from support import FakeChatModel, FakeEmbeddingModel, FakeJobStore, filled_store
 
 OpenPage = Callable[[QuestionService], Page]
 
@@ -289,9 +290,9 @@ def test_stop_ends_the_waiting(chunks: list[Chunk], open_page: OpenPage) -> None
 
 @pytest.mark.browser
 def test_problems_and_warnings_are_shown(chunks: list[Chunk], open_page: OpenPage) -> None:
-    page = open_page(make_service(chunks, ModelError("private")))
+    page = open_page(make_service(chunks, DatabaseError("private")))
     ask(page)
-    expect(page.locator(".reply > .warning")).to_contain_text("cannot write an answer")
+    expect(page.locator(".reply > .warning")).to_contain_text("cannot be used right now")
     expect(page.get_by_text("private")).to_have_count(0)
 
     busy = make_service(chunks, questions_at_once=1)
@@ -765,6 +766,7 @@ def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPag
         "record_days": 365,
         "ticket_days": None,
         "leave_days": None,
+        "answer_minutes": 60,
         "sent_to": ["api.openai.com"],
     }
     page.route("**/api/v1/me/privacy", lambda route: route.fulfill(json=kept))
@@ -782,7 +784,10 @@ def test_the_page_with_personal_data_on_a_small_phone(
     page.emulate_media(color_scheme=scheme)
     page.set_viewport_size({"width": 320, "height": 490})
     page.goto(f"{page.url}privacy")
-    expect(page.locator("#things li")).to_have_count(6)
+    expect(page.locator("#things li")).to_have_count(7)
+    expect(page.locator("#things")).to_contain_text(
+        "After at most 60 minutes, they are no longer used"
+    )
     check_for_everybody(page)
 
 
@@ -1323,10 +1328,34 @@ def test_only_an_answer_that_we_keep_can_be_rated(
 
 
 @pytest.mark.browser
+def test_without_the_model_the_page_still_helps(chunks: list[Chunk], open_page: OpenPage) -> None:
+    class NoEmbeddings(FakeEmbeddingModel):
+        def embed_question(self, question: str) -> list[float]:
+            raise ModelError("private")
+
+    model = FakeChatModel(ModelError("private"))
+    service = make_service(chunks, model)
+    service._embedding_model = CachedEmbeddingModel(NoEmbeddings(), 0)
+    page = open_page(service)
+    ask(page)
+    expect(page.locator(".answer")).to_contain_text("These pages may already help you")
+    expect(page.locator(".reply > .warning")).to_contain_text("a part of the search")
+    expect(page.get_by_text("Closest pages")).to_be_visible()
+    expect(page.locator(".rating")).to_have_count(0)
+
+    # When the model is back, the same question gets an answer, and only this one is kept.
+    model._answer = "On Fridays [1]"
+    ask(page)
+    expect(page.locator(".answer").last).to_contain_text("On Fridays")
+    page.reload()
+    expect(page.locator(".answer")).to_have_count(1)
+
+
+@pytest.mark.browser
 def test_a_failure_shows_the_number_of_the_request(
     chunks: list[Chunk], open_page: OpenPage
 ) -> None:
-    page = open_page(make_service(chunks, ModelError("The model is gone")))
+    page = open_page(make_service(chunks, DatabaseError("The database is gone")))
     with page.expect_response("**/answers/stream") as reply:
         ask(page)
     number = reply.value.headers["handbook-request"]

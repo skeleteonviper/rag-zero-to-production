@@ -65,6 +65,8 @@ uv run handbook work
 
 **To see what is slow, broken or not helpful,** each answer can be rated, `uv run handbook ratings` shows the answers that did not help, and optional programs draw measurements and raise alerts ([lesson 21](lessons/21_monitoring_and_feedback/README.md)).
 
+**When a model is down,** people still get the pages that fit best, and answers that somebody has asked for in the last hour ([lesson 22](lessons/22_reliability_and_caching/README.md)).
+
 http://localhost:8000/docs describes the web API behind the pages.
 
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
@@ -163,7 +165,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 20 | [Approvals and several steps](lessons/20_approvals/README.md) | Some requests need more than one step, or a manager's yes | Done |
 | | **Part 6: Run it for real** | | |
 | 21 | [Monitoring and feedback](lessons/21_monitoring_and_feedback/README.md) | You cannot see what is wrong, slow or unhelpful | Done |
-| 22 | Reliability and caching | The model is slow or down | |
+| 22 | [Reliability and caching](lessons/22_reliability_and_caching/README.md) | The model is slow or down | Done |
 | 23 | Docker and deployment | It only runs on your machine | |
 | 24 | Safe releases | A bad change or unsafe package reaches users | |
 | 25 | Backups and incident guide | Something breaks and nobody knows what to do | |

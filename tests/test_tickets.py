@@ -156,8 +156,7 @@ def test_asking_for_a_ticket_creates_nothing(chunks: list[Chunk], address: str) 
 def test_a_model_that_does_not_answer_is_not_asked_twice(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", ModelUnavailableError("too slow"))
     reply = visit(make_service(chunks, model)).post("/api/v1/answers", json={"question": REQUEST})
-    assert reply.status_code == 503
-    assert model.prompts == []
+    assert (reply.json()["outcome"], model.prompts) == ("unavailable", [])
 
 
 def test_the_closest_pages_fit_the_ticket(chunks: list[Chunk]) -> None:

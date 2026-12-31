@@ -75,6 +75,14 @@ async function show() {
               "others, they see your name and your reason.",
           ]
         : []),
+      ...(kept.answer_minutes
+        ? [
+            "For a short time, the server also remembers answers, to give them again at once when " +
+              "somebody asks the same. It does not remember who has asked. After at most " +
+              `${kept.answer_minutes === 1 ? "one minute" : `${kept.answer_minutes} minutes`}, ` +
+              "they are no longer used. This is also true for the answers in a conversation that you delete.",
+          ]
+        : []),
       "How often you ask in an hour and in a day, because there are limits.",
     ].map((text) => element("li", "", text)),
   );

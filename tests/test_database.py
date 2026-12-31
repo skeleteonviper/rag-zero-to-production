@@ -205,6 +205,21 @@ def test_codes_are_found_however_people_write_them(
     assert find_words(store, question.format(code), "english", limit=1) == pieces[1:]
 
 
+def test_when_nothing_else_works_one_common_word_is_enough(
+    connection: psycopg.Connection,
+) -> None:
+    store = PostgresChunkStore(connection)
+    pieces = [Chunk("dogs", "Dogs may come on Fridays."), Chunk("tea", "We have tea and coffee.")]
+    store.replace("help.md", DOCUMENT, pieces, [[1.0, 0.0]] * 2, "english")
+    question = "Yesterday somebody at reception told me to ask you about visitors, badges and dogs"
+    handbook = store.read_as(GUEST)
+    assert handbook.find_words(question, "english", 3) == []
+    (found,) = handbook.find_words(question, "english", 3, any_word=True)
+    assert found.chunk == pieces[0]
+    # It must still share a word.
+    assert handbook.find_words("Where can I park?", "english", 3, any_word=True) == []
+
+
 def test_only_the_first_codes_of_a_very_long_question_count(
     connection: psycopg.Connection,
 ) -> None:

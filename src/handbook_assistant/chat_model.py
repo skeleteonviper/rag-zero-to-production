@@ -12,7 +12,7 @@ from typing import Any, Protocol
 import httpx
 
 from handbook_assistant.errors import ModelError
-from handbook_assistant.model_service import key_header, post_json
+from handbook_assistant.model_service import ModelService, key_header
 from handbook_assistant.settings import Settings
 
 # The most text that a model may write per answer, about 1,500 words. Claude's service requires a
@@ -57,7 +57,7 @@ class OpenAIStyleModel:
 
     def __init__(self, settings: Settings, client: httpx.Client) -> None:
         self._url = f"{settings.model_url}/chat/completions"
-        self._client = client
+        self._service = ModelService(client, "MODEL")
         self._headers = key_header(settings.model_api_key.get_secret_value())
         self._options: dict[str, Any] = {"model": settings.model_name}
         if settings.model_provider == "ollama":
@@ -74,7 +74,7 @@ class OpenAIStyleModel:
     def reply(self, prompt: str) -> str:
         """Ask the model and return its answer."""
         body = {**self._options, "messages": [{"role": "user", "content": prompt}]}
-        data = post_json(self._client, self._url, self._headers, body, "MODEL")
+        data = self._service.post(self._url, self._headers, body)
         try:
             choice = data["choices"][0]
             return _usable(choice["message"]["content"], choice.get("finish_reason") == "length")
@@ -89,7 +89,7 @@ class OpenAIStyleModel:
             "messages": [{"role": "user", "content": prompt}],
             "tools": [{"type": "function", "function": function}],
         }
-        data = post_json(self._client, self._url, self._headers, body, "MODEL")
+        data = self._service.post(self._url, self._headers, body)
         try:
             choice = data["choices"][0]
             calls = [call["function"] for call in choice["message"].get("tool_calls") or []]
@@ -104,7 +104,7 @@ class AnthropicModel:
 
     def __init__(self, settings: Settings, client: httpx.Client) -> None:
         self._url = f"{settings.model_url}/v1/messages"
-        self._client = client
+        self._service = ModelService(client, "MODEL")
         self._name = settings.model_name
         self._headers = {
             "x-api-key": settings.model_api_key.get_secret_value(),
@@ -118,7 +118,7 @@ class AnthropicModel:
             "max_tokens": MAX_ANSWER_TOKENS,
             "messages": [{"role": "user", "content": prompt}],
         }
-        data = post_json(self._client, self._url, self._headers, body, "MODEL")
+        data = self._service.post(self._url, self._headers, body)
         try:
             # The reply is a list of blocks. Only the "text" ones are the answer.
             blocks = [block["text"] for block in data["content"] if block["type"] == "text"]
@@ -136,7 +136,7 @@ class AnthropicModel:
                 {"name": tool.name, "description": tool.description, "input_schema": tool.schema}
             ],
         }
-        data = post_json(self._client, self._url, self._headers, body, "MODEL")
+        data = self._service.post(self._url, self._headers, body)
         try:
             chosen = [
                 block["input"]

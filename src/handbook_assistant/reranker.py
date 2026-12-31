@@ -12,7 +12,7 @@ from typing import Any, Protocol
 import httpx
 
 from handbook_assistant.errors import ModelError
-from handbook_assistant.model_service import key_header, post_json
+from handbook_assistant.model_service import ModelService, key_header
 from handbook_assistant.settings import Settings
 
 
@@ -69,7 +69,10 @@ class LocalReranker:
 
     def score(self, question: str, texts: list[str]) -> list[float]:
         """Return one number per text, in the same order. Higher means a better answer."""
-        return [float(score) for score in self._model.rerank(question, texts)]
+        try:
+            return [float(score) for score in self._model.rerank(question, texts)]
+        except Exception as error:  # the library passes on many kinds of errors
+            raise ModelError(f"The local reranker failed ({type(error).__name__}).") from None
 
 
 class HostedReranker:
@@ -77,14 +80,14 @@ class HostedReranker:
 
     def __init__(self, settings: Settings, client: httpx.Client) -> None:
         self._url = f"{settings.reranker_url}/rerank"
-        self._client = client
+        self._service = ModelService(client, "RERANKER")
         self._name = settings.reranker_name
         self._headers = key_header(settings.reranker_api_key.get_secret_value())
 
     def score(self, question: str, texts: list[str]) -> list[float]:
         """Return one number per text, in the same order. Higher means a better answer."""
         body = {"model": self._name, "query": question, "documents": texts, "top_n": len(texts)}
-        data = post_json(self._client, self._url, self._headers, body, "RERANKER")
+        data = self._service.post(self._url, self._headers, body)
         try:
             # The service sends the best one first. "index" says which text it was.
             scores = {item["index"]: float(item["relevance_score"]) for item in data["results"]}

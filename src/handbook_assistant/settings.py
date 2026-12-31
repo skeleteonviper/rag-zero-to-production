@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     model_url: str = ""
     model_reasoning_effort: Literal["", "none", "minimal", "low", "medium", "high"] = ""
     model_timeout_seconds: float = Field(default=300, gt=0)  # for all models
+    answer_cache_minutes: int = Field(default=60, ge=0, le=1440)  # 0 means: remember nothing
 
     # The model that search uses to understand meaning. It may run somewhere else.
     embedding_model_provider: Literal["ollama", "openai"] = "ollama"

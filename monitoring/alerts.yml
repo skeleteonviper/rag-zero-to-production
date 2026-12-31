@@ -33,6 +33,17 @@ groups:
             See "Problems" on the dashboard. "model" is the answer model or the embedding model,
             "storage" is the database, and "mistake" is an error in our code.
 
+      - alert: ModelPaused
+        expr: last_over_time(handbook_model_paused[5m]) == 1
+        for: 3m
+        labels: { severity: urgent }
+        annotations:
+          summary: >-
+            The {{ $labels.model }} has failed for minutes. People get less help than usual.
+          action: >-
+            Does its service run? Without the "model", people see only pages. Without the
+            "embedding_model", search knows only words. Without the "reranker", the order is worse.
+
       - alert: TooBusy
         expr: sum(increase(handbook_problems_total{kind="busy"}[15m])) >= 10
         labels: { severity: soon }

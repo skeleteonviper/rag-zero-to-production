@@ -211,12 +211,15 @@ def create_app(
         When the person asks for a ticket, the outcome is `proposed`. Nothing has been created yet:
         show the ticket in `proposal` to the person, and send it to `/api/v1/tickets/{id}` only when
         they agree. In the same way, `leave` is for `/api/v1/leave/{id}`.
+
+        While the answer model does not work, the outcome is `unavailable`, with the pages that fit
+        best. This is no error for the person, so the status is still 200.
         """
         understood = service.understand(user, asked.conversation_id, asked.question)
-        matches = service.search(user, understood)
-        answer = service.answer(understood, matches, asked.question)
+        found = service.search(user, understood)
+        answer = service.answer(understood, found, asked.question)
         answer_id = service.remember(
-            user, asked.conversation_id, asked.question, understood, matches, answer
+            user, asked.conversation_id, asked.question, understood, found, answer
         )
         return AnswerOut.from_answer(understood.question, answer, answer_id)
 
@@ -240,19 +243,19 @@ def create_app(
             understood = service.understand(user, asked.conversation_id, asked.question)
             question = understood.question
             yield ServerSentEvent(event="question", data=QuestionOut(understood_as=question))
-            matches = service.search(user, understood)
+            found = service.search(user, understood)
             pages = [
                 PageOut.from_source(Source(number, match.chunk))
-                for number, match in enumerate(matches, 1)
+                for number, match in enumerate(found.matches, 1)
             ]
             yield ServerSentEvent(event="pages", data=pages)
             # We do not send the words while the model writes them. We only know at the end if the
             # answer passes our check, and nobody can forget what they have already read.
-            answer = service.answer(understood, matches, asked.question)
+            answer = service.answer(understood, found, asked.question)
             # Before we send it: a person who left while the model was writing finds the answer
             # when they come back.
             answer_id = service.remember(
-                user, asked.conversation_id, asked.question, understood, matches, answer
+                user, asked.conversation_id, asked.question, understood, found, answer
             )
             done = AnswerOut.from_answer(question, answer, answer_id)
             yield ServerSentEvent(event="answer", data=done)

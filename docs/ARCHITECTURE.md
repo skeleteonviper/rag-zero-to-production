@@ -95,6 +95,17 @@ And people say if an answer helped. Their rating belongs to the answer, and is d
 the team: handbook ratings --as-questions  ->  a person completes them  ->  data/evaluation/questions.toml
 ```
 
+Models fail now and then, and people should still get as much help as possible. The server does this in three steps, and each one is measured:
+
+```
+cache.py          has somebody asked this before?  ->  the same answer, without the model
+model_service.py  try again if it was only a moment. After three failures in a row, a pause of 30 seconds
+api/service.py    help with what still works:
+                    no answer model     ->  the pages that fit best
+                    no embedding model  ->  search only by words, and say so
+                    no reranker         ->  the order from before
+```
+
 ## Folders
 
 | Folder | Contents |
@@ -134,7 +145,8 @@ the team: handbook ratings --as-questions  ->  a person completes them  ->  data
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
 | `prompt.py` | Step 3: write the instructions for the model |
 | `chat_model.py` | Step 4: let a model write the answer, or choose a tool and fill in its fields |
-| `model_service.py` | Send a request to a model provider, and explain failures |
+| `model_service.py` | Send a request to a model provider. Try again after a short failure, leave a broken service alone for a while, and explain failures |
+| `cache.py` | Remember answers and the embeddings of questions for a while, so that a model does not do the same work twice |
 | `contacts.py` | Find web addresses, e-mail addresses and phone numbers in a text |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source or with an invented address, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
@@ -205,3 +217,5 @@ the team: handbook ratings --as-questions  ->  a person completes them  ->  data
 20. **A process with several steps lives in the database, not in a conversation.** Each step checks again who may do it. The database checks if the step still fits, and makes the change, in one transaction. So nobody can come in between. A model has no part in a decision, and nobody decides about their own request.
 21. **Measurements and traces never say anything about a person.** Other programs keep them, and many people see them. So a label comes from a short, fixed list: the pattern of an address and never the address, the kind of an error and never its text.
 22. **Every alert has a test, and says what to do.** A rule with a wrong name gives no error, it is only silent. So a test compares the names in `monitoring/` with what the server really measures.
+23. **Less help is better than none, but it must say so.** When a model fails, a person gets what still works, and a sentence about what is missing. "I could not find that" is only allowed after a complete search. The commands and the exam never do this: they stop with an error, because a hidden failure would look like a bad score.
+24. **Try again only what is quick and does no harm.** Asking a model twice changes nothing. After a long wait, nobody waits a second time. And whatever we remember has a key with everything that it depends on, so that nobody gets an answer from a page that they may not read.

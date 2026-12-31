@@ -12,9 +12,9 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from handbook_assistant.access import folder_of
-from handbook_assistant.answer_check import Answer, LeaveProposal, Proposal
+from handbook_assistant.answer_check import Answer, LeaveProposal, Outcome, Proposal
 from handbook_assistant.api.leave_desk import LeaveDesk
-from handbook_assistant.assistant import write_answer
+from handbook_assistant.assistant import only_pages, write_answer
 from handbook_assistant.audit_store import (
     ABOUT_DOCUMENTS,
     Action,
@@ -22,6 +22,7 @@ from handbook_assistant.audit_store import (
     Event,
     borrow_audit_store,
 )
+from handbook_assistant.cache import Cache, CachedEmbeddingModel
 from handbook_assistant.chat_model import ChatModel, create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, borrow_chunk_store
 from handbook_assistant.conversation_store import (
@@ -38,6 +39,7 @@ from handbook_assistant.errors import (
     DatabaseError,
     HelpDeskOnlyError,
     LimitError,
+    ModelError,
     NoHelpDeskError,
     UnknownConversationError,
 )
@@ -46,10 +48,10 @@ from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.leave_proposal import show_leave
 from handbook_assistant.leave_store import LeaveRequest, LeaveStore, borrow_leave_store
 from handbook_assistant.model_service import open_client
-from handbook_assistant.monitoring import ANSWERS, step
+from handbook_assistant.monitoring import ANSWERS, PROBLEMS, step
 from handbook_assistant.prompt import one_line
 from handbook_assistant.reranker import Reranker, create_reranker
-from handbook_assistant.search import HandbookSearch, Match, check_searchable
+from handbook_assistant.search import HandbookSearch, Match, SearchResult, check_searchable
 from handbook_assistant.session_store import Person, SessionStore, User, borrow_session_store
 from handbook_assistant.settings import Settings, split_names
 from handbook_assistant.ticket_proposal import MESSAGES_TO_READ, propose_ticket, show_proposal
@@ -80,6 +82,8 @@ class Understood:
     # Or it was no question, but a request for a ticket or for leave. Then it waits for the person.
     proposal: Proposal | None = None
     leave: LeaveProposal | None = None
+    # The answer model has failed already, so there is no use in asking it again for the answer.
+    has_failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,9 +128,10 @@ class QuestionService:
         self.leave = LeaveDesk(
             settings, borrow_leave, chat_model, self._count_leave_request, self.record
         )
-        self._embedding_model = embedding_model
+        self._embedding_model = CachedEmbeddingModel(embedding_model, settings.answer_cache_minutes)
         self._reranker = reranker
         self._chat_model = chat_model
+        self._answers = Cache[str]("answer", settings.answer_cache_minutes)
         self._free_places = threading.BoundedSemaphore(settings.questions_at_once)
         self._asking: Counter[UUID] = Counter()  # how many questions each person has right now
         self._one_change = threading.Lock()
@@ -334,8 +339,12 @@ class QuestionService:
 
         Somebody who asks for an action has no question, so there is nothing to complete.
         """
-        with step("understand"):
-            return self._understand(user, conversation_id, question)
+        try:
+            with step("understand"):
+                return self._understand(user, conversation_id, question)
+        except ModelError as error:
+            _report(error)
+            return Understood(question, has_failed=True)
 
     def _understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
         if prepared := self._prepare(user, conversation_id, question):
@@ -357,17 +366,18 @@ class QuestionService:
         conversation_id: UUID | None,
         typed: str,
         understood: Understood,
-        matches: list[Match],
+        found: SearchResult,
         answer: Answer,
     ) -> UUID | None:
         """At the end: keep the answer, if the question belongs to a conversation.
 
         Returns the id of the answer. Without one, nobody can rate it.
         """
-        if conversation_id is None:
+        # "I cannot answer at the moment" is wrong tomorrow, and helps with no later question.
+        if conversation_id is None or answer.outcome is Outcome.UNAVAILABLE:
             return None
         # All pieces that the model got, not only those that the answer names.
-        folders = understood.folders | {match.folder for match in matches}
+        folders = understood.folders | {match.folder for match in found.matches}
         exchange = StoredExchange(typed, understood.question, answer, folders)
         try:
             with self._borrow_conversations() as store:
@@ -385,7 +395,7 @@ class QuestionService:
         with self._borrow_conversations() as store:
             return store.count_ratings()
 
-    def search(self, user: User, understood: Understood) -> list[Match]:
+    def search(self, user: User, understood: Understood) -> SearchResult:
         """Step 2: find the pieces that fit the question best, among those that they may read.
 
         For a ticket we search for its title, because "Please open a ticket for it" finds nothing.
@@ -399,26 +409,41 @@ class QuestionService:
             )
             proposal = understood.proposal
             wanted = proposal.title if proposal else understood.question
-            matches = search.search(wanted, self._settings.search_limit)
-        if matches:
-            self.record(user, Action.SAW, *sorted({match.document for match in matches}))
-        return matches
+            found = search.search_anyway(wanted, self._settings.search_limit)
+        if found.matches:
+            self.record(user, Action.SAW, *sorted({match.document for match in found.matches}))
+        return found
 
-    def answer(self, understood: Understood, matches: list[Match], typed: str) -> Answer:
+    def answer(self, understood: Understood, found: SearchResult, typed: str) -> Answer:
         """Steps 3 and 4: let the model answer, then check it. What we have prepared needs none.
+
+        If the model does not work, the person gets the pages that we found.
 
         This takes much longer than the search and needs no database. So the connection is
         already free again, and others can search in the meantime.
         """
+        matches = found.matches
         if understood.proposal:
             answer = show_proposal(understood.proposal, [match.chunk for match in matches])
         elif understood.leave:
             answer = show_leave(understood.leave, [match.chunk for match in matches])
+        elif understood.has_failed:
+            answer = only_pages(matches)
         else:
-            with step("answer"):
-                answer = write_answer(self._chat_model, understood.question, matches, typed)
+            answer = self._write_answer(understood.question, matches, typed)
+        if found.is_limited and answer.outcome is Outcome.NOT_FOUND:
+            # "I could not find that in the handbook" would be wrong: we have not really looked.
+            answer = only_pages(matches)
+        answer = replace(answer, is_limited=found.is_limited)
         ANSWERS.labels(answer.outcome.value).inc()
         return answer
+
+    def _write_answer(self, question: str, matches: list[Match], typed: str) -> Answer:
+        try:
+            return write_answer(self._chat_model, question, matches, typed, self._answers)
+        except ModelError as error:
+            _report(error)
+            return only_pages(matches)
 
     def check_ready(self) -> None:
         """Raise an error when we could not do everything that needs the database."""
@@ -436,6 +461,12 @@ class QuestionService:
             tickets.check_ready()
         self.leave.check_ready()
         self.library.check_ready()
+
+
+def _report(error: ModelError) -> None:
+    """Count it and write it down. The person gets pages and no error, but we must know."""
+    PROBLEMS.labels("model").inc()
+    log.error("The answer model failed, so a person gets only pages: %s", error)
 
 
 def _as_seen_today(event: Event, readable: Collection[str]) -> Event:
