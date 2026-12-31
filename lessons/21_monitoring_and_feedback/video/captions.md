@@ -69,11 +69,11 @@ Further down, one graph shows how long each step takes, and another one the sign
 
 ## Where does the time go?
 
-**1:12 Almost all of it is the model.**
+**1:12 Most of it is the model.**
 
-Voice: And this is one question, step by step. The search takes a moment. Almost all of the time, we wait for the model.
+Voice: And this is one question, step by step. The search takes 13 seconds. Most of the time, we wait for the model.
 
-A trace of one question: the search is short, and the answer of the model takes almost all of the time.
+A trace of one question: the search is short, and the answer of the model takes most of the time.
 
 ## Did this answer help you?
 
@@ -85,7 +85,7 @@ Below an answer is a form: what was wrong, and what would be right.
 
 ## Who will read it?
 
-**1:29 The person knows who reads it.**
+**1:30 The person knows who reads it.**
 
 Voice: The form says who will read it. Then a person of the team turns it into a new question for our exam. So the same mistake cannot come back unnoticed.
 
@@ -113,13 +113,13 @@ Voice: And we test each rule with invented numbers. A rule with a wrong name giv
 
 ## What to remember
 
-**2:02 Measure each step.**
+**2:03 Measure each step.**
 
 Voice: Remember: measure each step, and you know where to look.
 
 "Measure each step: then you know where to look"
 
-**2:07 Keep people out of the numbers.**
+**2:08 Keep people out of the numbers.**
 
 Voice: Keep people out of the measurements.
 

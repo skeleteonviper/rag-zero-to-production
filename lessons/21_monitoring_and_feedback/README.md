@@ -208,7 +208,7 @@ Open http://localhost:8000, sign in as `ben@example.com` with the password `try-
 
 **http://127.0.0.1:16686 shows the traces.** Choose the **Service** `handbook-assistant` and the **Span Name** `POST /api/v1/answers/stream`, press **Find Traces**, and open one:
 
-![One question in Jaeger: understand, search with its three parts, and the answer, which takes almost all of the time](trace.png)
+![One question in Jaeger: understand, search with its three parts, and the answer, which takes most of the time](trace.png)
 
 **http://127.0.0.1:9090/alerts shows the alerts.**
 
@@ -244,9 +244,9 @@ Take `TRACES_URL` out of `.env` again, or the server writes to the log that nobo
 
 And while the model kept this laptop busy, Prometheus missed a measurement now and then. Each time, the ten minutes of `WorkerDown` began again, so the alert came much too late. On a busy server, it might never come. Now the rules use the last number that they know.
 
-**Two reviewers read everything.** Both found the same two mistakes, which no test had seen:
+**Two AI agents reviewed everything.** Both found the same two mistakes, which no test had seen:
 
-- Without a database, the page with the measurements needed 20 seconds, because it waited for it twice. Prometheus waits only 10. So it would have said "the server is down", and somebody would have looked in the wrong place. Our test used a database that fails at once, but a real one lets you wait. Now the page stops after the first attempt.
+- Without a database, the page with the measurements needed 20 seconds, because it waited for it twice. Prometheus waited only 10. So it would have said "the server is down", and somebody would have looked in the wrong place. Our test used a database that fails at once, but a real one lets you wait. Now the page stops after the first attempt, and Prometheus waits for up to 20 seconds.
 - If a reply broke off in the middle, the text of the error got into the trace. This text can repeat a question. Now only the kind of the error is there.
 
 After the repair, we switched the database off for real, for six minutes. The page answered within 5 to 14 seconds, and `NotReady` came after five and a half minutes. When the database was back, people could ask again, without a restart of the server.
