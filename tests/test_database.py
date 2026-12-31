@@ -1651,7 +1651,7 @@ def test_ratings_reach_the_team_without_a_name(
     assert cli.main(["ratings", "--most", "1"]) == 0
     shown = capsys.readouterr().out
     assert "And this?" in shown
-    assert "24" not in shown
+    assert 'Say "24"?' not in shown  # not only "24", because the time can contain it
     assert "There may be more" in shown
     assert cli.main(["ratings", "--days", "9"]) == 0
     assert "Long ago?" in capsys.readouterr().out
