@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
+from contextlib import closing
 from uuid import UUID
 
 from handbook_assistant.access import EVERYONE, Reader, folder_of, read_rules
@@ -14,6 +15,8 @@ from handbook_assistant.audit_store import open_audit_store
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
 from handbook_assistant.conversation_store import UnhelpfulAnswer, open_conversation_store
+from handbook_assistant.database import connect
+from handbook_assistant.database_accounts import set_accounts
 from handbook_assistant.documents import ReadingProcess, find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
@@ -68,6 +71,11 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     )
 
     commands.add_parser("access", help="use the rules in access.toml, and show who may read what")
+
+    commands.add_parser(
+        "accounts",
+        help="give the server and the worker their own limited accounts in the database",
+    )
 
     commands.add_parser(
         "work", help="prepare uploaded documents in the background, and delete what is too old"
@@ -164,6 +172,11 @@ def _run(options: argparse.Namespace) -> None:
             work(settings, create_embedding_model(settings, client))
         return
 
+    if options.command == "accounts":
+        with closing(connect(settings)) as connection:
+            set_accounts(connection, settings)
+        print("The accounts of the server and the worker are up to date.")
+        return
     if options.command == "audit":
         _print_audit(settings, options)
         return

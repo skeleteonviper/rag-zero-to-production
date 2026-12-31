@@ -1,0 +1,9 @@
+# Only what is named here gets to the build. So a secret file can never end up in an image by
+# accident, also not one that somebody creates next year.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+**/__pycache__

@@ -3,7 +3,9 @@
 #
 # Everybody can read this file, so these passwords and the secret protect nothing. The application
 # refuses them when other computers can open the page.
-issuer: http://127.0.0.1:5556/dex
+#
+# The program fills in LOGIN_ADDRESS at the start. It is only set in deploy/try.yaml.
+issuer: '{{ getenv "LOGIN_ADDRESS" "http://127.0.0.1:5556/dex" }}'
 storage:
   type: memory # forget everything at a restart
 web:
@@ -20,11 +22,13 @@ staticClients:
     name: Handbook assistant
     secret: only-for-this-computer
     # Dex sends people back only to these addresses. The second one is for a copy next to the first,
-    # and the third one for our tests. "handbook serve --port 9000" needs another line here.
+    # the third one for our tests, and the last one for deploy/try.yaml. "handbook serve --port 9000"
+    # needs another line here.
     redirectURIs:
       - http://localhost:8000/login/callback
       - http://localhost:8001/login/callback
       - http://localhost:8002/login/callback
+      - https://handbook.localhost/login/callback
 
 # Four people to try it with. All have the password: try-the-handbook
 enablePasswordDB: true

@@ -1,4 +1,4 @@
-"""The guard in front of every address: who is asking, and does the request come from our page?
+"""The guard in front of every address: who is asking, how often, and does it come from our page?
 
 Everything needs a login, except the few addresses in PUBLIC. So a new address is protected from
 its first day, also when somebody forgets to think about it.
@@ -13,7 +13,8 @@ from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from handbook_assistant.api.problems import describe, reply
+from handbook_assistant.api.pace import Pace, place_of
+from handbook_assistant.api.problems import refuse
 from handbook_assistant.errors import (
     AnotherPersonError,
     ForeignRequestError,
@@ -62,12 +63,19 @@ class Guard:
     """Looks at each request before the application does."""
 
     def __init__(
-        self, app: ASGIApp, find_user: Callable[[str, bool], User | None], public_url: str
+        self,
+        app: ASGIApp,
+        find_user: Callable[[str, bool], User | None],
+        public_url: str,
+        most_per_person: int,
+        most_per_address: int,
     ) -> None:
         self._app = app
         self._find_user = find_user
         self._public_url = public_url
         self._cookie = cookie_name(public_url)
+        self._people = Pace(most_per_person)
+        self._addresses = Pace(most_per_address)
         self._lookups = anyio.CapacityLimiter(LOOKUPS_AT_ONCE)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -80,9 +88,17 @@ class Guard:
         try:
             if request.method not in READING:
                 self._check_sender(request)
-            is_public = path in PUBLIC or path.startswith(PUBLIC_FILES)
-            if not is_public:
-                request.state.user = await self._ask_who_it_is(request)
+            if path in PUBLIC:
+                self._count_address(request)
+            elif not path.startswith(PUBLIC_FILES):
+                # First we look who it is. So a flood from the same office does not stop the people
+                # there who are signed in.
+                try:
+                    user = request.state.user = await self._ask_who_it_is(request)
+                except NotSignedInError:
+                    self._count_address(request)
+                    raise
+                self._people.count(str(user.id))
         except HandbookAssistantError as error:
             if isinstance(error, NotSignedInError) and path in PAGES and request.method == "GET":
                 # The full address, because the login works at only one: also when somebody typed
@@ -90,9 +106,12 @@ class Guard:
                 login = f"{self._public_url}/login?{urlencode({'page': path})}"
                 await RedirectResponse(login, 303)(scope, receive, send)
             else:
-                await reply(describe(error))(scope, receive, send)
+                await refuse(error)(scope, receive, send)
             return
         await self._app(scope, receive, send)
+
+    def _count_address(self, request: Request) -> None:
+        self._addresses.count(place_of(request.client.host if request.client else ""))
 
     async def _ask_who_it_is(self, request: Request) -> User:
         """Return who is signed in. Raise NotSignedInError if nobody is."""

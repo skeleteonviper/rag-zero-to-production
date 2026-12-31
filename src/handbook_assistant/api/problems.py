@@ -156,8 +156,7 @@ def add_problem_handlers(app: FastAPI) -> None:
     # "async" keeps these in the main thread: they do no slow work.
     @app.exception_handler(HandbookAssistantError)
     async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
-        wait = {"Retry-After": str(error.retry_after)} if isinstance(error, LimitError) else None
-        return reply(describe(error), wait)
+        return refuse(error)
 
     @app.exception_handler(ClientDisconnect)
     async def _person_left(request: Request, error: ClientDisconnect) -> JSONResponse:
@@ -182,6 +181,12 @@ def add_problem_handlers(app: FastAPI) -> None:
         ]
         problem = _problem(HTTPStatus.UNPROCESSABLE_ENTITY, "Please correct your request.")
         return reply(problem.model_copy(update={"errors": errors}))
+
+
+def refuse(error: HandbookAssistantError) -> JSONResponse:
+    """Answer a request with one of our own errors."""
+    wait = {"Retry-After": str(error.retry_after)} if isinstance(error, LimitError) else None
+    return reply(describe(error), wait)
 
 
 def _problem(status: HTTPStatus, detail: str) -> ProblemOut:

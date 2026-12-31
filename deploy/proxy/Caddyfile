@@ -1,0 +1,45 @@
+# How the proxy answers. The words in {$...} come from compose.yaml.
+{
+	# Nobody changes the proxy while it runs.
+	admin off
+	persist_config off
+	# Only for a certificate that Caddy makes itself: this container does not have to know it.
+	skip_install_trust
+	servers {
+		# Somebody who sends one letter in a minute must not keep a place for hours. An upload may
+		# take ten minutes.
+		timeouts {
+			read_header 10s
+			read_body 10m
+			idle 2m
+		}
+	}
+}
+
+# Caddy gets a certificate for this address by itself, renews it, and sends everybody from http to
+# https.
+{$HANDBOOK_ADDRESS} {
+	# Empty, or your own certificate.
+	{$CERTIFICATE}
+
+	header {
+		# For a year, browsers do not even try http here.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Tells the server the address of the person, and throws away what they have written there
+	# themselves. The size of a request is not limited here: the server does this, and explains it.
+	reverse_proxy server:8000
+
+	# While the server restarts.
+	handle_errors 502 503 504 {
+		header Retry-After 10
+		respond "The assistant is starting, or being repaired. Please try again in a minute."
+	}
+}
+
+# Only for the health check of the container.
+http://127.0.0.1:2020 {
+	respond "ready"
+}

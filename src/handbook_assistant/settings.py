@@ -33,6 +33,14 @@ DEFAULT_LOCAL_RERANKER = "Xenova/ms-marco-MiniLM-L-6-v2"
 
 THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 
+# In a container, "localhost" is the container itself. Docker gives this name to the computer around
+# it. What we send there never leaves the computer.
+AROUND_THE_CONTAINER = "host.docker.internal"
+
+# Docker puts secrets here, one file for each, with the name of the setting. Unlike an environment
+# variable, a file is not shown by "docker inspect", and other programs do not get a copy.
+SECRETS_FOLDER = Path("/run/secrets")
+
 # The login service in compose.yaml. Its test users have a password that everybody can read, so
 # it only works for a server that nobody else can reach.
 LOCAL_LOGIN = {
@@ -58,6 +66,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,  # "MODEL_NAME=" means "not set"
         extra="ignore",  # .env may also hold settings for other programs
         hide_input_in_errors=True,  # an error message must never show the key
+        secrets_dir=SECRETS_FOLDER if SECRETS_FOLDER.is_dir() else None,
     )
 
     # The model that writes the answers.
@@ -92,6 +101,11 @@ class Settings(BaseSettings):
     database_password: SecretStr = SecretStr("")
     # How strictly to protect the connection. Empty chooses a safe value for the host.
     database_sslmode: Literal["", "disable", "prefer", "require", "verify-ca", "verify-full"] = ""
+
+    # Only for "handbook accounts": the passwords of the limited accounts of the server and the
+    # worker. The programs themselves use DATABASE_USER and DATABASE_PASSWORD.
+    database_server_password: SecretStr = SecretStr("")
+    database_worker_password: SecretStr = SecretStr("")
 
     # Longest piece of a document, in letters. Above 4000, embedding models may ignore the end.
     # The small local reranker already does so above about 2000.
@@ -131,6 +145,22 @@ class Settings(BaseSettings):
 
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)
+
+    # We refuse a document when less than this would stay free on the disk. A full disk stops the
+    # database, and with it everything.
+    keep_free_megabytes: int = Field(default=1000, ge=0)
+
+    # Which computers can reach "handbook serve". Only this one by default. In a container, it must
+    # be 0.0.0.0, and then only a program in front of it, which provides https, may reach us.
+    server_host: str = "127.0.0.1"
+
+    # The addresses of that program. Only from there, we believe who is asking.
+    proxy_addresses: str = "127.0.0.1"
+
+    # How many requests we answer in a minute. The second one is for everybody together who comes
+    # from the same address and is not signed in: in an office, that can be the whole company.
+    requests_per_person_per_minute: int = Field(default=300, ge=1)
+    requests_per_address_per_minute: int = Field(default=1200, ge=1)
 
     # The address that people type to open the pages. Empty means this computer.
     public_url: str = ""
@@ -195,6 +225,10 @@ class Settings(BaseSettings):
         """Use the local login service, or check the settings of a real one."""
         self.public_url = _checked_public_url(self.public_url)
         is_private = not self.public_url or urlsplit(self.public_url).hostname in THIS_COMPUTER
+        if is_private and self.server_host not in THIS_COMPUTER:
+            raise ValueError(
+                "PUBLIC_URL with https:// is needed when SERVER_HOST lets other computers in"
+            )
 
         if not self.login_issuer:
             own = (
@@ -217,10 +251,8 @@ class Settings(BaseSettings):
                 )
         elif issuer.scheme != "https":
             raise ValueError("LOGIN_ISSUER must start with https:// unless it is on this computer")
-        if not self.login_client_id or not self.login_client_secret.get_secret_value():
-            raise ValueError(
-                "LOGIN_CLIENT_ID and LOGIN_CLIENT_SECRET are needed with your own LOGIN_ISSUER"
-            )
+        if not self.login_client_id:
+            raise ValueError("LOGIN_CLIENT_ID is needed with your own LOGIN_ISSUER")
         if "openid" not in self.login_scopes.split():
             raise ValueError('LOGIN_SCOPES must contain "openid"')
         if self.login_issuer.rstrip("/") == GOOGLE and not self.login_google_domain:
@@ -235,9 +267,7 @@ class Settings(BaseSettings):
         """Fill in what is missing for the answer model, then check it."""
         if self.model_provider == "ollama":
             self.model_name = self.model_name or DEFAULT_OLLAMA_MODEL
-        self.model_url = _checked_url(
-            "MODEL", self.model_provider, self.model_name, self.model_api_key, self.model_url
-        )
+        self.model_url = _checked_url("MODEL", self.model_provider, self.model_name, self.model_url)
         return self
 
     @model_validator(mode="after")
@@ -257,7 +287,6 @@ class Settings(BaseSettings):
             "EMBEDDING_MODEL",
             self.embedding_model_provider,
             self.embedding_model_name,
-            self.embedding_model_api_key,
             self.embedding_model_url,
         )
         return self
@@ -274,7 +303,6 @@ class Settings(BaseSettings):
                 "RERANKER",
                 self.reranker_provider,
                 self.reranker_name,
-                self.reranker_api_key,
                 self.reranker_url,
             )
         return self
@@ -287,6 +315,28 @@ class Settings(BaseSettings):
             local = self.database_host in THIS_COMPUTER
             self.database_sslmode = "prefer" if local else "verify-full"
         return self
+
+    # The checks above run at every start. But whether a secret is missing, we only look when a
+    # program is about to use it: in a real installation, each program gets only its own secrets.
+
+    def key_of_model(self) -> str:
+        """Return the key of the answer model."""
+        return _checked_key("MODEL", self.model_provider, self.model_api_key, self.model_url)
+
+    def key_of_embedding_model(self) -> str:
+        """Return the key of the embedding model."""
+        return _checked_key(
+            "EMBEDDING_MODEL",
+            self.embedding_model_provider,
+            self.embedding_model_api_key,
+            self.embedding_model_url,
+        )
+
+    def secret_of_login(self) -> str:
+        """Return what proves to the login service who we are. It also signs our cookies."""
+        if not (secret := self.login_client_secret.get_secret_value()):
+            raise SettingsError("LOGIN_CLIENT_SECRET is needed with your own LOGIN_ISSUER")
+        return secret
 
 
 def split_names(text: str) -> frozenset[str]:
@@ -314,23 +364,27 @@ def _checked_public_url(address: str) -> str:
     return f"{page.scheme}://{name}{port}"
 
 
-def _checked_url(setting: str, provider: str, name: str, key: SecretStr, custom_url: str) -> str:
+def _checked_key(setting: str, provider: str, key: SecretStr, url: str) -> str:
+    """Return the key of a model, or raise SettingsError if it is missing."""
+    secret = key.get_secret_value()
+    # A service at its normal address always needs a key. A private one may not.
+    if not secret and provider != "ollama" and url == DEFAULT_URLS[provider]:
+        raise SettingsError(f"{setting}_API_KEY is needed when {setting}_PROVIDER is {provider}")
+    return secret
+
+
+def _checked_url(setting: str, provider: str, name: str, custom_url: str) -> str:
     """Refuse incomplete or unsafe choices for one model. Returns the address to use."""
     if not name:
         raise ValueError(f"{setting}_NAME is needed when {setting}_PROVIDER is {provider}")
 
     url = (custom_url or DEFAULT_URLS[provider]).rstrip("/")
     address = urlsplit(url)
-    local = address.hostname in THIS_COMPUTER
+    local = address.hostname in (*THIS_COMPUTER, AROUND_THE_CONTAINER)
 
     # Over plain http anyone on the network could read the key and the documents.
     if address.scheme != "https" and not (address.scheme == "http" and local):
         raise ValueError(f"{setting}_URL must start with https:// unless it is on this computer")
-
-    # A service at its normal address always needs a key. A private one may not.
-    needs_key = provider != "ollama" and not custom_url
-    if needs_key and not key.get_secret_value():
-        raise ValueError(f"{setting}_API_KEY is needed when {setting}_PROVIDER is {provider}")
     return url
 
 

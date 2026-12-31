@@ -58,7 +58,7 @@ class OpenAIStyleModel:
     def __init__(self, settings: Settings, client: httpx.Client) -> None:
         self._url = f"{settings.model_url}/chat/completions"
         self._service = ModelService(client, "MODEL")
-        self._headers = key_header(settings.model_api_key.get_secret_value())
+        self._headers = key_header(settings.key_of_model())
         self._options: dict[str, Any] = {"model": settings.model_name}
         if settings.model_provider == "ollama":
             # More repeatable answers, and no long reasoning, to keep a laptop fast enough.
@@ -107,7 +107,7 @@ class AnthropicModel:
         self._service = ModelService(client, "MODEL")
         self._name = settings.model_name
         self._headers = {
-            "x-api-key": settings.model_api_key.get_secret_value(),
+            "x-api-key": settings.key_of_model(),
             "anthropic-version": "2023-06-01",
         }
 

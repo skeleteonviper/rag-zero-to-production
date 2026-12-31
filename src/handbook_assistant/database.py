@@ -12,6 +12,11 @@ from handbook_assistant.settings import Settings
 
 CONNECT_TIMEOUT_SECONDS = 10
 
+# A request should take milliseconds here. If one takes this long, something is wrong, and the
+# database gives up. Otherwise it would keep a connection that others need. The worker and the
+# commands have no such limit, because a change of all tables may take a while.
+LONGEST_MILLISECONDS = 30_000
+
 # The worker and "handbook ingest" hold a lock for a long time. If their computer disappears
 # without a word, the database would normally keep that lock for about two hours, and nobody could
 # take over. With this, it asks after 30 seconds of silence, and gives up after three questions.
@@ -55,7 +60,11 @@ def open_pool(settings: Settings, connections: int) -> Iterator[ConnectionPool]:
             raise
 
     with ConnectionPool(
-        kwargs=_connection_options(settings),
+        kwargs={
+            **_connection_options(settings),
+            "options": f"-c statement_timeout={LONGEST_MILLISECONDS}"
+            f" -c idle_in_transaction_session_timeout={LONGEST_MILLISECONDS}",
+        },
         min_size=1,
         max_size=connections,
         timeout=CONNECT_TIMEOUT_SECONDS,  # how long a request waits for a connection

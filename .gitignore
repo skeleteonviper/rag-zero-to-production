@@ -1,6 +1,15 @@
 # Secrets: never publish these
 .env
 
+# What belongs to one installation (docs/DEPLOYMENT.md): settings, secrets, documents, backups
+/deploy/settings.env
+/deploy/compose.override.yaml
+/deploy/secrets/
+/deploy/handbook/
+/deploy/certificates/*
+!/deploy/certificates/.gitkeep
+*.dump
+
 # Files that tools create
 .venv/
 __pycache__/

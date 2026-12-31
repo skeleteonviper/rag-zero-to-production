@@ -5,6 +5,10 @@
 # Docker reads the DATABASE_... settings from the same .env file as the application.
 name: handbook-assistant
 
+# Three more programs, which only start when you ask for them.
+include:
+  - monitoring/compose.yaml
+
 services:
   database:
     # PostgreSQL 18 with pgvector, which lets it compare embeddings. The long number is the
@@ -51,72 +55,6 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-
-  # --- Monitoring ---
-  #
-  # These three only start when you ask for them, because the assistant works without them:
-  #
-  #   docker compose --profile monitoring up --detach --wait
-  #
-  # None of them asks for a password, so only this computer can reach them. What they have collected
-  # is not kept safe. A company often has its own ones already.
-
-  # Collects the measurements, and compares them with the rules in alerts.yml: http://127.0.0.1:9090
-  prometheus:
-    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
-    profiles: [monitoring]
-    ports:
-      - 127.0.0.1:9090:9090
-    volumes:
-      - ./monitoring:/etc/prometheus:ro
-    extra_hosts:
-      - host.docker.internal:host-gateway # on Linux, Docker does not know this name by itself
-    mem_limit: 256m
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9090/-/ready"]
-      start_period: 60s
-      start_interval: 2s
-
-  # Draws them: http://127.0.0.1:3000
-  grafana:
-    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
-    profiles: [monitoring]
-    environment:
-      # Everybody at this computer may look, without a login. To change the dashboard, change
-      # monitoring/grafana/handbook.json.
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      # Nobody can sign in, also not with the well-known first password of Grafana.
-      GF_AUTH_DISABLE_LOGIN_FORM: "true"
-      GF_AUTH_BASIC_ENABLED: "false"
-      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/handbook.json
-      # Do not call other computers.
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
-      GF_PLUGINS_PREINSTALL_DISABLED: "true"
-    ports:
-      - 127.0.0.1:3000:3000
-    volumes:
-      - ./monitoring/grafana/datasource.yml:/etc/grafana/provisioning/datasources/handbook.yml:ro
-      - ./monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/handbook.yml:ro
-      - ./monitoring/grafana/handbook.json:/var/lib/grafana/dashboards/handbook.json:ro
-    mem_limit: 512m
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/api/health"]
-      start_period: 120s
-      start_interval: 2s
-
-  # Shows the steps of single requests: http://127.0.0.1:16686. The server sends them here when
-  # TRACES_URL in .env is http://127.0.0.1:4318/v1/traces
-  jaeger:
-    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
-    profiles: [monitoring]
-    ports:
-      - 127.0.0.1:16686:16686
-      - 127.0.0.1:4318:4318
-    mem_limit: 512m
 
 volumes:
   database-data:

@@ -7,7 +7,6 @@ and remove it afterwards, so they never touch the stored handbook.
 import logging
 import random
 import time
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from dataclasses import replace
@@ -20,12 +19,23 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from alembic import command
-from alembic.config import Config
 from pydantic import SecretStr
 
 from api_support import visit, wait_until
+from database_support import (
+    DOCUMENT,
+    EMBEDDINGS,
+    GUEST,
+    OPEN,
+    PIECES,
+    alembic_config,
+    exchange_about,
+    person,
+    sign_in,
+    store_pieces,
+)
 from handbook_assistant import cli
-from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
+from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, folder_of
 from handbook_assistant.answer_check import LeaveProposal, Outcome, Proposal, check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.audit_store import Action, PostgresAuditStore
@@ -66,8 +76,8 @@ from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.leave_proposal import show_leave
 from handbook_assistant.leave_store import PostgresLeaveStore
 from handbook_assistant.retention import AT_ONCE, Cleaner
-from handbook_assistant.session_store import Person, PostgresSessionStore
-from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
+from handbook_assistant.session_store import PostgresSessionStore
+from handbook_assistant.settings import Settings
 from handbook_assistant.ticket_proposal import show_proposal
 from handbook_assistant.ticket_store import PostgresTicketStore
 from handbook_assistant.usage_store import HOUR, Limit, PostgresUsageStore, borrow_usage_store
@@ -75,51 +85,6 @@ from handbook_assistant.worker import work, work_once
 from support import TEST_HANDBOOK, FakeChatModel, FakeEmbeddingModel
 
 pytestmark = pytest.mark.database
-
-PROJECT = Path(__file__).parents[1]
-TEST_DATABASE = "handbook_test"
-PIECES = [Chunk("a.md > Dogs", "Dogs"), Chunk("b.md > Coffee", "Coffee"), Chunk("c.md > Tea", "T")]
-DOCUMENT = StoredDocument("fingerprint", "test-model")
-EMBEDDINGS = [[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]
-GUEST = Reader(frozenset())  # may read what everyone may
-OPEN: Rules = {MAIN_FOLDER: (EVERYONE,)}
-
-
-def alembic_config() -> Config:
-    return Config(toml_file=PROJECT / "pyproject.toml")
-
-
-@pytest.fixture(scope="session")
-def server() -> Settings:
-    """The developer's own database settings, read before other fixtures hide them."""
-    settings = load_settings()
-    if settings.database_host not in THIS_COMPUTER:
-        pytest.fail("These tests create and delete a database, so they only run on this computer.")
-    return settings
-
-
-@pytest.fixture
-def settings(monkeypatch: pytest.MonkeyPatch, server: Settings) -> Iterator[Settings]:
-    """Settings for a new, empty database, which is removed after the test."""
-    for name in ("host", "port", "name", "user"):
-        monkeypatch.setenv(f"DATABASE_{name.upper()}", str(getattr(server, f"database_{name}")))
-    monkeypatch.setenv("DATABASE_PASSWORD", server.database_password.get_secret_value())
-    with closing(connect(server)) as admin:
-        admin.autocommit = True  # databases cannot be created inside a transaction
-        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
-        admin.execute(f"CREATE DATABASE {TEST_DATABASE}")
-        monkeypatch.setenv("DATABASE_NAME", TEST_DATABASE)
-        yield load_settings()
-        admin.execute(f"DROP DATABASE {TEST_DATABASE} WITH (FORCE)")
-
-
-@pytest.fixture
-def connection(settings: Settings) -> Iterator[psycopg.Connection]:
-    """A connection to a database that has its tables, and lets everyone read the main folder."""
-    command.upgrade(alembic_config(), "head")
-    with closing(connect(settings)) as connection:
-        PostgresChunkStore(connection).set_rules(OPEN)
-        yield connection
 
 
 def find_closest(store: PostgresChunkStore, embedding: Embedding, limit: int) -> list[Chunk]:
@@ -135,13 +100,6 @@ def find_words(store: PostgresChunkStore, question: str, language: str, limit: i
 def pieces_in(store: PostgresChunkStore) -> list[Chunk]:
     """Read everything that somebody without any group may read."""
     return store.read_as(GUEST).chunks()
-
-
-def store_pieces(connection: psycopg.Connection) -> PostgresChunkStore:
-    """Store three pieces as one document."""
-    store = PostgresChunkStore(connection)
-    store.replace("a.md", DOCUMENT, PIECES, EMBEDDINGS, "english")
-    return store
 
 
 def test_closest_piece_comes_first(connection: psycopg.Connection) -> None:
@@ -764,27 +722,6 @@ def test_second_worker_waits_for_the_first(
         assert jobs.jobs()["pets.md"].attempts == 1
 
 
-def person(subject: str, **about: Any) -> Person:
-    """Somebody who comes from the login service."""
-    anna = Person(
-        "https://login.example.com",
-        subject,
-        "Anna",
-        "anna@example.com",
-        True,
-        frozenset({"office"}),
-    )
-    return replace(anna, **about)
-
-
-def sign_in(connection: psycopg.Connection, settings: Settings, subject: str) -> UUID:
-    """Return the id of a user who has just signed in."""
-    sessions = PostgresSessionStore(connection, settings)
-    user = sessions.user(sessions.start(person(subject)), is_active=True)
-    assert user
-    return user.id
-
-
 def test_conversations_are_kept_and_deleted(
     connection: psycopg.Connection, settings: Settings
 ) -> None:
@@ -1009,11 +946,6 @@ def actions(connection: psycopg.Connection, user_id: UUID | None = None) -> list
     """Return what the record says about this user, or about commands and the worker."""
     events = PostgresAuditStore(connection).latest(1, None, 100)
     return [event.action for event in events if event.user_id == user_id]
-
-
-def exchange_about(question: str, folder: str = MAIN_FOLDER) -> StoredExchange:
-    answer = check_answer(question, "On Fridays [1]", PIECES)
-    return StoredExchange(question, question, answer, frozenset({folder}))
 
 
 def test_changes_are_written_down_with_the_change(
