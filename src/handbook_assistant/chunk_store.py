@@ -76,6 +76,9 @@ READABLE = """
 # everyday words such as "time" and "take" brought up wrong pieces, and search became worse
 # instead of better (lesson 8). Pieces with a code come first.
 #
+# When this is the only search, because the embedding model is down, any word is enough. For our
+# exam, the right piece is then among the first three for 42 of 51 questions instead of 32.
+#
 # We only count in the pieces that the reader may read. Otherwise a hidden document would change the
 # order of the others, and somebody could notice that. This goes on where READABLE ends.
 FIND_WORDS = """
@@ -92,7 +95,7 @@ FIND_WORDS = """
     SELECT source, text, folder, name FROM readable JOIN weighted ON words @@ word
     GROUP BY id, source, text, folder, name, words
     HAVING words @@ ANY(%(codes)s::tsquery[])
-        OR sum(weight) >= 0.5 * (SELECT sum(weight) FROM weighted)
+        OR sum(weight) >= %(share)s * (SELECT sum(weight) FROM weighted)
     ORDER BY words @@ ANY(%(codes)s::tsquery[]) DESC, sum(weight) DESC, id
     LIMIT %(limit)s
 """
@@ -122,8 +125,13 @@ class ReadableHandbook(Protocol):
         """Return the pieces with the most similar embeddings, best first."""
         ...
 
-    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
-        """Return the pieces that share the most telling words with the question, best first."""
+    def find_words(
+        self, question: str, language: str, limit: int, *, any_word: bool = False
+    ) -> list[Found]:
+        """Return the pieces that share the most telling words with the question, best first.
+
+        With "any_word", a single common word is enough.
+        """
         ...
 
     def chunks(self) -> list[Chunk]:
@@ -334,10 +342,19 @@ class PostgresReadableHandbook:
         )
         return [Found(Chunk(source, text), folder, name) for source, text, folder, name in rows]
 
-    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
+    def find_words(
+        self, question: str, language: str, limit: int, *, any_word: bool = False
+    ) -> list[Found]:
         """Return the pieces that share the most telling words with the question, best first."""
         words, codes = _words_of_question(question)
-        rows = self._read(FIND_WORDS, question=words, codes=codes, language=language, limit=limit)
+        rows = self._read(
+            FIND_WORDS,
+            question=words,
+            codes=codes,
+            language=language,
+            limit=limit,
+            share=0 if any_word else 0.5,
+        )
         return [Found(Chunk(source, text), folder, name) for source, text, folder, name in rows]
 
     def chunks(self) -> list[Chunk]:

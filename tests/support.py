@@ -193,9 +193,14 @@ class FakeReadableHandbook:
         rows.sort(key=lambda row: _similarity(embedding, row[1]), reverse=True)
         return [found for found, _ in rows][:limit]
 
-    def find_words(self, question: str, language: str, limit: int) -> list[Found]:
+    def find_words(
+        self, question: str, language: str, limit: int, *, any_word: bool = False
+    ) -> list[Found]:
         words = set(re.findall(r"[\w-]{4,}", question.lower()))
-        result = [found for found, _ in self._rows() if words & _words(found.chunk.text)]
+        enough = 1 if any_word else max(1, len(words) / 2)
+        result = [
+            found for found, _ in self._rows() if len(words & _words(found.chunk.text)) >= enough
+        ]
         result.sort(key=lambda found: len(words & _words(found.chunk.text)), reverse=True)
         return result[:limit]
 

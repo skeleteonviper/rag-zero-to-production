@@ -278,6 +278,11 @@ function answerParts(checked, question, sent = new Map()) {
     const advice = "Check this contact before you use it, and never send your password to anybody";
     parts.push(warning(`${advice}: ${contacts.join(", ")}`));
   }
+  if (checked.is_limited) {
+    parts.push(
+      warning("Only a part of the search worked for this answer. A better page may be missing."),
+    );
+  }
   const action = checked.leave
     ? leaveParts(checked.leave, question, sent)
     : ticketParts(checked.proposal, question, sent);

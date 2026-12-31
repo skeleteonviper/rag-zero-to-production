@@ -31,6 +31,12 @@ def clean_logging() -> Iterator[None]:
     root.setLevel(logging.WARNING)
 
 
+@pytest.fixture(autouse=True)
+def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not wait before a request is sent again."""
+    monkeypatch.setattr("handbook_assistant.model_service.FIRST_WAIT_SECONDS", 0)
+
+
 @pytest.fixture
 def chunks() -> list[Chunk]:
     """The pieces of the small test handbook."""

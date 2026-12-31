@@ -8,6 +8,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from itertools import product
 from pathlib import Path
 from typing import Any, get_args
 
@@ -93,12 +94,12 @@ def test_the_number_leads_from_the_person_to_the_log(
     chunks: list[Chunk], capsys: pytest.CaptureFixture[str], address: str
 ) -> None:
     log_with_time()
-    reply = visit(make_service(chunks, ModelError("The model is gone"))).post(
+    reply = visit(make_service(chunks, DatabaseError("The database is gone"))).post(
         address, json=QUESTION
     )
     number = reply.headers["handbook-request"]
     assert f'"request":"{number}"' in reply.text.replace('": "', '":"')
-    (line,) = [one for one in capsys.readouterr().err.splitlines() if "The model is gone" in one]
+    (line,) = [one for one in capsys.readouterr().err.splitlines() if "The database is gone" in one]
     assert f" ERROR {number} " in line
 
 
@@ -181,7 +182,7 @@ def test_a_reply_that_breaks_off_is_not_a_success(
         value("handbook_request_seconds_count", status=status, **labels)
         for status in ("broken", "200")
     )
-    visit(make_service(chunks, ModelError("x"))).post(STREAM, json=QUESTION)
+    visit(make_service(chunks, DatabaseError("x"))).post(STREAM, json=QUESTION)
     assert value("handbook_request_seconds_count", status="broken", **labels) == broken + 1
     assert value("handbook_request_seconds_count", status="200", **labels) == good
     # The trace knows the kind of the error, but not its text, which could repeat the question.
@@ -300,6 +301,11 @@ def test_everything_that_can_happen_begins_with_zero() -> None:
     wanted += [f'answers_total{{outcome="{one}"}}' for one in Outcome]
     wanted += [f'problems_total{{kind="{one}"}}' for one in ("mistake", "model", "storage")]
     wanted += [f'sign_ins_total{{result="{one}"}}' for one in ("ok", "failed", "unavailable")]
+    models = ("model", "embedding_model", "reranker")
+    wanted += [f'model_retries_total{{model="{one}"}}' for one in models]
+    wanted += [f'model_paused{{model="{one}"}}' for one in models]
+    pairs = product(("answer", "embedding"), ("hit", "miss"))
+    wanted += [f'cache_total{{cache="{cache}",result="{one}"}}' for cache, one in pairs]
     assert [one for one in wanted if f"handbook_{one} 0.0" not in page] == []
 
 

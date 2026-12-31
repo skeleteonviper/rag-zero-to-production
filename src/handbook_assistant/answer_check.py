@@ -49,6 +49,7 @@ class Outcome(StrEnum):
     NOT_FOUND = "not found"
     UNCONFIRMED = "unconfirmed"
     PROPOSED = "proposed"  # we have prepared something, and the person decides
+    UNAVAILABLE = "unavailable"  # a model does not work, so there are only pages
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,8 @@ class Answer:
     # Only with the outcome PROPOSED, and only one of them.
     proposal: Proposal | None = None
     leave: LeaveProposal | None = None
+    # True when only a part of the search worked. Then a better page may be missing.
+    is_limited: bool = False
     # What the model really wrote. For finding mistakes, not for the person.
     model_text: str = ""
 

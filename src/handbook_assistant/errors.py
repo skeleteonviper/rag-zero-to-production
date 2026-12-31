@@ -154,7 +154,7 @@ class LimitError(HandbookAssistantError):
 
 
 class ModelError(HandbookAssistantError):
-    """A model could not be used: the answer model or the embedding model."""
+    """A model could not be used: the answer model, the embedding model or the reranker."""
 
 
 class ModelUnavailableError(ModelError):

@@ -1,6 +1,5 @@
 """The web API, with fake models and a fake store. The last tests use a real web server."""
 
-import json
 import logging
 import threading
 from collections.abc import Iterator
@@ -24,6 +23,7 @@ from api_support import (
     FakeUsageStore,
     SlowModel,
     make_service,
+    read_events,
     running,
     visit,
     wait_until,
@@ -33,7 +33,7 @@ from handbook_assistant.api import server
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.chat_model import Tool
 from handbook_assistant.documents import Chunk
-from handbook_assistant.errors import DatabaseError, LimitError, ModelError
+from handbook_assistant.errors import DatabaseError, LimitError
 from handbook_assistant.prompt import NOT_FOUND
 from handbook_assistant.settings import Settings
 from support import (
@@ -47,15 +47,6 @@ from support import (
 QUESTION = {"question": "When may dogs come?"}
 ANSWERS = "/api/v1/answers"
 STREAM = "/api/v1/answers/stream"
-
-
-def read_events(text: str) -> list[tuple[str, Any]]:
-    """Return the name and the content of every event in a stream."""
-    events = []
-    for block in text.strip().split("\n\n"):
-        lines = dict(line.split(": ", 1) for line in block.split("\n"))
-        events.append((lines["event"], json.loads(lines["data"])))
-    return events
 
 
 def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
@@ -72,6 +63,7 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
         "unknown_numbers": [],
         "names_missing_page": False,
         "contacts": [],
+        "is_limited": False,
         "proposal": None,
         "leave": None,
     }
@@ -146,7 +138,7 @@ def test_broken_text_is_refused_and_not_repeated(chunks: list[Chunk], body: str)
 
 
 FAILURES = [
-    (ModelError("Check MODEL_API_KEY"), 503, "cannot write an answer"),
+    (DatabaseError("Check DATABASE_PASSWORD"), 503, "cannot be used"),
     (ZeroDivisionError("a private detail"), 500, "on our side"),
 ]
 
@@ -326,7 +318,7 @@ def test_the_longest_question_in_any_language_fits(chunks: list[Chunk]) -> None:
 
 
 def test_a_failed_question_gives_its_place_back(chunks: list[Chunk]) -> None:
-    client = visit(make_service(chunks, ModelError("down"), questions_at_once=1))
+    client = visit(make_service(chunks, ZeroDivisionError("down"), questions_at_once=1))
     details = [client.post(ANSWERS, json=QUESTION).json()["detail"] for _ in range(2)]
     assert details[0] == details[1]  # and not "many people are asking"
 
@@ -465,7 +457,7 @@ def test_a_question_without_a_conversation_is_not_kept(chunks: list[Chunk]) -> N
 
 
 def test_a_failed_question_is_not_kept(chunks: list[Chunk]) -> None:
-    client = visit(make_service(chunks, ModelError("down")))
+    client = visit(make_service(chunks, ZeroDivisionError("down")))
     address = f"{CONVERSATIONS}/{client.post(CONVERSATIONS).json()['id']}"
     client.post(ANSWERS, json=QUESTION | {"conversation_id": address.split("/")[-1]})
     assert client.get(address).json()["exchanges"] == []

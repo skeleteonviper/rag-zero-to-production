@@ -234,7 +234,7 @@
     {
       "id": 6,
       "title": "Answers in the last hour",
-      "description": "How they ended. Many \"not found\" can mean that a document is missing.",
+      "description": "How they ended. Many \"not found\" can mean that a document is missing. \"unavailable\" means that a model failed, and people got only pages.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -452,6 +452,105 @@
         "defaults": {
           "unit": "s",
           "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "title": "Models that we leave alone",
+      "description": "1 means: three requests in a row have failed. Since then, only one at a time may find out if the service is back, when somebody asks.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "handbook_model_paused",
+          "legendFormat": "{{model}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "title": "Remembered or not, in the last hour",
+      "description": "\"hit\" means that somebody had asked the same before, so the model usually had no work.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cache, result) (increase(handbook_cache_total[1h]))",
+          "legendFormat": "{{cache}}: {{result}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "title": "Repeated attempts in the last hour",
+      "description": "Nobody notices a few of these. Many mean that the service is about to fail.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model) (increase(handbook_model_retries_total[1h]))",
+          "legendFormat": "{{model}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       }

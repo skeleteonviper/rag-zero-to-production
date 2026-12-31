@@ -12,7 +12,7 @@ from typing import Protocol
 import httpx
 
 from handbook_assistant.errors import ModelError
-from handbook_assistant.model_service import key_header, post_json
+from handbook_assistant.model_service import ModelService, key_header
 from handbook_assistant.settings import Settings
 
 Embedding = list[float]
@@ -44,7 +44,7 @@ class OpenAIStyleEmbeddingModel:
 
     def __init__(self, settings: Settings, client: httpx.Client) -> None:
         self._url = f"{settings.embedding_model_url}/embeddings"
-        self._client = client
+        self._service = ModelService(client, "EMBEDDING_MODEL")
         self._name = settings.embedding_model_name
         self._headers = key_header(settings.embedding_model_api_key.get_secret_value())
         # Many models want to be told if a text is a question or a document.
@@ -71,7 +71,7 @@ class OpenAIStyleEmbeddingModel:
     def _embed(self, texts: list[str]) -> list[Embedding]:
         """Send one request and check the reply."""
         body = {"model": self._name, "input": texts}
-        data = post_json(self._client, self._url, self._headers, body, "EMBEDDING_MODEL")
+        data = self._service.post(self._url, self._headers, body)
         try:
             # "index" says which text each embedding belongs to.
             items = sorted(data["data"], key=lambda item: item["index"])

@@ -26,7 +26,6 @@ from handbook_assistant.errors import (
     HelpDeskOnlyError,
     LeaveConflictError,
     LimitError,
-    ModelError,
     NoApproversError,
     NoHelpDeskError,
     NotAllowedError,
@@ -71,8 +70,6 @@ def _kind_of(error: Exception, status: int) -> str:
     """Name the reason in one word of a fixed list, for the measurements."""
     if isinstance(error, BusyError):
         return "busy"
-    if isinstance(error, ModelError):
-        return "model"
     names = {
         HTTPStatus.TOO_MANY_REQUESTS: "limit",
         HTTPStatus.SERVICE_UNAVAILABLE: "storage",
@@ -140,11 +137,8 @@ def _describe(error: Exception) -> ProblemOut:
     elif isinstance(error, BusyError):
         log.warning("Refused a question: %s", error)
         detail = "Many people are asking right now. Please try again in a few seconds."
-    elif isinstance(error, ModelError):
-        log.error("A model failed: %s", error)
-        detail = "The assistant cannot write an answer right now. Please try again later."
     elif isinstance(error, HandbookAssistantError):
-        log.error("The database cannot be used: %s", error)
+        log.error("The assistant cannot be used: %s", error)
         detail = "The assistant cannot be used right now. Please try again later."
     else:
         # A mistake in our code. The log keeps the exact place.

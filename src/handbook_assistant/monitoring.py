@@ -26,7 +26,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import StatusCode
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 from handbook_assistant.answer_check import Outcome
 
@@ -43,8 +43,11 @@ REQUESTS = Histogram(
 )
 STEPS = Histogram("handbook_step_seconds", "How long each step took", ["step"], buckets=TIMES)
 FAILED_STEPS = Counter("handbook_failed_steps", "Steps that ended with an error", ["step"])
-PROBLEMS = Counter("handbook_problems", "Requests that did not work, by the reason", ["kind"])
+PROBLEMS = Counter("handbook_problems", "What did not work, by the reason", ["kind"])
 ANSWERS = Counter("handbook_answers", "Answers by how they ended", ["outcome"])
+RETRIES = Counter("handbook_model_retries", "Requests to a model that we sent again", ["model"])
+PAUSED = Gauge("handbook_model_paused", "1 while we leave a failing model alone", ["model"])
+CACHE = Counter("handbook_cache", "Did we remember the result?", ["cache", "result"])
 SIGN_INS = Counter("handbook_sign_ins", "Attempts to sign in, by the result", ["result"])
 
 # Begin with a zero for each. Otherwise, Prometheus would not see the first one as a change.
@@ -55,6 +58,12 @@ for _outcome in Outcome:
     ANSWERS.labels(_outcome.value)
 for _kind in ("busy", "limit", "mistake", "model", "refused", "storage"):
     PROBLEMS.labels(_kind)
+for _model in ("model", "embedding_model", "reranker"):
+    RETRIES.labels(_model)
+    PAUSED.labels(_model)
+for _cache in ("answer", "embedding"):
+    CACHE.labels(_cache, "hit")
+    CACHE.labels(_cache, "miss")
 for _result in ("ok", "blocked", "failed", "unavailable"):
     SIGN_INS.labels(_result)
 

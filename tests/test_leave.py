@@ -231,7 +231,7 @@ def test_a_model_without_tools_does_not_stop_the_answer(chunks: list[Chunk]) -> 
 def test_a_model_that_does_not_answer_is_not_asked_twice(chunks: list[Chunk]) -> None:
     model = FakeChatModel("On Fridays [1]", ModelUnavailableError("too slow"))
     reply = visit(make_service(chunks, model)).post("/api/v1/answers", json={"question": REQUEST})
-    assert (reply.status_code, model.prompts) == (503, [])
+    assert (reply.json()["outcome"], model.prompts) == ("unavailable", [])
 
 
 # --- Days ---

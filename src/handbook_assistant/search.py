@@ -5,17 +5,20 @@ finds exact codes and names, such as "VPN-821". Each is good where the other one
 use both and combine their results. Then a reranker reads the best ones again, to improve the order.
 """
 
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
 from handbook_assistant.access import Reader
 from handbook_assistant.chunk_store import ChunkStore, Found
 from handbook_assistant.documents import Chunk
-from handbook_assistant.embedding_model import EmbeddingModel
-from handbook_assistant.errors import DatabaseError
-from handbook_assistant.monitoring import step
+from handbook_assistant.embedding_model import Embedding, EmbeddingModel
+from handbook_assistant.errors import DatabaseError, ModelError
+from handbook_assistant.monitoring import PROBLEMS, step
 from handbook_assistant.reranker import Reranker
 from handbook_assistant.settings import Settings
+
+log = logging.getLogger(__name__)
 
 # How many results each search may suggest, before we choose the best of both.
 CANDIDATES = 50
@@ -49,6 +52,14 @@ class Match:
         return _points(self.meaning_place) + _points(self.words_place)
 
 
+@dataclass(frozen=True)
+class SearchResult:
+    """What we found, and if a part of the search did not work."""
+
+    matches: list[Match]
+    is_limited: bool = False  # only the search by words worked, so a good piece may be missing
+
+
 class HandbookSearch:
     """Searches what one reader may read. Only the question still needs an embedding."""
 
@@ -68,16 +79,47 @@ class HandbookSearch:
         self._language = settings.handbook_language
 
     def search(self, question: str, limit: int) -> list[Match]:
-        """Return the best pieces of both searches, best first.
+        """Return the best pieces of both searches, best first. Raise an error if a model fails.
 
         There is always a closest piece, even when the handbook has no answer. So a match is
         not proof: the answer model still has to say when the pieces do not help.
         """
+        matches = self._find(question, self._embed(question))
+        if self._reranker:
+            matches = self._rerank(self._reranker, question, matches[: _candidates(limit)])
+        return matches[:limit]
+
+    def search_anyway(self, question: str, limit: int) -> SearchResult:
+        """The same for a person who waits: when a model fails, use the parts that still work.
+
+        The commands and the exam do not use this one. They must show that something is wrong.
+        """
+        embedding = None
+        try:
+            embedding = self._embed(question)
+        except ModelError as error:
+            PROBLEMS.labels("model").inc()
+            log.error("Search uses only words now, and not the meaning: %s", error)
+        matches = self._find(question, embedding)
+        if self._reranker and matches:
+            try:
+                matches = self._rerank(self._reranker, question, matches[: _candidates(limit)])
+            except ModelError as error:
+                PROBLEMS.labels("model").inc()
+                log.error("Search leaves out the reranker: %s", error)
+        return SearchResult(matches[:limit], is_limited=embedding is None)
+
+    def _embed(self, question: str) -> Embedding:
         with step("embedding"):
-            embedding = self._model.embed_question(question)
+            return self._model.embed_question(question)
+
+    def _find(self, question: str, embedding: Embedding | None) -> list[Match]:
+        """Return the results of both searches, best first. Without an embedding, only of one."""
         with step("database"):
-            by_meaning = self._handbook.find_closest(embedding, CANDIDATES)
-            by_words = self._handbook.find_words(question, self._language, CANDIDATES)
+            by_meaning = self._handbook.find_closest(embedding, CANDIDATES) if embedding else []
+            by_words = self._handbook.find_words(
+                question, self._language, CANDIDATES, any_word=embedding is None
+            )
 
         places: dict[Found, dict[str, int]] = defaultdict(dict)
         for name, results in (("meaning_place", by_meaning), ("words_place", by_words)):
@@ -87,11 +129,7 @@ class HandbookSearch:
             Match(found.chunk, found.folder, found.document, **where)
             for found, where in places.items()
         ]
-        matches.sort(key=lambda match: match.score, reverse=True)
-        if self._reranker:
-            candidates = matches[: max(limit, RERANK_CANDIDATES)]
-            matches = self._rerank(self._reranker, question, candidates)
-        return matches[:limit]
+        return sorted(matches, key=lambda match: match.score, reverse=True)
 
     def _rerank(self, reranker: Reranker, question: str, matches: list[Match]) -> list[Match]:
         """Improve the order: combine the opinion of the reranker with the order we had."""
@@ -128,6 +166,11 @@ def check_searchable(store: ChunkStore, settings: Settings) -> None:
             "Nobody may read the handbook yet, because the database has no rules about that. "
             "Load them with: uv run handbook access"
         )
+
+
+def _candidates(limit: int) -> int:
+    """Return how many pieces the reranker reads."""
+    return max(limit, RERANK_CANDIDATES)
 
 
 def _points(place: int | None) -> float:

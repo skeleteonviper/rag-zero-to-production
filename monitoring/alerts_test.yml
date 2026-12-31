@@ -49,6 +49,19 @@ tests:
         exp_samples: [{ labels: '{alertname="ManyFailures"}', value: 1 }]
       - { expr: *firing, eval_time: 22m, exp_samples: [] } # it is over, 15 minutes later
 
+  - name: a model has a short break, and later it is away for longer
+    interval: 1m
+    input_series:
+      - { series: 'handbook_model_paused{model="model"}', values: 0x4 1x1 0x4 1x10 0x10 }
+      - { series: 'handbook_model_paused{model="reranker"}', values: 0x35 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 8m, exp_samples: [] }
+      - { expr: *firing, eval_time: 14m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: [{ labels: '{alertname="ModelPaused"}', value: 1 }]
+      - { expr: *firing, eval_time: 23m, exp_samples: [] } # it works again
+
   - name: a few failures
     interval: 1m
     input_series:

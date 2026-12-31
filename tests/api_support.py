@@ -1,5 +1,6 @@
 """Helpers for the tests of the web API and the pages."""
 
+import json
 import socket
 import sys
 import threading
@@ -391,6 +392,15 @@ def make_service(
         None,
         model,
     )
+
+
+def read_events(text: str) -> list[tuple[str, Any]]:
+    """Return the name and the content of every event in a stream."""
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.split("\n"))
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
 
 
 def visit(service: QuestionService, session: str = "anna") -> TestClient:
