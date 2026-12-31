@@ -43,6 +43,7 @@ class Action(StrEnum):
     APPROVED_LEAVE = "approved leave request"
     DECLINED_LEAVE = "declined leave request"
     SAW_LEAVE = "saw the waiting leave requests"
+    READ_RATINGS = "showed the team the unhelpful answers of"
     # Without the tickets: at any time, the whole IT desk sees the same ones, the oldest open ones.
     SAW_TICKETS = "saw the open tickets"
 

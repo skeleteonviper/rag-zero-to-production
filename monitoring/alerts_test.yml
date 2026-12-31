@@ -1,0 +1,193 @@
+# Checks the rules in alerts.yml with invented numbers. The guide of lesson 21 has the command.
+#
+# "1x4 0x20" means: 1, and four more times 1, then 0, and twenty more times 0. "0+2x20" starts with 0
+# and adds 2 each time. "stale" means that Prometheus got no answer. There is one number for each
+# minute.
+#
+# Each test names every alert that must be there at a moment. So it also fails when another one is
+# there too. "[]" means none.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: the server is away, and not only for a short moment
+    interval: 1m
+    input_series:
+      - { series: 'up{job="handbook"}', values: 1x4 0x20 }
+    promql_expr_test:
+      - expr: &firing count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 6m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 8m
+        exp_samples: [{ labels: '{alertname="ServerDown"}', value: 1 }]
+
+  - name: the database is away
+    interval: 1m
+    input_series:
+      - { series: handbook_ready, values: 1x4 0x2 stale 0x20 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 9m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 11m
+        exp_samples: [{ labels: '{alertname="NotReady"}', value: 1 }]
+
+  - name: many failures of three kinds together, while refusals are normal
+    interval: 1m
+    input_series:
+      - { series: 'handbook_problems_total{kind="model"}', values: 0x4 2x20 }
+      - { series: 'handbook_problems_total{kind="storage"}', values: 0x4 2x20 }
+      - { series: 'handbook_problems_total{kind="mistake"}', values: 0x4 2x20 }
+      - { series: 'handbook_problems_total{kind="refused"}', values: 0+9x24 }
+      - { series: 'handbook_problems_total{kind="limit"}', values: 0+9x24 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 4m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: [{ labels: '{alertname="ManyFailures"}', value: 1 }]
+      - { expr: *firing, eval_time: 22m, exp_samples: [] } # it is over, 15 minutes later
+
+  - name: a few failures
+    interval: 1m
+    input_series:
+      - { series: 'handbook_problems_total{kind="model"}', values: 0x4 3x20 }
+      - { series: 'handbook_problems_total{kind="busy"}', values: 0x4 8x20 }
+      - { series: 'handbook_sign_ins_total{result="failed"}', values: 0x4 8x20 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 15m, exp_samples: [] }
+
+  - name: all places are taken
+    interval: 1m
+    input_series:
+      - { series: 'handbook_problems_total{kind="busy"}', values: 0+2x20 }
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: [{ labels: '{alertname="TooBusy"}', value: 1 }]
+
+  - name: one of five answers takes one to two minutes
+    interval: 1m
+    input_series:
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="60"}', values: 0+4x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="120"}', values: 0+5x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="+Inf"}', values: 0+5x60 }
+      - { series: 'handbook_step_seconds_count{step="answer"}', values: 0+5x60 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 5m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 40m
+        exp_samples: [{ labels: '{alertname="SlowAnswers"}', value: 1 }]
+
+  - name: one of twenty answers takes that long, and another step is slow
+    interval: 1m
+    input_series:
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="60"}', values: 0+19x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="120"}', values: 0+20x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="+Inf"}', values: 0+20x60 }
+      - { series: 'handbook_step_seconds_count{step="answer"}', values: 0+20x60 }
+      - { series: 'handbook_step_seconds_bucket{step="search", le="60"}', values: 0x60 }
+      - { series: 'handbook_step_seconds_bucket{step="search", le="+Inf"}', values: 0+5x60 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 40m, exp_samples: [] }
+
+  - name: only four answers in half an hour, but all of them slow
+    interval: 1m
+    input_series:
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="60"}', values: 0x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="120"}', values: 0x9 4x50 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="+Inf"}', values: 0x9 4x50 }
+      - { series: 'handbook_step_seconds_count{step="answer"}', values: 0x9 4x50 }
+      - { series: 'handbook_step_seconds_count{step="search"}', values: 0+5x60 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 30m, exp_samples: [] }
+
+  - name: five answers in half an hour, and all of them slow
+    interval: 1m
+    input_series:
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="60"}', values: 0x60 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="120"}', values: 0x9 5x50 }
+      - { series: 'handbook_step_seconds_bucket{step="answer", le="+Inf"}', values: 0x9 5x50 }
+      - { series: 'handbook_step_seconds_count{step="answer"}', values: 0x9 5x50 }
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: [{ labels: '{alertname="SlowAnswers"}', value: 1 }]
+
+  - name: people cannot sign in, and those who can are no problem
+    interval: 1m
+    input_series:
+      - { series: 'handbook_sign_ins_total{result="ok"}', values: 0+50x30 }
+      - { series: 'handbook_sign_ins_total{result="failed"}', values: 0x4 6x20 }
+      - { series: 'handbook_sign_ins_total{result="unavailable"}', values: 0x4 6x20 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 4m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: [{ labels: '{alertname="SignInsFail"}', value: 1 }]
+
+  - name: nobody prepares the documents, and one fails for good
+    interval: 1m
+    input_series:
+      - { series: handbook_worker_running, values: 1x4 0x6 stale 0x100 }
+      - { series: handbook_oldest_job_seconds, values: 0x4 0+60x61 stale 3780+60x100 }
+      - { series: 'handbook_jobs{status="waiting"}', values: 0x4 1x100 }
+      - { series: 'handbook_jobs{status="failed"}', values: 0x19 1x30 stale 1x100 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 14m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 16m
+        exp_samples: [{ labels: '{alertname="WorkerDown"}', value: 1 }]
+      - expr: *firing
+        eval_time: 69m # the document waits for longer than an hour since the minute 66
+        exp_samples: [{ labels: '{alertname="WorkerDown"}', value: 1 }]
+      - expr: *firing
+        eval_time: 72m
+        exp_samples:
+          - { labels: '{alertname="WorkerDown"}', value: 1 }
+          - { labels: '{alertname="DocumentsWait"}', value: 1 }
+      - expr: *firing
+        eval_time: 90m
+        exp_samples:
+          - { labels: '{alertname="WorkerDown"}', value: 1 }
+          - { labels: '{alertname="DocumentsWait"}', value: 1 }
+          - { labels: '{alertname="DocumentsFailed"}', value: 1 }
+
+  - name: the disk gets full
+    interval: 1m
+    input_series:
+      - { series: handbook_disk_bytes, values: 100x14 stale 100x40 }
+      - { series: handbook_disk_free_bytes, values: 10x9 9x7 stale 9x30 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 24m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 26m
+        exp_samples: [{ labels: '{alertname="DiskNearlyFull"}', value: 1 }]
+
+  - name: four of ten answers did not help
+    interval: 1m
+    input_series:
+      - { series: 'handbook_rated_answers{rating="helpful"}', values: 6x29 stale 6x90 }
+      - { series: 'handbook_rated_answers{rating="unhelpful"}', values: 4x29 stale 4x90 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 59m, exp_samples: [] }
+      - expr: *firing
+        eval_time: 61m
+        exp_samples: [{ labels: '{alertname="UnhelpfulAnswers"}', value: 1 }]
+
+  - name: four of nine did not help, which is too few to say something
+    interval: 1m
+    input_series:
+      - { series: 'handbook_rated_answers{rating="helpful"}', values: 5x90 }
+      - { series: 'handbook_rated_answers{rating="unhelpful"}', values: 4x90 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 80m, exp_samples: [] }
+
+  - name: three of ten did not help, which is not more than we accept
+    interval: 1m
+    input_series:
+      - { series: 'handbook_rated_answers{rating="helpful"}', values: 7x90 }
+      - { series: 'handbook_rated_answers{rating="unhelpful"}', values: 3x90 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 80m, exp_samples: [] }

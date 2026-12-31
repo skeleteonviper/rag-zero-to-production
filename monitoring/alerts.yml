@@ -1,0 +1,108 @@
+# When a person must do something. Each alert says what is wrong for people, and what to do first.
+#
+# "for" is how long it must be true. A short problem that is over by itself should wake up nobody.
+# "last_over_time(...[5m])" is the last number that we know, not older than 5 minutes. A busy computer
+# misses a measurement now and then. Without this, the time of "for" would begin again each time.
+# alerts_test.yml checks each rule with invented numbers.
+groups:
+  - name: handbook
+    rules:
+      - alert: ServerDown
+        expr: up{job="handbook"} == 0
+        for: 2m
+        labels: { severity: urgent }
+        annotations:
+          summary: The server does not answer. Nobody can ask anything.
+          action: Is "handbook serve" running? Its last lines in the log say why it stopped.
+
+      - alert: NotReady
+        expr: last_over_time(handbook_ready[5m]) == 0
+        for: 5m
+        labels: { severity: urgent }
+        annotations:
+          summary: The server runs, but people cannot ask questions.
+          action: Open /health/ready. The log says what is missing, most often the database.
+
+      - alert: ManyFailures
+        # "increase" is how many there were in this time. One single failure is no reason to get up.
+        expr: sum(increase(handbook_problems_total{kind=~"model|storage|mistake"}[15m])) >= 5
+        labels: { severity: urgent }
+        annotations:
+          summary: Again and again, something fails on our side.
+          action: >-
+            See "Problems" on the dashboard. "model" is the answer model or the embedding model,
+            "storage" is the database, and "mistake" is an error in our code.
+
+      - alert: TooBusy
+        expr: sum(increase(handbook_problems_total{kind="busy"}[15m])) >= 10
+        labels: { severity: soon }
+        annotations:
+          summary: The server refuses questions, because all places are taken.
+          action: If the model can do more at the same time, raise QUESTIONS_AT_ONCE.
+
+      - alert: SlowAnswers
+        # Nine of ten answers are faster than this. Choose the number for your model: a hosted one
+        # needs a few seconds, and a laptop without a graphics card a few minutes. The second part
+        # asks for some answers, because a single slow one says nothing.
+        expr: >-
+          histogram_quantile(0.9, sum by (le) (rate(handbook_step_seconds_bucket{step="answer"}[30m])))
+          > 60
+          and sum(increase(handbook_step_seconds_count{step="answer"}[30m])) >= 5
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: One of ten answers takes the model longer than a minute.
+          action: Look at some slow requests in Jaeger. Which step takes the time?
+
+      - alert: SignInsFail
+        expr: sum(increase(handbook_sign_ins_total{result=~"failed|unavailable"}[15m])) >= 10
+        labels: { severity: urgent }
+        annotations:
+          summary: Many people cannot sign in, or somebody tries to get in.
+          action: Does the login service work? The log names the kind of each failure.
+
+      - alert: WorkerDown
+        expr: last_over_time(handbook_worker_running[5m]) == 0
+        for: 10m
+        labels: { severity: soon }
+        annotations:
+          summary: No worker runs. New documents wait, and old personal data is not deleted.
+          action: Start "handbook work". Its last lines in the log say why it stopped.
+
+      - alert: DocumentsWait
+        expr: last_over_time(handbook_oldest_job_seconds[5m]) > 3600
+        for: 5m
+        labels: { severity: soon }
+        annotations:
+          summary: A document has been waiting for more than an hour. Answers use the old one.
+          action: What does the worker do? A very large document can take this long.
+
+      - alert: DocumentsFailed
+        expr: last_over_time(handbook_jobs{status="failed"}[5m]) > 0
+        for: 1h
+        labels: { severity: soon }
+        annotations:
+          summary: The worker has given up on a document.
+          action: The page with the documents says which one, and the log of the worker says why.
+
+      - alert: DiskNearlyFull
+        expr: >-
+          last_over_time(handbook_disk_free_bytes[5m]) / last_over_time(handbook_disk_bytes[5m])
+          < 0.1
+        for: 15m
+        labels: { severity: soon }
+        annotations:
+          summary: Less than a tenth of the disk with the documents is free.
+          action: Make room, before uploads fail. The database may be on the same disk.
+
+      - alert: UnhelpfulAnswers
+        # Only with enough ratings: one bad one of two says nothing.
+        expr: >-
+          last_over_time(handbook_rated_answers{rating="unhelpful"}[5m])
+          / ignoring(rating) sum without (rating) (last_over_time(handbook_rated_answers[5m])) > 0.3
+          and ignoring(rating) sum without (rating) (last_over_time(handbook_rated_answers[5m])) >= 10
+        for: 1h
+        labels: { severity: soon }
+        annotations:
+          summary: More than three of ten rated answers of this week did not help.
+          action: 'Read them: uv run handbook ratings'

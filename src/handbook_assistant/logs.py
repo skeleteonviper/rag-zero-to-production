@@ -13,16 +13,20 @@ import re
 import traceback
 from types import TracebackType
 
+from handbook_assistant.monitoring import RequestNumber
+
 # In an address, these parts can say something about a person: "/documents/warning-anna.pdf".
-PRIVATE_PART = re.compile(r"(?<=/)(documents|conversations|tickets|leave)/.+")
+PRIVATE_PART = re.compile(r"(?<=/)(documents|conversations|tickets|leave|answers(?!/stream$))/.+")
 
 
 def log_with_time() -> None:
     """Show the time of every event. The server and the worker need it, a short command does not."""
     # "force" replaces the format of the command line.
     logging.basicConfig(level=logging.INFO, force=True)
+    form = "%(asctime)s %(levelname)s %(request)s %(name)s: %(message)s"
     for handler in logging.getLogger().handlers:
-        handler.setFormatter(PrivateFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        handler.addFilter(RequestNumber())
+        handler.setFormatter(PrivateFormatter(form))
     for name in ("httpx", "httpx2"):  # they report every request to a model or the login service
         logging.getLogger(name).setLevel(logging.WARNING)
 

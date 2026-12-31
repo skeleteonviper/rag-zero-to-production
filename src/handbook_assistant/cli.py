@@ -1,6 +1,7 @@
 """The "handbook" command: ask questions in a terminal, or start the chat page and the web API."""
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -12,6 +13,7 @@ from handbook_assistant.assistant import HandbookAssistant
 from handbook_assistant.audit_store import open_audit_store
 from handbook_assistant.chat_model import create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, open_chunk_store
+from handbook_assistant.conversation_store import UnhelpfulAnswer, open_conversation_store
 from handbook_assistant.documents import ReadingProcess, find_documents
 from handbook_assistant.embedding_model import create_embedding_model
 from handbook_assistant.errors import DocumentError, HandbookAssistantError
@@ -108,6 +110,15 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     audit.add_argument("--days", type=_count, default=7, help="how far back (default: 7)")
     audit.add_argument("--most", type=_count, default=200, help="how many lines (default: 200)")
 
+    ratings = commands.add_parser("ratings", help="show the answers that did not help people")
+    ratings.add_argument("--days", type=_count, default=7, help="how far back (default: 7)")
+    ratings.add_argument("--most", type=_count, default=50, help="how many (default: 50)")
+    ratings.add_argument(
+        "--as-questions",
+        action="store_true",
+        help="write them in the format of the question set, for a person to complete",
+    )
+
     server = commands.add_parser(
         "serve", help="start the chat page and the web API on this computer"
     )
@@ -155,6 +166,9 @@ def _run(options: argparse.Namespace) -> None:
 
     if options.command == "audit":
         _print_audit(settings, options)
+        return
+    if options.command == "ratings":
+        _print_ratings(settings, options)
         return
     if options.command in ("users", "block", "unblock", "forget"):
         _manage_users(settings, options)
@@ -270,6 +284,47 @@ def _print_audit(settings: Settings, options: argparse.Namespace) -> None:
         print(line.rstrip())
     if len(events) == options.most:
         print(f"There may be more. These are the newest {options.most}. See: --most")
+
+
+def _print_ratings(settings: Settings, options: argparse.Namespace) -> None:
+    """Show the answers that did not help, newest last. We do not show who has asked."""
+    with open_conversation_store(settings) as store:
+        answers = store.unhelpful(options.days, options.most)
+        counts = store.count_ratings()
+    if options.as_questions:
+        _print_as_questions(answers)
+        return
+    for one in answers:
+        when = one.rated_at.astimezone()
+        print(f"--- {when:%Y-%m-%d %H:%M}  {one.reason}")
+        print(f"Question: {one.question}")
+        if one.understood_as != one.question:
+            print(f"Understood as: {one.understood_as}")
+        print(f"Answer: {one.answer}")
+        print(f"Pages: {'; '.join(one.pages) or 'none'}")
+        if one.comment:
+            print(f"Comment: {one.comment}")
+        print()
+    if len(answers) == options.most:
+        print(f"There may be more. These are the newest {options.most}. See: --most")
+    print(f"Rated in the last 7 days: {counts['helpful']} helpful, {counts['unhelpful']} not.")
+
+
+def _print_as_questions(answers: list[UnhelpfulAnswer]) -> None:
+    """Write entries for data/evaluation/questions.toml. The exam refuses them until complete.
+
+    A program cannot do the rest. Only a person can say what the right answer is, and find
+    something private in a question.
+    """
+    print(
+        "# Questions from people who were not helped. Before you copy one to questions.toml:\n"
+        "# take out names and everything private, and fill in the kind, the source and the facts."
+    )
+    for one in answers:
+        # The text of a JSON string is also right in TOML.
+        question = json.dumps(one.understood_as, ensure_ascii=False)
+        print(f'\n[[questions]]\nid = "rated-{one.answer_id.hex[:8]}"\nkind = ""')
+        print(f'question = {question}\nsource = ""\nfacts = []')
 
 
 def _print_answer(answer: Answer) -> None:

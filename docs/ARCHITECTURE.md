@@ -77,6 +77,24 @@ the person sends it      ->  api/leave_desk.py  ->  leave_store.py  ->  "waiting
 a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approved" or "declined"
 ```
 
+To see how all of this is doing, every request gets a number first, and every step is measured. The server sends nothing by itself, except traces if somebody has asked for them:
+
+```
+api/watch.py       each request: its number, how long it took, how it ended
+monitoring.py      each step: how long it took, and if it failed
+                       |
+                       +->  logs.py              each line of the log has the number of the request
+                       +->  api/measurements.py  a page on a port of its own  <-  Prometheus  <-  Grafana
+                       +->  TRACES_URL           if it is set: the steps of each request  ->  Jaeger
+```
+
+And people say if an answer helped. Their rating belongs to the answer, and is deleted with it:
+
+```
+"No, this did not help"  ->  api/application.py  ->  conversation_store.py  ->  PostgreSQL
+the team: handbook ratings --as-questions  ->  a person completes them  ->  data/evaluation/questions.toml
+```
+
 ## Folders
 
 | Folder | Contents |
@@ -88,11 +106,12 @@ a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approve
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
 | `data/evaluation/` | Questions with known answers, attacks, messages that ask for a ticket or for leave, and the saved search score |
+| `monitoring/` | Settings for Prometheus and Grafana, the rules for alerts, and their tests. The application never uses this folder |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
 
-`compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
+`compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. With `--profile monitoring`, it also starts Prometheus, Grafana and Jaeger. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
 
 ## Modules
 
@@ -119,7 +138,7 @@ a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approve
 | `contacts.py` | Find web addresses, e-mail addresses and phone numbers in a text |
 | `answer_check.py` | Check what the model wrote. Hide answers without a real source or with an invented address, and point out unknown numbers |
 | `follow_up.py` | Before step 2: complete a question such as "And in Vienna?" with the help of the conversation |
-| `conversation_store.py` | Keep conversations in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here, except for the clean-up in `retention.py` |
+| `conversation_store.py` | Keep conversations and the ratings of answers in the database, and leave out answers from documents that a person may not read any more. All SQL about them is here, except for the clean-up in `retention.py` |
 | `ticket_proposal.py` | Before step 2: does the person want a ticket? Then prepare one, only from what they have typed |
 | `ticket_store.py` | Keep the tickets for the IT desk. All SQL about them is here, except for the clean-up in `retention.py`. A company can put its own ticket system here |
 | `leave_proposal.py` | Before step 2: does the person ask for leave? Then prepare a request, only from what they have typed |
@@ -133,6 +152,9 @@ a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approve
 | `ticket_exam.py` | Send messages with and without a request for a ticket, and compare the choice |
 | `leave_exam.py` | The same for leave, and compare the days |
 | `cli.py`, `evaluate_command.py` | The `handbook` command: read input and print results |
+| `monitoring.py` | What we measure, the steps of a trace, and the number of a request. Nothing here may say anything about a person |
+| `api/watch.py` | The outermost layer: give each request its number, and measure it. Answer when our own code has a mistake |
+| `api/measurements.py` | The page with all measurements, and the state of the database, the worker and the disk |
 | `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
 | `api/guard.py` | Stand in front of every address: who is asking, and does it come from our own page? |
 | `api/login.py` | Sign people in with the login service of the company, and sign them out |
@@ -148,6 +170,7 @@ a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approve
 | `api/page/chat.js` | In the browser: show the question, the pages and the answer |
 | `api/page/conversation.js` | In the browser: remember, read and delete the conversation |
 | `api/page/documents.js` | In the browser: upload and delete documents, and follow the work on them |
+| `api/page/rating.js` | In the browser: ask if an answer helped, and what was wrong |
 | `api/page/confirm_form.js` | In the browser: a form for something that is prepared. It keeps what the person writes, and sends it only once |
 | `api/page/ticket.js` | In the browser: this form for a ticket. Nothing else sends one |
 | `api/page/leave_form.js` | In the browser: this form for leave. Nothing else sends a request |
@@ -180,3 +203,5 @@ a manager decides        ->  api/leave_desk.py  ->  leave_store.py  ->  "approve
 18. **First write down who sees or changes something, then do it.** This is also true for the IT desk, when it looks at the tickets of others, and for managers. The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
 19. **A model may prepare an action, but only a person starts it.** The model that chooses an action reads only what this person has typed, never a document or an earlier answer. The model that reads documents has no tools. The action is an ordinary request with the rights of the person, and with an id, so that sending it twice does it only once.
 20. **A process with several steps lives in the database, not in a conversation.** Each step checks again who may do it. The database checks if the step still fits, and makes the change, in one transaction. So nobody can come in between. A model has no part in a decision, and nobody decides about their own request.
+21. **Measurements and traces never say anything about a person.** Other programs keep them, and many people see them. So a label comes from a short, fixed list: the pattern of an address and never the address, the kind of an error and never its text.
+22. **Every alert has a test, and says what to do.** A rule with a wrong name gives no error, it is only silent. So a test compares the names in `monitoring/` with what the server really measures.

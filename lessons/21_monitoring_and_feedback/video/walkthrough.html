@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 21 walkthrough: Monitoring and feedback</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 21: Monitoring and feedback</b><div id="steps"><span>1 Problem</span><span>2 Look inside</span><span>3 Ask people</span><span>4 Alerts</span></div></div>
+
+<!-- 1. "It is slow, and it was wrong" -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">It is slow today</div><div class="sub">for everybody, or only for Ben?</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">Yesterday, an answer was wrong</div><div class="sub">which one, and what was wrong?</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">We cannot see inside</div><div class="sub">so we can only say sorry</div></div>
+</div>
+
+<!-- 2. Four questions, four tools -->
+<div class="scene" id="tools">
+  <table><tr><th>You ask</th><th>You look at</th></tr>
+    <tr class=""><td>Is something wrong?</td><td>measurements</td></tr>
+    <tr class=""><td>Where?</td><td>a trace, the steps of one request</td></tr>
+    <tr class=""><td>Why?</td><td>the log</td></tr>
+    <tr class="" data-in="1:0"><td>Are the answers any good?</td><td>what people say</td></tr>
+  </table>
+</div>
+
+<!-- 3. Every request has a number -->
+<div class="scene" id="number">
+  <div>
+    <div class="label" style="left:20px;top:70px">One question</div>
+    <div class="box mid" style="left:20px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">number</div><div class="sub">new for each request</div></div>
+    <div class="arrow" style="left:262px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:326px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">log</div><div class="sub">in every line</div></div>
+    <div class="arrow" style="left:568px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:632px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">trace</div><div class="sub">is its name</div></div>
+    <div class="arrow" style="left:874px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:938px;top:114px;width:242px;height:220px"><div class="big good" style="font-size:36px">person</div><div class="sub">sees it if we fail</div></div>
+  </div>
+</div>
+
+<!-- 4. The dashboard -->
+<div class="scene" id="dashboard">
+  <img src="../dashboard.png" alt="A dashboard shows that people can ask, that the worker is missing, and that there is one alert" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 5. Further down -->
+<div class="scene" id="times">
+  <img src="../dashboard.png" alt="Further down, one graph shows how long each step takes, and another one the sign-ins" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -420px">
+</div>
+
+<!-- 6. Where does the time go? -->
+<div class="scene" id="trace">
+  <img src="../trace.png" alt="A trace of one question: the search is short, and the answer of the model takes most of the time" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 7. Did this answer help you? -->
+<div class="scene" id="rating">
+  <img src="../rating.png" alt="Below an answer is a form: what was wrong, and what would be right" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -300px">
+</div>
+
+<!-- 8. Who will read it? -->
+<div class="scene" id="reader">
+  <img src="../rating.png" alt="The form says that the people who look after the assistant will read the question, the answer and the comment, without a name" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -600px">
+</div>
+
+<!-- 9. Good alerts -->
+<div class="scene" id="alerts">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">Only when a person must do something</div><div class="sub">or soon nobody reads them</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">Say what to do</div><div class="sub">somebody reads it at night</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">Test every rule</div><div class="sub">a wrong name gives no error, only silence</div></div>
+</div>
+
+<!-- 10. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Measure each step</div><div class="sub">then you know where to look</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Keep people out of the numbers</div><div class="sub">no questions, no answers, no names</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 22: when the model is down</div><div class="sub">help people as well as we still can</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 21", title: "Monitoring and feedback", line: "Is it slow, broken, or just not helpful?" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Ben calls on Monday morning.", say: "It is Monday morning, and Ben calls. The assistant is slow today.", seconds: 6 },
+    { show: "And something was wrong.", say: "And yesterday, he says, it told him something wrong.", seconds: 5.25 },
+    { show: "We cannot look inside.", say: "We cannot say why, because we cannot look inside. In this lesson, we change that.", seconds: 7.25 }] },
+  { id: "tools", step: 2, captions: [
+    { show: "Numbers, steps and words.", say: "There are four questions. Is something wrong? Measurements tell us. Where? A trace shows the steps of one request. Why? The log says it in words.", seconds: 13.5 },
+    { show: "Only people know the last one.", say: "And are the answers any good? Only the people who asked can say that.", seconds: 5.75 }] },
+  { id: "number", step: 2, captions: [
+    { show: "One number connects everything.", say: "Every request gets a number. It is in every line of the log, and it is the name of the trace. If something fails on our side, Ben sees this number, and sends it to us.", seconds: 12.25 },
+    { show: "Nothing about a person.", say: "But the measurements and traces never contain a question, an answer or a name. Other programs keep them, so they must be boring.", seconds: 9.5 }] },
+  { id: "dashboard", step: 2, captions: [
+    { show: "Everything at one look.", say: "This is the real dashboard. People can ask, but the worker does not run, so there is an alert.", seconds: 7.75 }] },
+  { id: "times", step: 2, captions: [
+    { show: "How long does each step take?", say: "Below, we see what went wrong, and how long each step takes.", seconds: 5.5 }] },
+  { id: "trace", step: 2, captions: [
+    { show: "Most of it is the model.", say: "And this is one question, step by step. The search takes 13 seconds. Most of the time, we wait for the model.", seconds: 9.5 }] },
+  { id: "rating", step: 3, captions: [
+    { show: "Two buttons below each answer.", say: "Below each answer, we ask: did this help you? If not, the person can say what was wrong.", seconds: 7.75 }] },
+  { id: "reader", step: 3, captions: [
+    { show: "The person knows who reads it.", say: "The form says who will read it. Then a person of the team turns it into a new question for our exam. So the same mistake cannot come back unnoticed.", seconds: 10.5 }] },
+  { id: "alerts", step: 4, captions: [
+    { show: "Few alerts are better.", say: "Nobody looks at a dashboard all day, so rules do it for us. An alert comes only when a person must do something.", seconds: 8.75 },
+    { show: "Each one says what to do.", say: "Each alert says what to do, because somebody may read it at night.", seconds: 5.25 },
+    { show: "Silence can be a mistake.", say: "And we test each rule with invented numbers. A rule with a wrong name gives no error. It is only silent.", seconds: 8.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Measure each step.", say: "Remember: measure each step, and you know where to look.", seconds: 5 },
+    { show: "Keep people out of the numbers.", say: "Keep people out of the measurements.", seconds: 3.5 },
+    { show: "Next, lesson 22: when things fail.", say: "Next, in lesson twenty-two: the model is down, and people still want an answer.", seconds: 6.75 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

@@ -35,12 +35,14 @@ from handbook_assistant.errors import (
     SameNameError,
     StorageError,
     TicketAlreadySentError,
+    UnknownAnswerError,
     UnknownConversationError,
     UnknownDocumentError,
     UnknownLeaveError,
     UnknownTicketError,
     WrongLeaveError,
 )
+from handbook_assistant.monitoring import PROBLEMS, request_number
 
 log = logging.getLogger(__name__)
 
@@ -48,13 +50,6 @@ PROBLEM_TYPE = "application/problem+json"
 
 # How many seconds a program should wait before it tries again.
 TRY_AGAIN_AFTER = 10
-
-
-OUR_MISTAKE = ProblemOut(
-    title=HTTPStatus.INTERNAL_SERVER_ERROR.phrase,
-    status=HTTPStatus.INTERNAL_SERVER_ERROR,
-    detail="Something went wrong on our side.",
-)
 
 
 # Documents that we do not accept, and the status for each reason.
@@ -66,7 +61,27 @@ REFUSED_DOCUMENTS: dict[type[Exception], HTTPStatus] = {
 
 
 def describe(error: Exception) -> ProblemOut:
-    """Return what the person may know about this error, and write the rest to the log."""
+    """Return what the person may know about this error. Count it, and write the rest to the log."""
+    problem = _describe(error)
+    PROBLEMS.labels(_kind_of(error, problem.status)).inc()
+    return problem
+
+
+def _kind_of(error: Exception, status: int) -> str:
+    """Name the reason in one word of a fixed list, for the measurements."""
+    if isinstance(error, BusyError):
+        return "busy"
+    if isinstance(error, ModelError):
+        return "model"
+    names = {
+        HTTPStatus.TOO_MANY_REQUESTS: "limit",
+        HTTPStatus.SERVICE_UNAVAILABLE: "storage",
+        HTTPStatus.INTERNAL_SERVER_ERROR: "mistake",
+    }
+    return names.get(HTTPStatus(status), "refused")
+
+
+def _describe(error: Exception) -> ProblemOut:
     if isinstance(error, NotSignedInError):
         detail = "You are not signed in any more. Load this page again to sign in."
         return _problem(HTTPStatus.UNAUTHORIZED, detail)
@@ -101,6 +116,8 @@ def describe(error: Exception) -> ProblemOut:
         return _problem(HTTPStatus.FORBIDDEN, "This request does not come from our own page.")
     if isinstance(error, UnknownConversationError):
         return _problem(HTTPStatus.NOT_FOUND, "This conversation does not exist any more.")
+    if isinstance(error, UnknownAnswerError):
+        return _problem(HTTPStatus.NOT_FOUND, "This answer does not exist any more.")
     if isinstance(error, UnknownDocumentError):
         return _problem(HTTPStatus.NOT_FOUND, "This document does not exist any more.")
     if isinstance(error, UnknownTicketError):
@@ -132,22 +149,21 @@ def describe(error: Exception) -> ProblemOut:
     else:
         # A mistake in our code. The log keeps the exact place.
         log.error("Unexpected error", exc_info=error)
-        return OUR_MISTAKE
+        return _problem(HTTPStatus.INTERNAL_SERVER_ERROR, "Something went wrong on our side.")
     return _problem(HTTPStatus.SERVICE_UNAVAILABLE, detail)
 
 
 def add_problem_handlers(app: FastAPI) -> None:
-    """Tell the application to use our format for every kind of failure."""
+    """Tell the application to use our format for every kind of failure.
+
+    Mistakes in our own code are not here, but in watch.py. It also sees those before an address.
+    """
 
     # "async" keeps these in the main thread: they do no slow work.
     @app.exception_handler(HandbookAssistantError)
     async def _expected(request: Request, error: HandbookAssistantError) -> JSONResponse:
         wait = {"Retry-After": str(error.retry_after)} if isinstance(error, LimitError) else None
         return reply(describe(error), wait)
-
-    @app.exception_handler(Exception)
-    async def _unexpected(request: Request, error: Exception) -> JSONResponse:
-        return reply(OUR_MISTAKE)  # the server itself writes this error to the log
 
     @app.exception_handler(ClientDisconnect)
     async def _person_left(request: Request, error: ClientDisconnect) -> JSONResponse:
@@ -175,7 +191,9 @@ def add_problem_handlers(app: FastAPI) -> None:
 
 
 def _problem(status: HTTPStatus, detail: str) -> ProblemOut:
-    return ProblemOut(title=status.phrase, status=status, detail=detail)
+    return ProblemOut(
+        title=status.phrase, status=status, detail=detail, request=request_number() or None
+    )
 
 
 def reply(problem: ProblemOut, headers: Any = None) -> JSONResponse:

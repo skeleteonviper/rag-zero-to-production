@@ -29,6 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from handbook_assistant.api.guard import PAGES, cookie_name
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.errors import BlockedUserError, DatabaseError, LoginError
+from handbook_assistant.monitoring import SIGN_INS
 from handbook_assistant.session_store import Person
 from handbook_assistant.settings import THIS_COMPUTER, Settings, split_names
 
@@ -98,6 +99,7 @@ def add_login(
         except (OAuthError, httpx2.HTTPError, ValueError, RuntimeError) as error:
             # Name only the kind of error: details can contain codes.
             log.error("The login service at %s fails: %s", settings.login_issuer, _name(error))
+            SIGN_INS.labels("unavailable").inc()
             return _back_to_login("later", page)
         return redirect
 
@@ -111,15 +113,19 @@ def add_login(
             token = await run_in_threadpool(service.sign_in, person, old)
         except BlockedUserError as error:
             log.warning("Refused a login: %s", error)
+            SIGN_INS.labels("blocked").inc()
             return _back_to_login("blocked", page)
         except DatabaseError as error:
             log.error("Nobody can sign in: %s", error)
+            SIGN_INS.labels("unavailable").inc()
             return _back_to_login("later", page)
         except (LoginError, OAuthError, httpx2.HTTPError, ValueError, RuntimeError) as error:
             log.warning("A login failed: %s", _name(error))
+            SIGN_INS.labels("failed").inc()
             return _back_to_login("failed", page)
         finally:
             request.session.clear()  # it has done its work, also after a failure
+        SIGN_INS.labels("ok").inc()
         response = RedirectResponse(page, 303)
         response.set_cookie(
             session_cookie,

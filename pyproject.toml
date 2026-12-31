@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.20.0"
+version = "0.21.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,6 +24,9 @@ dependencies = [
     "authlib>=1.10.0",         # the login: talks to the login service, and checks its answers
     "httpx2>=2.18.4",          # the web client that Authlib uses. FastAPI's test client needs it too
     "itsdangerous>=2.2",       # signs the cookie of a login in progress
+    "prometheus-client>=0.27", # counts and measures what the server does
+    "opentelemetry-sdk>=1.46", # gives each request a number, and measures its steps
+    "opentelemetry-exporter-otlp-proto-http>=1.46", # sends them to a program that shows them
 ]
 
 [project.scripts]

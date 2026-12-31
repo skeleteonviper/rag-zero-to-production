@@ -51,12 +51,20 @@ class DatabaseError(HandbookAssistantError):
     """The database cannot be used, or does not hold what we need."""
 
 
+class NoConnectionError(DatabaseError):
+    """The database does not answer, so there is no use in asking it something else now."""
+
+
 class OtherWriterError(DatabaseError):
     """Another program is changing the stored handbook at this moment."""
 
 
 class EvaluationError(HandbookAssistantError):
     """The questions or the saved score cannot be used."""
+
+
+class UnknownAnswerError(HandbookAssistantError):
+    """There is no such answer, or it belongs to somebody else."""
 
 
 class UnknownConversationError(HandbookAssistantError):

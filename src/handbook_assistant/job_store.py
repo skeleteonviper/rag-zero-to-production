@@ -30,6 +30,15 @@ class Job:
     problem: str = ""  # for the person who uploaded the document
 
 
+@dataclass(frozen=True)
+class Backlog:
+    """How much work there is, for the people who look after the assistant."""
+
+    worker_running: bool
+    jobs: dict[str, int]  # how many have each status
+    oldest_seconds: float  # since when the oldest could be done. 0 when there is nothing to do
+
+
 class JobStore(Protocol):
     """Anything that can keep jobs. Fast tests use a fake one.
 
@@ -59,6 +68,10 @@ class JobStore(Protocol):
 
     def is_due(self) -> bool:
         """Is there work to do now?"""
+        ...
+
+    def oldest_seconds(self) -> float:
+        """Return for how long the oldest job could have been done. 0 when there is none."""
         ...
 
     def take(self) -> Job | None:
@@ -143,6 +156,16 @@ class PostgresJobStore:
     def is_due(self) -> bool:
         """Is there work to do now?"""
         return bool(self._read("SELECT {columns} FROM jobs WHERE {due} LIMIT 1"))
+
+    def oldest_seconds(self) -> float:
+        """Return for how long the oldest job could have been done. 0 when there is none."""
+        # A job that waits for its next attempt is not late.
+        with explain_problems(), self._connection.transaction():
+            row = self._connection.execute(
+                "SELECT coalesce(extract(epoch FROM now() - min(next_attempt)), 0)::float8"  # noqa: S608 - only our own texts
+                f" FROM jobs WHERE {DUE}"
+            ).fetchone()
+        return row[0] if row else 0
 
     def take(self) -> Job | None:
         """Start the next job, and count the attempt."""

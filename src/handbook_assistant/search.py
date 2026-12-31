@@ -13,6 +13,7 @@ from handbook_assistant.chunk_store import ChunkStore, Found
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import DatabaseError
+from handbook_assistant.monitoring import step
 from handbook_assistant.reranker import Reranker
 from handbook_assistant.settings import Settings
 
@@ -72,8 +73,11 @@ class HandbookSearch:
         There is always a closest piece, even when the handbook has no answer. So a match is
         not proof: the answer model still has to say when the pieces do not help.
         """
-        by_meaning = self._handbook.find_closest(self._model.embed_question(question), CANDIDATES)
-        by_words = self._handbook.find_words(question, self._language, CANDIDATES)
+        with step("embedding"):
+            embedding = self._model.embed_question(question)
+        with step("database"):
+            by_meaning = self._handbook.find_closest(embedding, CANDIDATES)
+            by_words = self._handbook.find_words(question, self._language, CANDIDATES)
 
         places: dict[Found, dict[str, int]] = defaultdict(dict)
         for name, results in (("meaning_place", by_meaning), ("words_place", by_words)):
@@ -91,7 +95,8 @@ class HandbookSearch:
 
     def _rerank(self, reranker: Reranker, question: str, matches: list[Match]) -> list[Match]:
         """Improve the order: combine the opinion of the reranker with the order we had."""
-        scores = reranker.score(question, [match.chunk.text for match in matches])
+        with step("reranker"):
+            scores = reranker.score(question, [match.chunk.text for match in matches])
         ranked = sorted(zip(scores, matches, strict=True), key=lambda pair: pair[0], reverse=True)
         judged = {match: place for place, (_, match) in enumerate(ranked, 1)}
         # A small reranker is sometimes wrong. The old order protects us from its worst mistakes.

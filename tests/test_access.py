@@ -213,9 +213,9 @@ def test_the_list_shows_only_what_each_may_read(visitors: Visitors, jobs: FakeJo
 
 
 def shown(reply: httpx2.Response, *names: str) -> tuple[int, str]:
-    """The reply, without the names that the person has typed."""
+    """The reply, without the names that the person has typed, and the number of the request."""
     text = reply.text
-    for name in names:
+    for name in (*names, reply.headers["handbook-request"]):
         text = text.replace(name, "*")
     return reply.status_code, text
 

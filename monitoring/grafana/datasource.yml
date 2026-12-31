@@ -1,0 +1,8 @@
+# Grafana draws what Prometheus has collected.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus # handbook.json uses this name
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true

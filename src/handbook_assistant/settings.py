@@ -165,6 +165,14 @@ class Settings(BaseSettings):
     # month or a word such as "tomorrow". So the many questions about leave do not wait.
     leave_words: str = "leave, holiday, vacation, day off, days off, time off"
 
+    # Where a program such as Prometheus finds our measurements. There is no login in front of them,
+    # so only this computer can reach them. 0 turns this off.
+    metrics_host: str = "127.0.0.1"
+    metrics_port: int = Field(default=9464, ge=0, le=65535)
+
+    # Where to send the steps of each request, in the OpenTelemetry format. Empty means nowhere.
+    traces_url: str = Field(default="", pattern="^(https?://.+)?$")
+
     # A session ends when the person does nothing for a time, and in any case after some hours.
     session_idle_minutes: int = Field(default=30, ge=1, le=1440)
     session_hours: int = Field(default=8, ge=1, le=168)

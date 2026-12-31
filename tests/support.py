@@ -246,6 +246,9 @@ class FakeJobStore:
     def is_due(self) -> bool:
         return bool(self._due())
 
+    def oldest_seconds(self) -> float:
+        return 5.0 if self._due() else 0.0
+
     def take(self) -> Job | None:
         for job in sorted(self._due(), key=lambda job: (not job.is_removal, job.attempts)):
             started = replace(job, status="running", attempts=job.attempts + 1, done=0, total=0)

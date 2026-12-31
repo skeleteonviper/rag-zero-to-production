@@ -26,7 +26,7 @@ from pydantic import SecretStr
 from api_support import visit, wait_until
 from handbook_assistant import cli
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader, Rules, folder_of
-from handbook_assistant.answer_check import LeaveProposal, Proposal, check_answer
+from handbook_assistant.answer_check import LeaveProposal, Outcome, Proposal, check_answer
 from handbook_assistant.api.service import open_service
 from handbook_assistant.audit_store import Action, PostgresAuditStore
 from handbook_assistant.chunk_store import (
@@ -35,7 +35,12 @@ from handbook_assistant.chunk_store import (
     StoredDocument,
     borrow_chunk_store,
 )
-from handbook_assistant.conversation_store import PostgresConversationStore, StoredExchange
+from handbook_assistant.conversation_store import (
+    PostgresConversationStore,
+    Rating,
+    Reason,
+    StoredExchange,
+)
 from handbook_assistant.database import connect, open_pool
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding, Progress
@@ -43,16 +48,20 @@ from handbook_assistant.errors import (
     BlockedUserError,
     DatabaseError,
     DocumentError,
+    EvaluationError,
     LeaveConflictError,
     LimitError,
     ModelError,
+    NoConnectionError,
     OwnRequestError,
     TicketAlreadySentError,
+    UnknownAnswerError,
     UnknownConversationError,
     UnknownLeaveError,
     UnknownTicketError,
     WrongLeaveError,
 )
+from handbook_assistant.evaluation import load_questions
 from handbook_assistant.job_store import Job, PostgresJobStore
 from handbook_assistant.leave_proposal import show_leave
 from handbook_assistant.leave_store import PostgresLeaveStore
@@ -488,6 +497,15 @@ def test_tables_of_an_older_version_are_explained(connection: psycopg.Connection
     command.downgrade(alembic_config(), "0001")
     with pytest.raises(DatabaseError, match="alembic upgrade head"):
         PostgresChunkStore(connection).documents()
+
+
+def test_ready_notices_a_forgotten_update(connection: psycopg.Connection) -> None:
+    store = PostgresConversationStore(connection)
+    store.check_ready()
+    connection.commit()
+    command.downgrade(alembic_config(), "0011")
+    with pytest.raises(DatabaseError, match="alembic upgrade head"):
+        store.check_ready()
 
 
 def test_stored_pieces_can_be_searched_right_after_an_update(
@@ -1544,7 +1562,7 @@ def test_the_web_api_waits_for_a_database_that_is_not_running(
     stopped = settings.model_copy(update={"database_port": 1, "reranker_provider": "none"})
     with (
         open_service(stopped) as service,  # opening works, so that the server can start first
-        pytest.raises(DatabaseError, match="Could not connect"),
+        pytest.raises(NoConnectionError, match="Could not connect"),
     ):
         service.check_ready()
 
@@ -1571,3 +1589,176 @@ def test_going_back_before_leave_keeps_the_conversations(
     connection.commit()
     command.upgrade(alembic_config(), "head")
     assert left == [("Open a ticket",), ("I need leave on 3 May",)]
+
+
+def rated(
+    store: PostgresConversationStore, owner: UUID, question: str, rating: Rating | None
+) -> UUID:
+    """Keep an answer in a new conversation, rate it, and return its id."""
+    answer = store.add(owner, store.create(owner), exchange_about(question))
+    store.rate(owner, answer, rating)
+    return answer
+
+
+def test_ratings_reach_the_team_without_a_name(
+    connection: psycopg.Connection,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    store = PostgresConversationStore(connection)
+    anna, ben = sign_in(connection, settings, "1"), sign_in(connection, settings, "2")
+    rated(store, anna, "A good one?", Rating(True))
+    rated(store, anna, "Nobody has rated this?", None)
+    first = rated(store, anna, 'Say "24"?', Rating(False, Reason.WRONG, "It is\n25."))
+    rated(store, anna, "And this?", Rating(False, Reason.OTHER))
+    old = rated(store, ben, "Long ago?", Rating(False, Reason.OUTDATED))
+    connection.execute(
+        "UPDATE exchanges SET rated_at = now() - interval '8 days' WHERE answer_id = %s", [old]
+    )
+    with pytest.raises(UnknownAnswerError):
+        store.rate(ben, first, None)  # it is not his
+    with pytest.raises(UnknownAnswerError):
+        store.rate(ben, uuid4(), None)
+    prepared = exchange_about("Open a ticket")  # we have only prepared something, so no answer
+    prepared = replace(prepared, answer=replace(prepared.answer, outcome=Outcome.PROPOSED))
+    with pytest.raises(UnknownAnswerError):
+        store.rate(anna, store.add(anna, store.create(anna), prepared), Rating(True))
+    assert store.count_ratings() == {"helpful": 1, "unhelpful": 2}
+    connection.commit()
+
+    assert cli.main(["ratings"]) == 0
+    shown = capsys.readouterr().out
+    for expected in (
+        "wrong",
+        'Question: Say "24"?',
+        "Answer: On Fridays [1]",
+        "Pages: a.md > Dogs",
+    ):
+        assert expected in shown
+    assert "Comment: It is\n25." in shown
+    assert "Rated in the last 7 days: 1 helpful, 2 not." in shown
+    for hidden in ("A good one?", "Nobody has rated", "Long ago?", "Anna", str(anna)):
+        assert hidden not in shown
+    # Each person sees in their record that somebody has read this. Once, and not for each answer.
+    about_anna = PostgresAuditStore(connection).events_of(anna)
+    assert [one.action for one in about_anna if one.about == [str(anna)]] == [
+        "showed the team the unhelpful answers of"
+    ]
+    assert len(PostgresAuditStore(connection).events_of(ben)) == 1  # only his login
+
+    assert cli.main(["ratings", "--most", "1"]) == 0
+    shown = capsys.readouterr().out
+    assert "And this?" in shown
+    assert "24" not in shown
+    assert "There may be more" in shown
+    assert cli.main(["ratings", "--days", "9"]) == 0
+    assert "Long ago?" in capsys.readouterr().out
+
+
+def test_ratings_become_questions_for_the_exam(
+    connection: psycopg.Connection,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    question = 'Is "24" right,\nor C:\\25?'
+    rated(store, anna, question, Rating(False, Reason.WRONG))
+    connection.commit()
+    assert cli.main(["ratings", "--as-questions"]) == 0
+    text = capsys.readouterr().out
+    file = tmp_path / "questions.toml"
+    file.write_text(text, encoding="utf-8")
+    with pytest.raises(EvaluationError):  # a person must complete it first
+        load_questions(file, PIECES)
+    done = text.replace('kind = ""', 'kind = "exact"').replace(
+        'source = ""', 'source = "a.md > Dogs"'
+    )
+    file.write_text(done.replace("facts = []", 'facts = ["24"]'), encoding="utf-8")
+    (complete,) = load_questions(file, PIECES)
+    assert complete.question == question
+    # The name stays the same tomorrow, so the team sees which ones it already has.
+    ((answer_id,),) = connection.execute("SELECT answer_id FROM exchanges").fetchall()
+    assert complete.id == f"rated-{answer_id.hex[:8]}"
+
+
+def test_ratings_are_deleted_with_the_conversation_and_can_be_downloaded(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    answer = store.add(anna, conversation, exchange_about("Dogs?"))
+    rating = Rating(False, Reason.INCOMPLETE, "And cats?")
+    store.rate(anna, answer, rating)
+    (kept,) = store.exchanges(anna, GUEST, conversation)
+    assert (kept.answer_id, kept.rating) == (answer, rating)
+    (downloaded,), _ = store.everything(anna, GUEST)
+    assert downloaded.rating == rating
+    store.rate(anna, answer, None)
+    assert store.exchanges(anna, GUEST, conversation)[0].rating is None
+    assert connection.execute("SELECT rated_at, rating_comment FROM exchanges").fetchall() == [
+        (None, "")
+    ]
+    store.rate(anna, answer, rating)
+    store.delete(anna, conversation)
+    assert store.count_ratings() == {"helpful": 0, "unhelpful": 0}
+    assert store.unhelpful(1, 10) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "is_helpful = true",  # without a time
+        "rated_at = now()",
+        "rated_at = now(), is_helpful = true, rating_comment = 'x'",
+        "rated_at = now(), is_helpful = false",  # without a reason
+        "rated_at = now(), is_helpful = false, rating_reason = 'boring'",
+        "rating_reason = 'wrong'",
+        "answer_id = NULL",
+    ],
+)
+def test_the_database_refuses_a_rating_that_makes_no_sense(
+    connection: psycopg.Connection, settings: Settings, change: str
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    store.add(anna, store.create(anna), exchange_about("Dogs?"))
+    with pytest.raises(psycopg.errors.IntegrityError), connection.transaction():
+        connection.execute(f"UPDATE exchanges SET {change}")  # noqa: S608 - our texts above
+
+
+def test_answers_from_before_the_ratings_can_be_rated(
+    connection: psycopg.Connection, settings: Settings
+) -> None:
+    store = PostgresConversationStore(connection)
+    anna = sign_in(connection, settings, "1")
+    conversation = store.create(anna)
+    for question in ("One?", "Two?"):
+        store.add(anna, conversation, exchange_about(question))
+    connection.commit()
+    command.downgrade(alembic_config(), "0011")
+    command.upgrade(alembic_config(), "head")
+    one, two = store.exchanges(anna, GUEST, conversation)
+    assert one.answer_id
+    assert one.answer_id != two.answer_id
+    store.rate(anna, one.answer_id, Rating(True))
+    assert store.count_ratings() == {"helpful": 1, "unhelpful": 0}
+
+
+def test_we_know_for_how_long_a_document_waits(connection: psycopg.Connection) -> None:
+    jobs = PostgresJobStore(connection)
+    assert jobs.oldest_seconds() == 0
+    for name in ("a.md", "b.md", "c.md", "d.md"):
+        jobs.add(name, is_removal=False)
+    change = "UPDATE jobs SET next_attempt = now() - {} * interval '1 minute' WHERE document = %s"
+    for name, minutes in (("a.md", 10), ("b.md", 20), ("c.md", -30), ("d.md", 60)):
+        connection.execute(change.format(minutes), [name])
+    connection.execute("UPDATE jobs SET status = 'failed' WHERE document = 'd.md'")
+    # "c" waits for its next attempt, and "d" for a person. Neither waits for the worker.
+    assert jobs.oldest_seconds() == pytest.approx(1200, abs=30)

@@ -64,6 +64,8 @@ def test_an_answer_comes_with_its_pages(chunks: list[Chunk]) -> None:
     answer = reply.json()
     (page,) = answer.pop("pages")
     assert answer == {
+        "id": None,  # it does not belong to a conversation
+        "rating": None,
         "understood_as": "When may dogs come?",
         "outcome": "answered",
         "text": "On Fridays [1]",
@@ -170,7 +172,9 @@ def test_failures_are_explained_without_details(
     caplog.clear()
     reply = client.post(STREAM, json=QUESTION)
     assert [name for name, _ in read_events(reply.text)] == ["question", "pages", "problem"]
-    assert read_events(reply.text)[-1][1] == problem
+    last = read_events(reply.text)[-1][1]
+    assert last["request"] == reply.headers["handbook-request"]  # each request has its own number
+    assert last == problem | {"request": last["request"]}
     assert str(error) in caplog.text  # the people who run the server need the details
 
 
@@ -545,6 +549,7 @@ def test_serve_starts_on_this_computer_only(
     monkeypatch.setattr(server, "open_service", lambda settings: nullcontext(service))
     monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.update(options))
     monkeypatch.setattr(logging, "basicConfig", lambda **options: None)  # keep pytest's own log
+    monkeypatch.setenv("METRICS_PORT", "0")  # the real one may be in use by a server that runs
     assert cli.main(["serve", "--port", "8123"]) == 0
     assert (started["host"], started["port"]) == ("127.0.0.1", 8123)
     # Without the database, the server starts anyway, and says what is missing.

@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from handbook_assistant.answer_check import Answer, LeaveProposal, Outcome, Proposal, Source
-from handbook_assistant.conversation_store import StoredExchange
+from handbook_assistant.conversation_store import Rating, Reason, StoredExchange
 from handbook_assistant.job_store import Job
 from handbook_assistant.leave_store import (
     LeaveRequest,
@@ -102,9 +102,56 @@ class LeaveProposalOut(BaseModel):
         return cls(**asdict(proposal))
 
 
+class RatingIn(BaseModel):
+    """What a person thinks of an answer."""
+
+    is_helpful: bool
+    reason: Reason | None = Field(
+        default=None,
+        description="Needed when it did not help. not_found: the handbook has the answer, but the "
+        "assistant did not find it",
+    )
+    comment: Annotated[
+        str,
+        StringConstraints(max_length=1000),
+        AfterValidator(lambda text: visible_text(text).strip()),
+        Field(description="What the right answer is, or where it is. Only when it did not help"),
+    ] = ""
+
+    @model_validator(mode="after")
+    def check_reason(self) -> Self:
+        """We only ask for a reason when something was wrong."""
+        if self.is_helpful and (self.reason or self.comment):
+            raise ValueError("a helpful answer needs no reason and no comment")
+        if not self.is_helpful and not self.reason:
+            raise ValueError("please say why the answer did not help")
+        return self
+
+    def to_rating(self) -> Rating:
+        """Put it into the shape that we store."""
+        return Rating(self.is_helpful, self.reason, self.comment)
+
+
+class RatingOut(BaseModel):
+    """The rating of an answer, as the person gave it."""
+
+    is_helpful: bool
+    reason: Reason | None
+    comment: str
+
+    @classmethod
+    def from_rating(cls, rating: Rating) -> Self:
+        """Put it into the shape of the web API."""
+        return cls(**asdict(rating))
+
+
 class AnswerOut(BaseModel):
     """The checked answer."""
 
+    id: UUID | None = Field(
+        description="Rate the answer with this id. Empty when it does not belong to a conversation"
+    )
+    rating: RatingOut | None = Field(description="Empty until the person rates the answer")
     understood_as: str = Field(
         description="The question that was answered. For a follow-up question, it is completed "
         "with the help of the conversation"
@@ -138,9 +185,17 @@ class AnswerOut(BaseModel):
     )
 
     @classmethod
-    def from_answer(cls, understood_as: str, answer: Answer) -> Self:
+    def from_answer(
+        cls,
+        understood_as: str,
+        answer: Answer,
+        answer_id: UUID | None = None,
+        rating: Rating | None = None,
+    ) -> Self:
         """Leave out what the model really wrote, because it did not pass the check."""
         return cls(
+            id=answer_id,
+            rating=RatingOut.from_rating(rating) if rating else None,
             understood_as=understood_as,
             outcome=answer.outcome,
             text=answer.text,
@@ -174,7 +229,9 @@ class ConversationOut(BaseModel):
             exchanges=[
                 ExchangeOut(
                     question=one.question,
-                    answer=AnswerOut.from_answer(one.understood_as, one.answer),
+                    answer=AnswerOut.from_answer(
+                        one.understood_as, one.answer, one.answer_id, one.rating
+                    ),
                 )
                 for one in stored
             ],
@@ -455,6 +512,7 @@ class DatedExchangeOut(BaseModel):
     pages: list[str] = Field(description="The names of the pages. Their text is not personal")
     prepared_ticket: ProposalOut | None = Field(description="Only prepared. See also `tickets`")
     prepared_leave: LeaveProposalOut | None = Field(description="Only prepared. See also `leave`")
+    rating: RatingOut | None = Field(description="What the person thought of this answer")
 
 
 class EventOut(BaseModel):
@@ -498,6 +556,7 @@ class PersonalDataOut(BaseModel):
                     prepared_leave=(
                         LeaveProposalOut.model_validate(one.leave) if one.leave else None
                     ),
+                    rating=RatingOut.from_rating(one.rating) if one.rating else None,
                 )
                 for one in data.exchanges
             ],
@@ -524,6 +583,11 @@ class ProblemOut(BaseModel):
     title: str
     status: int
     detail: str
+    request: str | None = Field(
+        default=None,
+        description="The number of this request, also in the header Handbook-Request. With it, the "
+        "people who look after the assistant find the request in the log",
+    )
     errors: list[WrongInput] | None = None
 
 

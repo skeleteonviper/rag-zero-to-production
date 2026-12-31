@@ -1,0 +1,17 @@
+# Prometheus asks our server for its measurements again and again, keeps them, and compares them with
+# the rules in alerts.yml.
+global:
+  scrape_interval: 30s
+  # Without a database, the server needs 10 seconds to notice it. And a busy computer is slow.
+  scrape_timeout: 20s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: handbook
+    static_configs:
+      # The server runs on your computer, and Prometheus in a container. For a container, this name
+      # means the computer around it. 9464 is METRICS_PORT.
+      - targets: [host.docker.internal:9464]

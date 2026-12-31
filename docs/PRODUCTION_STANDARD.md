@@ -84,8 +84,9 @@ A box is ticked only when the feature exists and is tested.
 - [x] The same for requests with several steps (20)
 
 **Operations**
-- [ ] Logs, measurements and tracing for each request, with alerts (21)
-- [ ] User feedback feeds the question set (21)
+- [x] Measurements, traces and log lines for each request, connected by one number, and tested rules for alerts (21)
+- [ ] Alerts reach a person. So far: Prometheus shows them. Sending them needs an address of the company
+- [x] People rate answers, and the team turns the unhelpful ones into questions for the exam (21)
 - [ ] Time limits, safe retries and a clear message when the model is down (22)
 - [ ] The app's database account can do only what it needs (23)
 - [ ] Containers run without administrator rights (23)

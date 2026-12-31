@@ -1,0 +1,8 @@
+# Load the dashboard from the file handbook.json. So it is a part of the project, like the code.
+# To change it, change it in Grafana, choose "Export", and put the result into that file.
+apiVersion: 1
+providers:
+  - name: handbook
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
