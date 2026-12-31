@@ -56,7 +56,7 @@ tests:
       - { series: 'handbook_model_paused{model="reranker"}', values: 0x35 }
     promql_expr_test:
       - { expr: *firing, eval_time: 8m, exp_samples: [] }
-      - { expr: *firing, eval_time: 13m, exp_samples: [] }
+      - { expr: *firing, eval_time: 14m, exp_samples: [] }
       - expr: *firing
         eval_time: 15m
         exp_samples: [{ labels: '{alertname="ModelPaused"}', value: 1 }]

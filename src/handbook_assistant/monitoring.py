@@ -43,7 +43,7 @@ REQUESTS = Histogram(
 )
 STEPS = Histogram("handbook_step_seconds", "How long each step took", ["step"], buckets=TIMES)
 FAILED_STEPS = Counter("handbook_failed_steps", "Steps that ended with an error", ["step"])
-PROBLEMS = Counter("handbook_problems", "Requests that did not work, by the reason", ["kind"])
+PROBLEMS = Counter("handbook_problems", "What did not work, by the reason", ["kind"])
 ANSWERS = Counter("handbook_answers", "Answers by how they ended", ["outcome"])
 RETRIES = Counter("handbook_model_retries", "Requests to a model that we sent again", ["model"])
 PAUSED = Gauge("handbook_model_paused", "1 while we leave a failing model alone", ["model"])

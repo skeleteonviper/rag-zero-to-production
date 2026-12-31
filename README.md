@@ -65,7 +65,7 @@ uv run handbook work
 
 **To see what is slow, broken or not helpful,** each answer can be rated, `uv run handbook ratings` shows the answers that did not help, and optional programs draw measurements and raise alerts ([lesson 21](lessons/21_monitoring_and_feedback/README.md)).
 
-**When a model is down,** people still get the pages that fit best, and answers that somebody has asked for in the last hour ([lesson 22](lessons/22_reliability_and_caching/README.md)).
+**When a model is down,** people still get the pages that fit best. And a question that somebody has already asked in the last hour usually still gets its answer, if it is the first one of a conversation ([lesson 22](lessons/22_reliability_and_caching/README.md)).
 
 http://localhost:8000/docs describes the web API behind the pages.
 

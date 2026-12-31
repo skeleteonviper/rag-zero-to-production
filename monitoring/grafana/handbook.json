@@ -234,7 +234,7 @@
     {
       "id": 6,
       "title": "Answers in the last hour",
-      "description": "How they ended. Many \"not found\" can mean that a document is missing.",
+      "description": "How they ended. Many \"not found\" can mean that a document is missing. \"unavailable\" means that a model failed, and people got only pages.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -459,7 +459,7 @@
     {
       "id": 13,
       "title": "Models that we leave alone",
-      "description": "1 means: the service has failed three times in a row, so we ask it only every 30 seconds until it works again.",
+      "description": "1 means: three requests in a row have failed. Since then, only one at a time may find out if the service is back, when somebody asks.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -492,7 +492,7 @@
     {
       "id": 14,
       "title": "Remembered or not, in the last hour",
-      "description": "\"hit\" means that the model had no work, because somebody had asked the same before.",
+      "description": "\"hit\" means that somebody had asked the same before, so the model usually had no work.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -524,7 +524,7 @@
     },
     {
       "id": 15,
-      "title": "Second attempts in the last hour",
+      "title": "Repeated attempts in the last hour",
       "description": "Nobody notices a few of these. Many mean that the service is about to fail.",
       "type": "timeseries",
       "datasource": {

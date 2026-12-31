@@ -4,6 +4,7 @@ import threading
 from dataclasses import replace
 
 import pytest
+from prometheus_client import REGISTRY
 
 from api_support import (
     ANNA,
@@ -14,6 +15,7 @@ from api_support import (
 )
 from handbook_assistant import cache as cache_module
 from handbook_assistant.access import Reader
+from handbook_assistant.answer_check import Outcome
 from handbook_assistant.api.service import Understood
 from handbook_assistant.assistant import READ_YOURSELF, UNAVAILABLE
 from handbook_assistant.cache import MOST, Cache, CachedEmbeddingModel
@@ -115,11 +117,12 @@ def test_a_follow_up_question_is_not_answered_without_its_context(chunks: list[C
     assert len(model.prompts) == before + 1  # it was not asked again for the answer
 
 
-def test_who_asks_for_a_ticket_still_gets_pages_and_the_button(chunks: list[Chunk]) -> None:
+def test_who_asks_for_a_ticket_still_gets_pages(chunks: list[Chunk]) -> None:
     client = visit(make_service(chunks, FakeChatModel("x", DOWN)))
     question = {"question": "My coffee machine is broken. Please open a ticket."}
     answer = client.post(ANSWERS, json=question).json()
     assert (answer["outcome"], answer["proposal"]) == ("unavailable", None)
+    assert answer["pages"]
 
 
 def test_a_failure_is_not_a_part_of_the_conversation(chunks: list[Chunk]) -> None:
@@ -163,6 +166,22 @@ def test_half_a_search_never_says_that_the_handbook_has_no_answer(chunks: list[C
         answer = visit(service).post(ANSWERS, json={"question": question}).json()
         assert (answer["outcome"], answer["is_limited"]) == ("unavailable", True)
         assert NOT_FOUND not in answer["text"]
+
+
+@pytest.mark.parametrize("broken", ["embedding", "reranker"])
+def test_the_team_notices_a_search_that_works_only_in_part(
+    chunks: list[Chunk], broken: str
+) -> None:
+    """A wrong key would make every search worse for ever, and people may never complain."""
+    settings = Settings(embedding_model_name="test-model")
+    embeddings = BrokenEmbeddingModel(works=broken != "embedding")
+    reranker = BrokenReranker() if broken == "reranker" else None
+    before = REGISTRY.get_sample_value("handbook_problems_total", {"kind": "model"}) or 0
+    search = HandbookSearch(
+        filled_store(chunks), Reader(frozenset()), embeddings, reranker, settings
+    )
+    search.search_anyway("puppy", 3)
+    assert REGISTRY.get_sample_value("handbook_problems_total", {"kind": "model"}) == before + 1
 
 
 def test_without_the_reranker_the_order_from_before_stays(chunks: list[Chunk]) -> None:
@@ -215,7 +234,40 @@ def test_a_changed_page_needs_a_new_answer(chunks: list[Chunk]) -> None:
     assert len(model.prompts) == 2
 
 
-def test_an_answer_that_we_did_not_show_is_not_remembered(chunks: list[Chunk]) -> None:
+def test_people_with_other_rights_do_not_share_an_answer(chunks: list[Chunk]) -> None:
+    """The model has read a page for Anna that Ben must not see. So he needs his own answer."""
+    store = filled_store(chunks)
+    secret = [Chunk("Party", "When does the office close? At noon, for the secret party.")]
+    embeddings = FakeEmbeddingModel().embed_documents([chunk.text for chunk in secret])
+    store.set_rules({**store.rules(), "managers": ("managers",)})
+    with store.only_writer():
+        store.replace(
+            "managers/party.md", StoredDocument("1", "test-model"), secret, embeddings, "english"
+        )
+    model = FakeChatModel("At noon, because of the secret party [1]")
+    service = make_service(chunks, model, store=store)
+    assert "party" in visit(service, "anna").post(ANSWERS, json=QUESTION).json()["text"]
+    assert "for the secret party" in model.prompts[0]
+    model._answer = "On Fridays [1]"
+    reply = visit(service, "ben").post(ANSWERS, json=QUESTION)
+    assert "party" not in reply.text
+    assert len(model.prompts) == 2
+    assert "party" not in model.prompts[1]
+
+
+def test_a_remembered_answer_that_does_not_fit_is_written_again(chunks: list[Chunk]) -> None:
+    """An address that Anna has typed herself may be in her answer, but not in the one for Ben."""
+    model = FakeChatModel("Ask help@example.org on Fridays [1]")
+    service = make_service(chunks, model)
+    understood = Understood("When does the office close?")
+    found = service.search(ANNA, understood)
+    first = service.answer(understood, found, "When, and is help@example.org right?")
+    assert first.outcome is Outcome.ANSWERED
+    model._answer = "On Fridays [1]"
+    assert service.answer(understood, found, "When?").text == "On Fridays [1]"
+
+
+def test_an_answer_that_we_did_not_show_is_not_used_again(chunks: list[Chunk]) -> None:
     model = FakeChatModel("Without any source")
     client = visit(make_service(chunks, model))
     for _ in range(2):
@@ -228,8 +280,9 @@ def test_an_answer_is_checked_against_what_this_person_typed(chunks: list[Chunk]
     service = make_service(chunks, "On Fridays, not after 45 hours [1]")
     user = ANNA
     found = service.search(user, Understood("When does the office close?"))
-    typed = service.answer(Understood("When does it close?"), found, "After 45 hours?")
-    other = service.answer(Understood("When does it close?"), found, "When?")
+    completed = Understood("When does it close after 45 hours?")
+    typed = service.answer(completed, found, "After 45 hours?")
+    other = service.answer(completed, found, "When?")
     assert (typed.unknown_numbers, other.unknown_numbers) == ([], ["45"])
 
 

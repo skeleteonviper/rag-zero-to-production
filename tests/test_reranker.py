@@ -142,3 +142,12 @@ def test_local_model_gets_question_and_texts(
     reranker = create_reranker(Settings(models_folder=Path("models")), httpx.Client())
     assert reranker is not None
     assert reranker.score("ab", ["c", "def"]) == [3, 5]
+
+    def fail(self: SmallModel, query: str, documents: Iterable[str]) -> list[float]:
+        raise RuntimeError("no memory left, while reading: ab")
+
+    # The search goes on without the reranker, but only after our own kind of error.
+    monkeypatch.setattr(SmallModel, "rerank", fail)
+    with pytest.raises(ModelError, match="RuntimeError") as caught:
+        reranker.score("ab", ["c"])
+    assert "ab" not in str(caught.value)

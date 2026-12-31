@@ -55,7 +55,7 @@ from handbook_assistant.job_store import Job
 from handbook_assistant.settings import THIS_COMPUTER, Settings
 
 UNAVAILABLE: dict[int | str, dict[str, Any]] = {
-    503: {"model": ProblemOut, "description": "Too busy, or a model or the database is down"}
+    503: {"model": ProblemOut, "description": "Too busy, or the database cannot be used"}
 }
 TOO_MANY: dict[int | str, dict[str, Any]] = {
     429: {
@@ -212,8 +212,9 @@ def create_app(
         show the ticket in `proposal` to the person, and send it to `/api/v1/tickets/{id}` only when
         they agree. In the same way, `leave` is for `/api/v1/leave/{id}`.
 
-        While the answer model does not work, the outcome is `unavailable`, with the pages that fit
-        best. This is no error for the person, so the status is still 200.
+        When a model fails and we cannot give an honest answer, the outcome is `unavailable`, with
+        the closest pages, if there are any. This is still useful, so the status is 200.
+        `is_limited` says that only a part of the search worked.
         """
         understood = service.understand(user, asked.conversation_id, asked.question)
         found = service.search(user, understood)

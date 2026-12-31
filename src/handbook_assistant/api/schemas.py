@@ -478,7 +478,8 @@ class PrivacyOut(BaseModel):
         description="A request for leave goes so long after its last day. Empty when there are none"
     )
     answer_minutes: int = Field(
-        description="The server remembers answers for so long, without the person. 0 means: never"
+        description="The server remembers answers, and what a question means as numbers, for so "
+        "long. It does not remember who has asked. 0 means: never"
     )
     sent_to: list[str] = Field(
         description="Other computers that get the questions, and for a follow-up, a ticket or a "

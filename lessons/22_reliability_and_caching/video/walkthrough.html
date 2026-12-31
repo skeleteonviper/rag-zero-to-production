@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 22 walkthrough: Reliability and caching</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 22: Reliability and caching</b><div id="steps"><span>1 Problem</span><span>2 Try again</span><span>3 Still help</span><span>4 Remember</span></div></div>
+
+<!-- 1. Only the last step has failed -->
+<div class="scene" id="problem">
+  <div>
+    <div class="label" style="left:20px;top:70px">One question</div>
+    <div class="box mid goodbox" style="left:20px;top:114px;width:242px;height:220px"><div class="big good" style="font-size:36px">login</div><div class="sub">works</div></div>
+    <div class="arrow" style="left:262px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:326px;top:114px;width:242px;height:220px"><div class="big good" style="font-size:36px">search</div><div class="sub">found the right page</div></div>
+    <div class="arrow" style="left:568px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:632px;top:114px;width:242px;height:220px"><div class="big bad" style="font-size:36px">model</div><div class="sub">is down</div></div>
+    <div class="arrow" style="left:874px;top:190px;width:64px">→</div>
+    <div class="box mid badbox" style="left:938px;top:114px;width:242px;height:220px"><div class="big bad" style="font-size:36px">person</div><div class="sub">gets only an error</div></div>
+  </div>
+</div>
+
+<!-- 2. Try again, but not always -->
+<div class="scene" id="retry">
+  <table><tr><th>What happened</th><th>What we do</th></tr>
+    <tr class="on"><td>Too many requests, or overloaded</td><td>wait a second or two, and try again</td></tr>
+    <tr class="" data-in="1:0"><td>We have waited for minutes already</td><td>stop, and help in another way</td></tr>
+    <tr class="" data-in="1:0"><td>The key is wrong</td><td>stop: the next attempt fails too</td></tr>
+  </table>
+</div>
+
+<!-- 3. Leave a broken service alone -->
+<div class="scene" id="pause">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">Three failures in a row</div><div class="sub">something is really wrong</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">30 seconds of rest</div><div class="sub">people get the other help at once</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">One request tries</div><div class="sub">does it work again? Then all is normal</div></div>
+</div>
+
+<!-- 4. What still works? -->
+<div class="scene" id="help">
+  <table><tr><th>Away</th><th>People get</th></tr>
+    <tr class=""><td>The answer model</td><td>the pages that fit best</td></tr>
+    <tr class=""><td>The embedding model</td><td>a search only by words</td></tr>
+    <tr class=""><td>The reranker</td><td>the order from before</td></tr>
+  </table>
+</div>
+
+<!-- 5. The real page, without an answer -->
+<div class="scene" id="page">
+  <img src="../unavailable.png" alt="The answer says that it cannot be written at the moment, warns that only a part of the search worked, and shows the pages that fit best" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 -560px">
+</div>
+
+<!-- 6. Half a search must not say "no" -->
+<div class="scene" id="honest">
+  <div class="box mid badbox" style="left:20px;top:69px;width:1160px;height:160px"><div class="big bad">"The handbook does not mention it"</div><div class="sub">only after a complete search</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">"I cannot answer at the moment"</div><div class="sub">after half a search</div></div>
+</div>
+
+<!-- 7. What a real test has shown -->
+<div class="scene" id="live">
+  <table><tr><th>Search only by words</th><th>Right page among the first three</th></tr>
+    <tr class=""><td>as strict as before</td><td>32 of 51 questions</td></tr>
+    <tr class="on" data-in="1:0"><td>one word in common is enough</td><td>42 of 51 questions</td></tr>
+  </table>
+</div>
+
+<!-- 8. Remember answers -->
+<div class="scene" id="cache">
+  <div>
+    <div class="label" style="left:20px;top:0px">First person</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div><div class="sub">with their rights</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">model</div><div class="sub">2 minutes on our laptop</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid" style="left:836px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">answer</div><div class="sub">kept for an hour</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Same question again</div>
+    <div class="box mid" style="left:20px;top:284px;width:344px;height:180px"><div class="big " style="font-size:36px">search</div><div class="sub">with their rights</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">memory</div><div class="sub">same pages, same question</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">answer</div><div class="sub">at once</div></div>
+  </div>
+</div>
+
+<!-- 9. Never the wrong answer -->
+<div class="scene" id="rights">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">The search always runs first</div><div class="sub">with the rights of this person</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big good">Other pages, other answer</div><div class="sub">a changed page counts too</div></div>
+</div>
+
+<!-- 10. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Try again only what is quick</div><div class="sub">and leave a broken service alone</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Less help is better than none</div><div class="sub">but say what is missing</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 23: leave your computer</div><div class="sub">containers, https, and fewer rights</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 22", title: "Reliability and caching", line: "The model is down, and people still want an answer" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Ben asks about the guest WiFi.", say: "Ben wants to know how to get the guest WiFi. The search finds the right page. Then the model fails, and Ben gets only an error.", seconds: 9.75 },
+    { show: "We throw the page away.", say: "That is a pity, because we throw the right page away. In this lesson, we do better.", seconds: 7 }] },
+  { id: "retry", step: 2, captions: [
+    { show: "A busy service is often back soon.", say: "Often, a service is only busy for a moment. So we wait a second or two, and try again. Nobody notices.", seconds: 9.25 },
+    { show: "But not after a long wait.", say: "But we do not try again after a long wait, or when our own settings are wrong.", seconds: 6 }] },
+  { id: "pause", step: 2, captions: [
+    { show: "Three failures in a row.", say: "If three requests fail in a row, something is really wrong.", seconds: 5.25 },
+    { show: "Then 30 seconds of rest.", say: "Then we leave this service alone for thirty seconds. People do not wait for nothing, and the service can start again in peace.", seconds: 9 },
+    { show: "One request finds out.", say: "After that, one request finds out if it works again. This is called a circuit breaker, like the switch in the fuse box of your house.", seconds: 9.75 }] },
+  { id: "help", step: 3, captions: [
+    { show: "Three models, three plans.", say: "We use three models, and any of them can fail. Without the answer model, people get the pages that fit best. Without the embedding model, we search only by words. And without the reranker, only the order is a little worse.", seconds: 15.75 }] },
+  { id: "page", step: 3, captions: [
+    { show: "Honest, and still helpful.", say: "This is the real page, while the answer model and the embedding model are down. It says what is missing, and it shows the pages. The second one has what Ben needs.", seconds: 11.75 }] },
+  { id: "honest", step: 3, captions: [
+    { show: "Never say no after half a search.", say: "One rule is important. After half a search, we never say that the handbook does not mention something.", seconds: 7.75 },
+    { show: "Say what is true.", say: "If we find no answer then, we say that we cannot answer at the moment.", seconds: 5.75 }] },
+  { id: "live", step: 3, captions: [
+    { show: "Our first version found nothing.", say: "We switched the models off for real. All our tests had passed, but for the guest WiFi, we got no page at all. The search by words was too strict to work alone.", seconds: 11.75 },
+    { show: "Measured with our exam.", say: "Now one word in common is enough. In our exam, the right page is then among the first three for forty-two of fifty-one questions, instead of thirty-two.", seconds: 11 }] },
+  { id: "cache", step: 4, captions: [
+    { show: "The first one waits.", say: "The best help is an answer that we have already. The first person who asks waits for the model.", seconds: 7 },
+    { show: "The next one does not.", say: "The next one, in a new conversation, gets the same answer at once, even when the model is down.", seconds: 7.5 }] },
+  { id: "rights", step: 4, captions: [
+    { show: "The search always runs first.", say: "But Anna may read more than Ben. So the search always runs first, with the rights of this person.", seconds: 7.5 },
+    { show: "Same question and same pages.", say: "We only use a remembered answer if the question and the pages are the same. If somebody changes a page, there is a new answer.", seconds: 9 }] },
+  { id: "takeaway", captions: [
+    { show: "Try again only what is quick.", say: "Remember: try again only what is quick, and leave a broken service alone.", seconds: 6.25 },
+    { show: "Less help is better than none.", say: "Less help is better than none, but say what is missing.", seconds: 4.75 },
+    { show: "Next, lesson 23: into the real world.", say: "Next, in lesson twenty-three, the assistant leaves your computer.", seconds: 5.75 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from itertools import product
 from pathlib import Path
 from typing import Any, get_args
 
@@ -300,6 +301,11 @@ def test_everything_that_can_happen_begins_with_zero() -> None:
     wanted += [f'answers_total{{outcome="{one}"}}' for one in Outcome]
     wanted += [f'problems_total{{kind="{one}"}}' for one in ("mistake", "model", "storage")]
     wanted += [f'sign_ins_total{{result="{one}"}}' for one in ("ok", "failed", "unavailable")]
+    models = ("model", "embedding_model", "reranker")
+    wanted += [f'model_retries_total{{model="{one}"}}' for one in models]
+    wanted += [f'model_paused{{model="{one}"}}' for one in models]
+    pairs = product(("answer", "embedding"), ("hit", "miss"))
+    wanted += [f'cache_total{{cache="{cache}",result="{one}"}}' for cache, one in pairs]
     assert [one for one in wanted if f"handbook_{one} 0.0" not in page] == []
 
 

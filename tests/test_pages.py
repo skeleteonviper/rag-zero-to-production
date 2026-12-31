@@ -131,7 +131,7 @@ def test_the_answer_does_not_disturb_a_person_who_reads(
     chunks: list[Chunk], open_page: OpenPage
 ) -> None:
     model = SlowModel()
-    page = open_page(make_service(chunks, model))
+    page = open_page(make_service(chunks, model, answer_cache_minutes=0))
     ask(page)
     pets = page.locator("summary", has_text="Pets")
     pets.press("Enter")  # open a page with the keyboard, while the model writes

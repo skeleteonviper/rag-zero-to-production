@@ -81,17 +81,18 @@ def write_answer(
         # Nothing to work with, so do not let the model guess.
         return Answer(NOT_FOUND, Outcome.NOT_FOUND)
     prompt = build_prompt(question, chunks)
-    remembered = cache.get(prompt) if cache else None
-    if remembered is None:
-        with step("answer"):
-            reply = model.reply(prompt)
-    else:
-        reply = remembered
-    answer = check_answer(typed or question, reply, chunks)
-    # Do not keep one that we could not confirm. The next time, the model may do better.
-    if cache and remembered is None and answer.outcome is not Outcome.UNCONFIRMED:
+    remembered = cache.get(prompt) if cache is not None else None
+    if remembered is not None:
+        # The check also looks at what this person has typed, so it can end in another way. If we
+        # cannot confirm the answer, we ask the model again: it may do better this time.
+        answer = check_answer(typed or question, remembered, chunks)
+        if answer.outcome is not Outcome.UNCONFIRMED:
+            return answer
+    with step("answer"):
+        reply = model.reply(prompt)
+    if cache is not None:
         cache.put(prompt, reply)
-    return answer
+    return check_answer(typed or question, reply, chunks)
 
 
 def only_pages(matches: list[Match]) -> Answer:

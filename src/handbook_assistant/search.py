@@ -14,7 +14,7 @@ from handbook_assistant.chunk_store import ChunkStore, Found
 from handbook_assistant.documents import Chunk
 from handbook_assistant.embedding_model import Embedding, EmbeddingModel
 from handbook_assistant.errors import DatabaseError, ModelError
-from handbook_assistant.monitoring import step
+from handbook_assistant.monitoring import PROBLEMS, step
 from handbook_assistant.reranker import Reranker
 from handbook_assistant.settings import Settings
 
@@ -98,12 +98,14 @@ class HandbookSearch:
         try:
             embedding = self._embed(question)
         except ModelError as error:
+            PROBLEMS.labels("model").inc()
             log.error("Search uses only words now, and not the meaning: %s", error)
         matches = self._find(question, embedding)
         if self._reranker and matches:
             try:
                 matches = self._rerank(self._reranker, question, matches[: _candidates(limit)])
             except ModelError as error:
+                PROBLEMS.labels("model").inc()
                 log.error("Search leaves out the reranker: %s", error)
         return SearchResult(matches[:limit], is_limited=embedding is None)
 

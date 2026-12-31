@@ -5,7 +5,7 @@ different keys. So each message names the settings of the model that failed.
 
 Services fail now and then, and most of the time only for a moment. Two things help:
 
-- Try again, but only when the service has refused us quickly. The person hardly notices.
+- Try again, but only when the attempt has failed quickly. The person hardly notices.
 - When a service fails again and again, leave it alone for a while. Otherwise each person waits for
   a reply that never comes, and a service that wants to start again is flooded with requests.
 """
@@ -29,6 +29,8 @@ CONNECT_TIMEOUT_SECONDS = 10
 # How often we send one request at most, and how long we wait in between.
 ATTEMPTS = 3
 FIRST_WAIT_SECONDS = 1
+# An attempt that took longer than this has already cost the person enough, however it failed.
+QUICK_SECONDS = 5
 # A service can say how long to wait. For more than this, no person should sit and wait.
 LONGEST_WAIT_SECONDS = 10
 
@@ -54,34 +56,40 @@ class Pause:
     """Remembers if a service works, and says when to leave it alone.
 
     Many requests use it at the same time, so each change needs the lock. This idea is often called
-    a "circuit breaker", like the fuse in a house.
+    a "circuit breaker", like the switch in the fuse box of a house.
     """
 
     def __init__(self, name: str) -> None:
         self._name = name
         self._lock = threading.Lock()
         self._failures = 0  # in a row
+        self._is_trying = False  # is one request finding out if the service is back?
         self._until = 0.0  # on the clock of time.monotonic, which nobody can set back
         self._measurement = PAUSED.labels(name.lower())
 
-    def check(self) -> None:
-        """Raise an error at once if we should leave the service alone now."""
+    def check(self) -> bool:
+        """Raise an error at once if we should leave the service alone now.
+
+        Returns True for the one request that finds out if the service is back. Everybody else
+        still gets the error at once. If the service hangs, they would all wait for nothing, and
+        soon there would be no place left for a question.
+        """
         with self._lock:
             if self._failures < FAILURES_BEFORE_PAUSE:
-                return
-            now = time.monotonic()
-            if now >= self._until:
-                # Let this one request find out if the service is back. The others keep waiting.
-                self._until = now + PAUSE_SECONDS
-                return
+                return False
+            if not self._is_trying and time.monotonic() >= self._until:
+                self._is_trying = True
+                return True
         raise ModelUnavailableError(
-            f"The service of {self._name}_NAME has failed {FAILURES_BEFORE_PAUSE} times in a row. "
-            f"So we ask it only every {PAUSE_SECONDS} seconds until it works again."
+            f"The service of {self._name}_URL has failed {FAILURES_BEFORE_PAUSE} times in a row. "
+            f"So we leave it alone, and try again {PAUSE_SECONDS} seconds after the last failure."
         )
 
-    def note(self, worked: bool) -> None:
+    def note(self, worked: bool, was_trial: bool) -> None:
         """Remember how a request ended."""
         with self._lock:
+            if was_trial:
+                self._is_trying = False
             was_paused = self._failures >= FAILURES_BEFORE_PAUSE
             self._failures = 0 if worked else self._failures + 1
             is_paused = self._failures >= FAILURES_BEFORE_PAUSE
@@ -89,9 +97,9 @@ class Pause:
                 self._until = time.monotonic() + PAUSE_SECONDS
             self._measurement.set(is_paused)
         if is_paused and not was_paused:
-            log.error("The service of %s_NAME keeps failing. We leave it alone.", self._name)
+            log.error("The service of %s_URL keeps failing. We leave it alone.", self._name)
         elif was_paused and not is_paused:
-            log.warning("The service of %s_NAME works again", self._name)
+            log.warning("The service of %s_URL answers again", self._name)
 
 
 class ModelService:
@@ -107,14 +115,14 @@ class ModelService:
 
         Asking a model changes nothing, so it is safe to send the same request twice.
         """
-        self._pause.check()
+        is_trial = self._pause.check()
+        worked = False
         try:
             response = self._send(url, headers, body)
-        except ModelUnavailableError:
-            self._pause.note(worked=False)
-            raise
-        # Also when it refuses our key: the service itself is there, and it answers quickly.
-        self._pause.note(worked=True)
+            # Also when it refuses our key, or this one request (500): the service itself is there.
+            worked = True
+        finally:  # also after an error that we do not expect, or the trial would never end
+            self._pause.note(worked, is_trial)
         self._explain(response, body)
         try:
             return response.json()
@@ -124,7 +132,11 @@ class ModelService:
     def _send(self, url: str, headers: dict[str, str], body: dict[str, Any]) -> httpx.Response:
         """Send the request, and send it again if the service fails only for a moment."""
         for attempt in range(1, ATTEMPTS + 1):
-            wait = FIRST_WAIT_SECONDS * 2 ** (attempt - 1)
+            # A bit of chance, so that all who have failed together do not come back together.
+            chance = random.uniform(0.75, 1.25)  # noqa: S311 - this is no secret
+            wait = FIRST_WAIT_SECONDS * 2 ** (attempt - 1) * chance
+            started = time.monotonic()
+            response = None
             try:
                 response = self._client.post(url, headers=headers, json=body)
             except httpx.TimeoutException as error:
@@ -141,11 +153,15 @@ class ModelService:
                     return response
                 problem = _busy_or_broken(response.status_code)
                 wait = max(wait, _asked_to_wait(response))
-            if attempt == ATTEMPTS or wait > LONGEST_WAIT_SECONDS:
+            was_slow = time.monotonic() - started > QUICK_SECONDS
+            if attempt == ATTEMPTS or was_slow or wait > LONGEST_WAIT_SECONDS:
+                if response is not None and response.status_code == 500:
+                    # Perhaps only this one request is too difficult for it. So this is no reason
+                    # to leave the service alone, and another request may work.
+                    return response
                 raise ModelUnavailableError(problem)
             RETRIES.labels(self._settings.lower()).inc()
-            # A bit of chance, so that all who have failed together do not come back together.
-            time.sleep(wait * random.uniform(0.75, 1.25))  # noqa: S311 - this is no secret
+            time.sleep(wait)
         raise AssertionError  # the loop always returns or raises
 
     def _took_too_long(self, url: str, error: httpx.TimeoutException) -> ModelUnavailableError:

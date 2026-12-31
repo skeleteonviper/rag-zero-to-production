@@ -77,8 +77,9 @@ async function show() {
         : []),
       ...(kept.answer_minutes
         ? [
-            "For a short time, the server also remembers answers, to give them again at once when " +
-              "somebody asks the same. It does not remember who has asked. After at most " +
+            "For a short time, the server also remembers answers, and the meaning of a question as " +
+              "numbers, to be quick when somebody asks the same. It does not remember who has " +
+              "asked. After at most " +
               `${kept.answer_minutes === 1 ? "one minute" : `${kept.answer_minutes} minutes`}, ` +
               "they are no longer used. This is also true for the answers in a conversation that you delete.",
           ]

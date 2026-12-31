@@ -16,6 +16,7 @@ from handbook_assistant.model_service import (
     FAILURES_BEFORE_PAUSE,
     PAUSE_SECONDS,
     ModelService,
+    Pause,
 )
 from handbook_assistant.monitoring import PAUSED
 
@@ -30,11 +31,15 @@ class Provider:
     def __init__(self, *replies: httpx.Response | Exception) -> None:
         self.replies = list(replies)
         self.requests: list[httpx.Request] = []
+        self.seconds = 0.0  # how long each attempt takes
+        self.clock: Clock | None = None
         client = httpx.Client(transport=httpx.MockTransport(self._handle))
         self.service = ModelService(client, "MODEL")
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.clock:
+            self.clock.now += self.seconds
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if isinstance(reply, Exception):
             raise reply
@@ -116,6 +121,16 @@ def test_nobody_waits_for_a_slow_service_twice(clock: Clock, error: Exception) -
     assert (len(provider.requests), clock.waits) == (1, [])
 
 
+@pytest.mark.parametrize("failure", [httpx.ReadError("x"), httpx.Response(504), BUSY])
+def test_a_slow_failure_is_not_repeated(clock: Clock, failure: httpx.Response | Exception) -> None:
+    """A connection can break after minutes. Three times that would be far too long."""
+    provider = Provider(failure)
+    provider.seconds, provider.clock = 60, clock
+    with pytest.raises(ModelUnavailableError):
+        provider.ask()
+    assert (len(provider.requests), clock.waits) == (1, [])
+
+
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 422, 501])
 def test_a_mistake_in_our_settings_is_not_repeated(clock: Clock, status: int) -> None:
     provider = Provider(httpx.Response(status))
@@ -129,7 +144,7 @@ def test_a_mistake_in_our_settings_is_not_repeated(clock: Clock, status: int) ->
 
 def test_the_service_can_say_how_long_to_wait(clock: Clock) -> None:
     Provider(httpx.Response(429, headers={"Retry-After": "7"}), GOOD).ask()
-    assert 5 <= clock.waits[0] <= 9
+    assert clock.waits == [7]  # and never earlier
 
 
 @pytest.mark.parametrize("long", ["60", "inf", "1e9"])
@@ -164,7 +179,7 @@ def test_a_broken_service_is_left_alone_and_found_again(
     assert "We leave it alone" in caplog.text
 
     # Nobody waits now, and the service gets no request at all.
-    with pytest.raises(ModelUnavailableError, match="MODEL_NAME has failed 3 times"):
+    with pytest.raises(ModelUnavailableError, match="MODEL_URL has failed 3 times"):
         provider.ask()
     assert len(provider.requests) == FAILURES_BEFORE_PAUSE
 
@@ -178,7 +193,57 @@ def test_a_broken_service_is_left_alone_and_found_again(
     for _ in range(3):
         provider.ask()
     assert value("handbook_model_paused", model="model") == 0
-    assert "works again" in caplog.text
+    assert "answers again" in caplog.text
+
+
+def test_one_difficult_request_does_not_stop_everybody(clock: Clock) -> None:
+    """Some services answer 500 when they cannot do what one request wants."""
+    provider = Provider(httpx.Response(500))
+    for _ in range(FAILURES_BEFORE_PAUSE + 1):
+        with pytest.raises(ModelError, match="500") as caught:
+            provider.ask()
+        assert not isinstance(caught.value, ModelUnavailableError)
+    assert len(provider.requests) == ATTEMPTS * (FAILURES_BEFORE_PAUSE + 1)
+    provider.replies = [GOOD]
+    provider.ask()
+
+
+def test_a_reply_that_is_an_error_also_ends_the_pause(clock: Clock) -> None:
+    provider = Provider(GONE)
+    fail(provider, FAILURES_BEFORE_PAUSE)
+    clock.now += PAUSE_SECONDS
+    provider.replies = [httpx.Response(500)]
+    with pytest.raises(ModelError, match="500"):
+        provider.ask()
+    provider.replies = [GOOD]
+    provider.ask()
+
+
+def test_an_older_failure_does_not_let_a_second_one_try(clock: Clock) -> None:
+    """A slow request from before the pause can end while another one finds out."""
+    pause = Pause("MODEL")
+    older = pause.check()
+    for _ in range(FAILURES_BEFORE_PAUSE):
+        pause.note(worked=False, was_trial=False)
+    clock.now += PAUSE_SECONDS
+    assert pause.check()
+    pause.note(worked=False, was_trial=older)
+    clock.now += PAUSE_SECONDS
+    with pytest.raises(ModelUnavailableError):
+        pause.check()
+
+
+def test_an_unexpected_error_does_not_block_the_service_for_ever(clock: Clock) -> None:
+    provider = Provider(GONE)
+    fail(provider, FAILURES_BEFORE_PAUSE)
+    clock.now += PAUSE_SECONDS
+    provider.replies = [ZeroDivisionError("a mistake of ours")]
+    with pytest.raises(ZeroDivisionError):
+        provider.ask()
+    clock.now += PAUSE_SECONDS
+    provider.replies = [GOOD]
+    provider.ask()
+    provider.ask()
 
 
 def test_failures_count_only_in_a_row(clock: Clock) -> None:
@@ -206,7 +271,8 @@ def test_after_a_pause_only_one_request_tries(clock: Clock) -> None:
     first = threading.Thread(target=provider.ask)
     first.start()
     assert asked.wait(5)
-    fail(provider, 5)  # while the first one is still waiting
+    clock.now += 10 * PAUSE_SECONDS  # the service hangs, and the first one is still waiting
+    fail(provider, 5)
     answered.set()
     first.join()
     assert provider.ask() == {"fine": True}
