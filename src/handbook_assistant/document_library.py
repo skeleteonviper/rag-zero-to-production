@@ -6,6 +6,7 @@ Everything here is quick, whatever the size of the document. The slow part is in
 import logging
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -36,6 +37,10 @@ LONGEST_NAME = 200
 
 # How the name of a file starts that is still arriving. The ingestion skips names with a dot.
 HIDDEN = ".upload-"
+
+# So many documents may arrive at the same moment, from everybody together. So we know how much
+# space they can need at most.
+UPLOADS_AT_ONCE = 4
 
 # No upload takes a day, so an older one of these files belongs to nobody.
 LEFTOVER_SECONDS = 24 * 60 * 60
@@ -98,6 +103,8 @@ class DocumentLibrary:
         self._borrow_store = borrow_store
         self._borrow_jobs = borrow_jobs
         self._one_change = threading.Lock()
+        self._keep_free = settings.keep_free_megabytes * 10**6
+        self._uploads = threading.BoundedSemaphore(UPLOADS_AT_ONCE)
 
     def documents(self, reader: Reader) -> dict[str, tuple[Job | None, bool]]:
         """Return each name with its open work, if any, and if people can find it in the search."""
@@ -158,10 +165,24 @@ class DocumentLibrary:
 
         When anything fails, or the person leaves, nothing in the handbook has changed.
         """
+        if not self._uploads.acquire(blocking=False):
+            raise StorageError("Too many documents are arriving at the same moment.")
+        try:
+            with self._receive(reader, name, just_before) as upload:
+                yield upload
+        finally:
+            self._uploads.release()
+
+    @contextmanager
+    def _receive(self, reader: Reader, name: str, just_before: Note) -> Iterator[Upload]:
         name = _checked_name(name)
         path = self._folder / name
         self._check_folder(reader, name)
         with _explain_storage():
+            # All documents that may arrive now must have room. Somebody could send four large ones.
+            needed = self._keep_free + UPLOADS_AT_ONCE * self.most_bytes
+            if shutil.disk_usage(path.parent).free < needed:
+                raise StorageError("The disk of the handbook is almost full.")
             # In the same folder, because only then the last step can happen in one go.
             number, hidden = tempfile.mkstemp(dir=path.parent, prefix=HIDDEN)
         try:

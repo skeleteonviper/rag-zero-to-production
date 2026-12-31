@@ -559,6 +559,12 @@ def test_a_conversation_belongs_to_one_person(chunks: list[Chunk]) -> None:
 # --- Settings ---
 
 
+def test_no_login_without_a_secret(open_browser: OpenBrowser) -> None:
+    """The secret also signs our cookies. With an empty one, everybody could sign them."""
+    with pytest.raises(SettingsError, match="LOGIN_CLIENT_SECRET"):
+        open_browser(login_client_secret="")
+
+
 def test_the_local_login_is_ready_to_use() -> None:
     settings = load_settings()
     assert settings.login_issuer == "http://127.0.0.1:5556/dex"
@@ -615,7 +621,7 @@ def test_every_page_leads_to_the_login_and_back(
             "must contain",
         ),
         ({"LOGIN_ISSUER": "http://login.example.com"}, "LOGIN_ISSUER must start with https"),
-        ({"LOGIN_ISSUER": ISSUER, "LOGIN_CLIENT_ID": "us"}, "LOGIN_CLIENT_SECRET"),
+        ({"LOGIN_ISSUER": ISSUER, "LOGIN_CLIENT_SECRET": "secret"}, "LOGIN_CLIENT_ID"),
         (
             {
                 "LOGIN_ISSUER": "https://accounts.google.com",

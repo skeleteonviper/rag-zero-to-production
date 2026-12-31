@@ -1,0 +1,43 @@
+# Tries the whole installation on your own computer, with a certificate that Caddy makes itself, the
+# test users from ../dex.yaml, and passwords that everybody can read. Nobody else can reach it.
+#
+#   docker compose --env-file try/env --file compose.yaml --file compose.try.yaml up --detach --build --wait
+#
+# Never use this file on a server.
+name: handbook-try
+
+services:
+  proxy:
+    ports: !override
+      - 127.0.0.1:80:80
+      - 127.0.0.1:443:443
+    volumes:
+      - ./try/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy/Caddyfile:/etc/caddy/handbook:ro
+    networks:
+      front:
+        aliases: [login.localhost] # so that the server finds the login service too
+
+  server:
+    env_file: !override try/settings.env
+    environment:
+      # The server must trust the certificate of the login service, which comes from Caddy too.
+      SSL_CERT_FILE: /proxy/caddy/pki/authorities/local/root.crt
+    volumes:
+      - proxy-data:/proxy:ro
+    depends_on:
+      proxy: { condition: service_healthy }
+
+  prepare: { env_file: !override try/settings.env }
+  worker: { env_file: !override try/settings.env }
+  admin: { env_file: !override try/settings.env }
+
+  login:
+    # The same version as in ../compose.yaml.
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    command: ["dex", "serve", "/etc/dex/dex.yaml"]
+    environment:
+      LOGIN_ADDRESS: https://login.localhost/dex
+    volumes:
+      - ../dex.yaml:/etc/dex/dex.yaml:ro
+    networks: [front]

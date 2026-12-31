@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.22.0"
+version = "0.23.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -70,12 +70,12 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106"]        # tests use assert and made-up passwords
+"**/tests/*" = ["S101", "S105", "S106"]     # tests use assert and made-up passwords
 "lessons/*" = ["S310", "SIM117", "RUF012", "SIM905"]  # lesson 1 stays as simple as possible
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "deploy"]
 mypy_path = "tests"
 
 [[tool.mypy.overrides]]

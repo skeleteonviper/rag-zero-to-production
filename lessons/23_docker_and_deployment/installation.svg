@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 408" role="img" aria-labelledby="title desc">
+  <title id="title">The containers on the server, and who can reach whom</title>
+  <desc id="desc">
+    A browser reaches only the proxy, with https. The proxy reaches the server. The server reaches the
+    database, the login service and the models. The worker reaches the database and the models.
+    The database has no way out.
+  </desc>
+  <style>
+    text   { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+             font-size: 21px; font-weight: 600; fill: #1f2937; text-anchor: middle; }
+    .small { font-size: 16px; font-weight: 400; }
+    .panel { fill: #e8ecfb; stroke: #3949ab; stroke-width: 2; }
+    .box   { fill: #ffffff; stroke: #3949ab; stroke-width: 2; }
+    .out   { fill: #f3f4f6; stroke: #6b7280; stroke-width: 2; }
+    .data  { fill: #ffe9b8; stroke: #a85a08; stroke-width: 2.5; }
+    .arrow { fill: none; stroke: #3949ab; stroke-width: 3.5; marker-end: url(#head); }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#3949ab" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+  </defs>
+  <rect width="850" height="408" fill="#ffffff"/>
+
+  <rect class="panel" x="190" y="10" width="410" height="388" rx="14"/>
+  <text x="395" y="42">Your server</text>
+
+  <rect class="out" x="15" y="80" width="120" height="80" rx="10"/>
+  <text x="75" y="127">Browser</text>
+  <rect class="box" x="215" y="80" width="130" height="80" rx="10"/>
+  <text x="280" y="116">proxy</text><text class="small" x="280" y="141">the only door</text>
+  <rect class="box" x="430" y="80" width="145" height="80" rx="10"/>
+  <text x="502" y="116">server</text><text class="small" x="502" y="141">pages, answers</text>
+  <rect class="data" x="215" y="285" width="130" height="80" rx="10"/>
+  <text x="280" y="321">database</text><text class="small" x="280" y="346">no way out</text>
+  <rect class="box" x="430" y="285" width="145" height="80" rx="10"/>
+  <text x="502" y="321">worker</text><text class="small" x="502" y="346">documents</text>
+  <rect class="out" x="690" y="40" width="145" height="80" rx="10"/>
+  <text x="762" y="87">Login service</text>
+  <rect class="out" x="690" y="184" width="145" height="80" rx="10"/>
+  <text x="762" y="231">Models</text>
+
+  <path class="arrow" d="M135 120 H215"/><text class="small" x="163" y="110">https</text>
+  <path class="arrow" d="M345 120 H430"/>
+  <path class="arrow" d="M455 160 L330 285"/>
+  <path class="arrow" d="M430 325 H345"/>
+  <path class="arrow" d="M575 107 L690 82"/>
+  <path class="arrow" d="M575 138 L690 207"/>
+  <path class="arrow" d="M575 312 L690 242"/>
+</svg>

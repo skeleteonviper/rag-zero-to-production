@@ -11,6 +11,7 @@ from pathlib import Path
 
 from handbook_assistant.chunk_store import ChunkStore, StoredDocument
 from handbook_assistant.documents import Chunk, find_documents, read_document
+from handbook_assistant.documents.opening import open_document
 from handbook_assistant.embedding_model import EmbeddingModel
 from handbook_assistant.errors import (
     DatabaseError,
@@ -133,7 +134,7 @@ def update_document(
     """
     path = settings.handbook_folder / name
     try:
-        path.open("rb").close()
+        open_document(path).close()
     except FileNotFoundError:
         # Perhaps a network drive is missing. That must never delete a rule, so we only remove a
         # document when somebody has asked for it.
@@ -172,6 +173,9 @@ def _update(
     # First the fingerprint, then the text. If someone saves the file in between, the
     # fingerprint is too old, and the next run reads the document again.
     new = StoredDocument(_fingerprint(path, settings), settings.embedding_model_name)
+    # So the file itself is no link: open_document has looked at that. But its folder could be one.
+    if not path.resolve().is_relative_to(settings.handbook_folder.resolve()):
+        raise DocumentError("It is not really in the handbook folder. Its folder is only a link.")
     if new == old:
         return "unchanged"
     chunks = read(path, name, settings.chunk_characters, lambda: progress(0, 0))
@@ -206,7 +210,7 @@ def _fingerprint(path: Path, settings: Settings) -> str:
     some programs change the text but keep the date.
     """
     try:
-        with path.open("rb") as file:
+        with open_document(path) as file:
             content = hashlib.file_digest(file, "sha256").hexdigest()
     except OSError:
         raise UnreadableFileError("The file cannot be opened.") from None

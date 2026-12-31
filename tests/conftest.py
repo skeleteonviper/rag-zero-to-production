@@ -2,13 +2,19 @@
 
 import logging
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 
 import httpx
+import psycopg
 import pytest
+from alembic import command
 
+from database_support import OPEN, TEST_DATABASE, alembic_config
+from handbook_assistant.chunk_store import PostgresChunkStore
+from handbook_assistant.database import connect
 from handbook_assistant.documents import Chunk
-from handbook_assistant.settings import Settings
+from handbook_assistant.settings import THIS_COMPUTER, Settings, load_settings
 from support import TEST_HANDBOOK, FakeService, read_folder
 
 
@@ -47,3 +53,39 @@ def chunks() -> list[Chunk]:
 def fake_service() -> Callable[[httpx.Response | Exception], FakeService]:
     """Create a fake provider that gives the response the test wants."""
     return FakeService
+
+
+# --- The real database, for the tests with the mark "database" ---
+
+
+@pytest.fixture(scope="session")
+def server() -> Settings:
+    """The developer's own database settings, read before other fixtures hide them."""
+    settings = load_settings()
+    if settings.database_host not in THIS_COMPUTER:
+        pytest.fail("These tests create and delete a database, so they only run on this computer.")
+    return settings
+
+
+@pytest.fixture
+def settings(monkeypatch: pytest.MonkeyPatch, server: Settings) -> Iterator[Settings]:
+    """Settings for a new, empty database, which is removed after the test."""
+    for name in ("host", "port", "name", "user"):
+        monkeypatch.setenv(f"DATABASE_{name.upper()}", str(getattr(server, f"database_{name}")))
+    monkeypatch.setenv("DATABASE_PASSWORD", server.database_password.get_secret_value())
+    with closing(connect(server)) as admin:
+        admin.autocommit = True  # databases cannot be created inside a transaction
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {TEST_DATABASE}")
+        monkeypatch.setenv("DATABASE_NAME", TEST_DATABASE)
+        yield load_settings()
+        admin.execute(f"DROP DATABASE {TEST_DATABASE} WITH (FORCE)")
+
+
+@pytest.fixture
+def connection(settings: Settings) -> Iterator[psycopg.Connection]:
+    """A connection to a database that has its tables, and lets everyone read the main folder."""
+    command.upgrade(alembic_config(), "head")
+    with closing(connect(settings)) as connection:
+        PostgresChunkStore(connection).set_rules(OPEN)
+        yield connection

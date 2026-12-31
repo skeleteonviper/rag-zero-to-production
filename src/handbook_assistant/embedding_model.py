@@ -46,7 +46,7 @@ class OpenAIStyleEmbeddingModel:
         self._url = f"{settings.embedding_model_url}/embeddings"
         self._service = ModelService(client, "EMBEDDING_MODEL")
         self._name = settings.embedding_model_name
-        self._headers = key_header(settings.embedding_model_api_key.get_secret_value())
+        self._headers = key_header(settings.key_of_embedding_model())
         # Many models want to be told if a text is a question or a document.
         self._question_prefix = settings.embedding_question_prefix
         self._document_prefix = settings.embedding_document_prefix

@@ -3,7 +3,7 @@
 A damaged document, or one that somebody has made on purpose, can keep a reader busy for hours or
 fall over. In our own process, nothing could stop that. Here, we end the child process and go on.
 What we cannot stop here is a child that fills the memory of the whole computer. The limits in the
-readers make this hard, and lesson 23 sets a limit for the whole program.
+readers make this hard, and in a container, "mem_limit" in deploy/compose.yaml ends it.
 """
 
 import logging

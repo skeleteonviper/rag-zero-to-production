@@ -55,7 +55,7 @@ def add_login(
     """Add the addresses to sign in and out. Tests give a transport, to be the login service."""
     is_safe = public_url.startswith("https:")
     session_cookie = cookie_name(public_url)
-    secret = settings.login_client_secret.get_secret_value()
+    secret = settings.secret_of_login()
     provider = OAuth().register(
         "handbook",
         client_id=settings.login_client_id,

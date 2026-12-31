@@ -1,0 +1,4 @@
+# For the trial on your own computer. See ../compose.try.yaml
+HANDBOOK_ADDRESS=handbook.localhost
+HANDBOOK_FILES=../data/handbook
+SECRETS=./try/secrets

@@ -1,0 +1,6 @@
+# The normal rules, and a second address for the login service with the test users.
+import handbook
+
+login.localhost {
+	reverse_proxy login:5556
+}

@@ -1,0 +1,2 @@
+# Where Prometheus finds the measurements of the server: in the network of the containers.
+- targets: [server:9464]

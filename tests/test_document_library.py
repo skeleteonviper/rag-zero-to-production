@@ -1,7 +1,7 @@
 """Adding, replacing and deleting files in the handbook folder."""
 
 import os
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -11,7 +11,7 @@ import pytest
 
 from handbook_assistant.access import EVERYONE, MAIN_FOLDER, Reader
 from handbook_assistant.chunk_store import StoredDocument
-from handbook_assistant.document_library import DocumentLibrary
+from handbook_assistant.document_library import UPLOADS_AT_ONCE, DocumentLibrary
 from handbook_assistant.embedding_model import Embedding, Progress
 from handbook_assistant.errors import (
     DatabaseError,
@@ -216,6 +216,31 @@ def test_full_disk_is_explained(
         upload.write(b"New rule.")
     assert disk.write.call_args_list == [call(b"New rule."), call(b"w rule.")]
     assert (files(folder), (folder / "pets.md").read_text()) == (["pets.md"], "Dogs only.")
+
+
+def test_the_last_space_on_the_disk_is_for_the_database(
+    library: DocumentLibrary, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    free = 1000 * 10**6 + UPLOADS_AT_ONCE * 10**6  # what we keep, and four of the largest documents
+    disk = SimpleNamespace(free=free)
+    monkeypatch.setattr("shutil.disk_usage", lambda path: disk)
+    send(library, "new.txt")
+    disk.free = free - 1
+    with pytest.raises(StorageError, match="almost full"):
+        send(library, "another.txt")
+    assert files(folder) == ["new.txt", "pets.md"]
+
+
+def test_only_some_documents_arrive_at_the_same_moment(library: DocumentLibrary) -> None:
+    with ExitStack() as together:
+        for number in range(UPLOADS_AT_ONCE):
+            together.enter_context(library.receive(GUEST, f"{number}.txt")).write(b"New")
+        with pytest.raises(StorageError, match="same moment"):
+            send(library, "one-more.txt")
+    for number in range(UPLOADS_AT_ONCE + 1):  # a place is free again, also after a mistake
+        with pytest.raises(DocumentNameError):
+            send(library, f"{number}.exe")
+    send(library, "one-more.txt")
 
 
 def test_problem_at_the_end_is_explained(

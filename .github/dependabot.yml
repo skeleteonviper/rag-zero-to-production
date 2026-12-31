@@ -14,9 +14,20 @@ updates:
       python-packages:
         patterns: ["*"]
 
-  # The database in compose.yaml
+  # The programs that we do not build ourselves. Some stand in two files, so they change together
   - package-ecosystem: docker-compose
-    directory: /
+    directories: [/, /deploy, /monitoring]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      services:
+        patterns: ["*"]
+
+  # What our own images are built on
+  - package-ecosystem: docker
+    directories: [/, /deploy/proxy]
     schedule:
       interval: weekly
     cooldown:

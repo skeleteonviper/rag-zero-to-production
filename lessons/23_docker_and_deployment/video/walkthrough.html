@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 23 walkthrough: Docker and deployment</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 23: Docker and deployment</b><div id="steps"><span>1 Problem</span><span>2 Containers</span><span>3 Second lock</span><span>4 Try it</span></div></div>
+
+<!-- 1. It only runs on one laptop -->
+<div class="scene" id="problem">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">Close the laptop, and it is gone</div><div class="sub">nobody else can open it</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">No https</div><div class="sub">others in the network could read along</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">One account that may do everything</div><div class="sub">one mistake, and all is open</div></div>
+</div>
+
+<!-- 2. A package with everything inside -->
+<div class="scene" id="image">
+  <div>
+    <div class="label" style="left:20px;top:70px">The image</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">build</div><div class="sub">our program and its packages</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">image</div><div class="sub">always the same</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">run</div><div class="sub">laptop, test, server</div></div>
+  </div>
+</div>
+
+<!-- 3. Each container has one job -->
+<div class="scene" id="map">
+  <img src="../installation.svg" alt="A browser reaches only the proxy. The proxy reaches the server. The server reaches the database, the login service and the models. The worker reaches the database and the models" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 4. What if somebody breaks in? -->
+<div class="scene" id="careful">
+  <table><tr><th>They try to</th><th>What happens</th></tr>
+    <tr class="on"><td>change our program</td><td>Read-only file system</td></tr>
+    <tr class="on" data-in="1:0"><td>find the owner's password</td><td>it is not in this container</td></tr>
+    <tr class="on" data-in="2:0"><td>use up all the memory</td><td>the limit ends the program, and it starts again</td></tr>
+  </table>
+</div>
+
+<!-- 5. When something stops -->
+<div class="scene" id="stop">
+  <table><tr><th>What happens</th><th>What people notice</th></tr>
+    <tr class="on"><td>A program crashes</td><td>it starts again by itself</td></tr>
+    <tr class="on" data-in="1:0"><td>An update</td><td>a short message, and they stay signed in</td></tr>
+    <tr class="on" data-in="2:0"><td>The disk is almost full</td><td>no new documents, but answers still work</td></tr>
+  </table>
+</div>
+
+<!-- 6. A second lock in the database -->
+<div class="scene" id="lock">
+  <table><tr><th>Somebody forgets to check the rights</th><th>What the database shows</th></tr>
+    <tr class=""><td>before</td><td>all 53 pieces of the handbook</td></tr>
+    <tr class="on" data-in="1:0"><td>now</td><td>nothing at all</td></tr>
+  </table>
+</div>
+
+<!-- 7. Two accounts with few rights -->
+<div class="scene" id="accounts">
+  <div class="box mid" style="left:20px;top:69px;width:1160px;height:160px"><div class="big ">The server</div><div class="sub">can add to the record, but never change or delete it</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:251px;width:1160px;height:160px"><div class="big ">The worker</div><div class="sub">deletes what is old, and sees no names and no questions</div></div>
+</div>
+
+<!-- 8. The whole installation is a test -->
+<div class="scene" id="tested">
+  <div>
+    <div class="label" style="left:20px;top:70px">On every change</div>
+    <div class="box mid" style="left:20px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">build</div><div class="sub">the image</div></div>
+    <div class="arrow" style="left:262px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:326px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">start</div><div class="sub">all containers</div></div>
+    <div class="arrow" style="left:568px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:632px;top:114px;width:242px;height:220px"><div class="big " style="font-size:36px">use it</div><div class="sub">sign in, ask, upload</div></div>
+    <div class="arrow" style="left:874px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:938px;top:114px;width:242px;height:220px"><div class="big good" style="font-size:36px">attack it</div><div class="sub">break in, stop, kill</div></div>
+  </div>
+</div>
+
+<!-- 9. Try it on your own computer -->
+<div class="scene" id="try">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; docker compose --env-file try/env
+    --file compose.yaml --file compose.try.yaml
+    up --detach --build --wait
+
+</span><span data-in="1:0">Container handbook-try-database-1  Healthy
+Container handbook-try-prepare-1   Exited
+Container handbook-try-server-1    Healthy
+Container handbook-try-proxy-1     Healthy
+</span></div>
+</div>
+
+<!-- 10. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Give each program only what it needs</div><div class="sub">files, networks, passwords, rights</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Two locks are better than one</div><div class="sub">people make mistakes</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 24: safe releases</div><div class="sub">known weaknesses, and a way back</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 23", title: "Docker and deployment", line: "From one laptop to the whole company" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Until today, it lives on one laptop.", say: "Until today, the assistant lives on one laptop. Close it, and the assistant is gone.", seconds: 7.25 },
+    { show: "No https.", say: "There is no https, so other people in the same network could read along.", seconds: 6.25 },
+    { show: "And one account for everything.", say: "And our program uses a database account that may do everything. So one mistake in our code could open every document.", seconds: 8.5 }] },
+  { id: "image", step: 2, captions: [
+    { show: "An image has everything inside.", say: "With Docker, we put our program and everything it needs into one package. It is called an image.", seconds: 7.5 },
+    { show: "The same one runs everywhere.", say: "The same image runs on a laptop, in a test, and on the server. A running copy is called a container.", seconds: 8 }] },
+  { id: "map", step: 2, captions: [
+    { show: "Only the proxy has a door to the outside.", say: "This is the whole installation. Only the proxy has a door to the outside. It speaks https, and gets its certificate by itself.", seconds: 10.5 },
+    { show: "Two ways are closed.", say: "The arrows show who talks to whom. The proxy cannot reach the database, and the database cannot reach the internet.", seconds: 8.75 }] },
+  { id: "careful", step: 2, captions: [
+    { show: "They cannot change the program.", say: "What if somebody breaks into the server? They cannot change our program, because its files cannot be written.", seconds: 8 },
+    { show: "They do not find the big password.", say: "They do not find the password of the owner, because this container never gets it.", seconds: 6 },
+    { show: "And there is a limit for memory.", say: "And they cannot use up the whole computer, because each container has a limit.", seconds: 5.75 }] },
+  { id: "stop", step: 2, captions: [
+    { show: "A crash repairs itself.", say: "If a program crashes, Docker starts it again.", seconds: 4.75 },
+    { show: "An update takes some seconds.", say: "During an update, people see a short message for some seconds. They stay signed in.", seconds: 7 },
+    { show: "And the last space is for the database.", say: "And when the disk is almost full, we refuse new documents, so that the database can still write.", seconds: 7.5 }] },
+  { id: "lock", step: 3, captions: [
+    { show: "What if we forget the check one day?", say: "Every search checks what a person may read. But what if somebody writes a new search next year, and forgets this check?", seconds: 8.5 },
+    { show: "The database checks too.", say: "Now the database checks too. If the server does not say for whom it reads, the handbook looks empty.", seconds: 7.75 }] },
+  { id: "accounts", step: 3, captions: [
+    { show: "The server cannot change the record.", say: "The server has its own account. It can write into the record who has seen what, but it can never change or delete a line.", seconds: 8.5 },
+    { show: "The worker sees no names.", say: "The worker has another one. It deletes old conversations, but it cannot read them.", seconds: 7 }] },
+  { id: "tested", step: 4, captions: [
+    { show: "A test starts everything.", say: "How do we know that all of this is true? On every change, a test builds the image and starts all containers. It signs in over https, asks, and uploads a document.", seconds: 13.25 },
+    { show: "Then it plays the attacker.", say: "Then it plays the attacker. It breaks into the server, looks for passwords, and stops the server while a model hangs.", seconds: 8.75 }] },
+  { id: "try", step: 4, captions: [
+    { show: "One command, and test users.", say: "You can try the same installation on your own computer. One command starts it, with test users.", seconds: 7.75 },
+    { show: "Then open handbook.localhost.", say: "Then open handbook dot localhost. Your browser warns you about the certificate, because it is only for your computer. The guide explains it.", seconds: 10.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Give each program only what it needs.", say: "Remember: give each program only what it needs.", seconds: 4.75 },
+    { show: "Two locks are better than one.", say: "Two locks are better than one, because people make mistakes.", seconds: 5.25 },
+    { show: "Next, lesson 24: safe releases.", say: "Next, in lesson twenty-four, we check every version before it is released, and we practise the way back.", seconds: 8 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

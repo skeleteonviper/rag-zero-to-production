@@ -18,7 +18,7 @@ Only the newest code on the `main` branch gets security repairs.
 
 ## What is not ready yet
 
-This application is still being built. It has a login since lesson 15, document permissions since lesson 16, defences against attacks since lesson 17, it deletes old personal data since lesson 18, and since lessons 19 and 20 it can send a ticket or a request for leave after a person has agreed. There is no safe way to put it on a public server yet. Do not use it with confidential documents or open it to other people until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished, and the [security review](docs/SECURITY_REVIEW.md) goes through the best-known risks.
+This application is still being built. It has a login since lesson 15, document permissions since lesson 16, defences against attacks since lesson 17, it deletes old personal data since lesson 18, and since lessons 19 and 20 it can send a ticket or a request for leave after a person has agreed. Since lesson 23, there is a careful way to [put it on a server](docs/DEPLOYMENT.md). Scans for known problems, tested backups and a load test are still missing. Do not use it with confidential documents until that is done. The [production standard](docs/PRODUCTION_STANDARD.md) shows what is finished, and the [security review](docs/SECURITY_REVIEW.md) goes through the best-known risks.
 
 ## What is not a weakness
 

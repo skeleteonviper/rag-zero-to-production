@@ -181,7 +181,13 @@ def create_app(
     )
     # A request passes these from the bottom to the top: first it gets a number, then we check the
     # name of our server, then comes the cookie of a login in progress, then the guard.
-    app.add_middleware(Guard, find_user=service.find_user, public_url=public_url)
+    app.add_middleware(
+        Guard,
+        find_user=service.find_user,
+        public_url=public_url,
+        most_per_person=settings.requests_per_person_per_minute,
+        most_per_address=settings.requests_per_address_per_minute,
+    )
     add_login(app, service, settings, public_url, login_transport)
     # Accept only our own names. This stops a trick where a web page pretends that its name belongs
     # to our server.

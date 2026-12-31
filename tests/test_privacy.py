@@ -147,3 +147,9 @@ def test_the_page_names_every_other_computer_that_gets_the_question() -> None:
     kept = PrivacyOut.from_settings(settings, 0, False, False)
     assert kept.sent_to == ["api.openai.com", "rank.example.com"]
     assert kept.conversation_days == 7
+
+
+def test_the_computer_around_a_container_is_no_other_computer() -> None:
+    address = "http://host.docker.internal:11434/v1"
+    settings = Settings(model_url=address, embedding_model_url=address)
+    assert PrivacyOut.from_settings(settings, 0, False, False).sent_to == []

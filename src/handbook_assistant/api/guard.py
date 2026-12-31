@@ -1,4 +1,4 @@
-"""The guard in front of every address: who is asking, and does the request come from our page?
+"""The guard in front of every address: who is asking, how often, and does it come from our page?
 
 Everything needs a login, except the few addresses in PUBLIC. So a new address is protected from
 its first day, also when somebody forgets to think about it.
@@ -13,11 +13,13 @@ from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from handbook_assistant.api.problems import describe, reply
+from handbook_assistant.api.pace import MOST_PLACES, Pace, place_of
+from handbook_assistant.api.problems import refuse
 from handbook_assistant.errors import (
     AnotherPersonError,
     ForeignRequestError,
     HandbookAssistantError,
+    LimitError,
     NotAllowedError,
     NotSignedInError,
 )
@@ -62,13 +64,23 @@ class Guard:
     """Looks at each request before the application does."""
 
     def __init__(
-        self, app: ASGIApp, find_user: Callable[[str, bool], User | None], public_url: str
+        self,
+        app: ASGIApp,
+        find_user: Callable[[str, bool], User | None],
+        public_url: str,
+        most_per_person: int,
+        most_per_address: int,
     ) -> None:
         self._app = app
         self._find_user = find_user
         self._public_url = public_url
         self._cookie = cookie_name(public_url)
+        self._people = Pace(most_per_person)
+        self._addresses = Pace(most_per_address)
         self._lookups = anyio.CapacityLimiter(LOOKUPS_AT_ONCE)
+        self._guesses = Pace(most_per_address)  # with a cookie that is wrong
+        # The cookies that were right before, and whose they are. Nobody else gets in here.
+        self._known: dict[str, str] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Pass the request on, or answer it with a problem."""
@@ -77,33 +89,56 @@ class Guard:
             return
         request = Request(scope, receive)
         path = request.url.path
+        place = place_of(request.client.host if request.client else "")
         try:
             if request.method not in READING:
                 self._check_sender(request)
-            is_public = path in PUBLIC or path.startswith(PUBLIC_FILES)
-            if not is_public:
-                request.state.user = await self._ask_who_it_is(request)
+            if path in PUBLIC:
+                self._addresses.count(place)
+            elif not path.startswith(PUBLIC_FILES):
+                request.state.user = await self._ask_who_it_is(request, place)
         except HandbookAssistantError as error:
+            if isinstance(error, NotSignedInError | ForeignRequestError):
+                try:
+                    self._addresses.count(place)
+                except LimitError as limit:
+                    error = limit
             if isinstance(error, NotSignedInError) and path in PAGES and request.method == "GET":
                 # The full address, because the login works at only one: also when somebody typed
                 # 127.0.0.1 instead of localhost.
                 login = f"{self._public_url}/login?{urlencode({'page': path})}"
                 await RedirectResponse(login, 303)(scope, receive, send)
             else:
-                await reply(describe(error))(scope, receive, send)
+                await refuse(error)(scope, receive, send)
             return
         await self._app(scope, receive, send)
 
-    async def _ask_who_it_is(self, request: Request) -> User:
-        """Return who is signed in. Raise NotSignedInError if nobody is."""
-        user = None
-        if token := request.cookies.get(self._cookie):
-            is_active = AUTOMATIC not in request.headers
-            user = await anyio.to_thread.run_sync(
-                self._find_user, token, is_active, limiter=self._lookups
-            )
+    async def _ask_who_it_is(self, request: Request, place: str) -> User:
+        """Return who is signed in. Raise NotSignedInError if nobody is.
+
+        Everything is counted before we ask the database. So also many requests at the same moment
+        cannot keep it busy.
+        """
+        if not (token := request.cookies.get(self._cookie)):
+            raise NotSignedInError("There is no cookie.")
+        if person := self._known.get(token):
+            self._people.count(person)
+        else:
+            # Perhaps it is invented. The people in the same office who were here before do not
+            # notice when somebody tries too many.
+            self._guesses.count(place)
+        user = await anyio.to_thread.run_sync(
+            self._find_user, token, AUTOMATIC not in request.headers, limiter=self._lookups
+        )
         if not user:
+            self._known.pop(token, None)
             raise NotSignedInError("Nobody is signed in.")
+        if not person:
+            self._guesses.give_back(place)
+            if len(self._known) >= MOST_PLACES:
+                self._known.clear()  # nobody notices, unless there is a flood at this moment
+            self._known[token] = str(user.id)
+            self._people.count(str(user.id))
         # Several people may share a browser. A page that is still open must not send a ticket of
         # Anna in the name of Ben, who has signed in since then in another window.
         if request.headers.get(PERSON, str(user.id)) != str(user.id):

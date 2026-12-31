@@ -1,0 +1,254 @@
+# Runs the assistant on a server, for a whole company. docs/DEPLOYMENT.md explains each step.
+#
+#   docker compose up --detach --build --wait
+#
+# On your own computer, try it first with compose.try.yaml.
+#
+#   browser --> proxy --> server --> database
+#                           |           |
+#                         models <-- worker
+name: handbook
+
+# What all of our own containers have in common.
+x-ours: &ours
+  image: handbook-assistant
+  build: ..
+  # Everything else is in this file, or in the folder "secrets".
+  env_file: settings.env
+  # The database and the program are on the same computer, in a network that nobody else is in. So
+  # this connection needs no encryption.
+  environment: &environment
+    DATABASE_HOST: database
+    DATABASE_PORT: 5432
+    DATABASE_NAME: handbook
+    DATABASE_USER: handbook # the owner of the tables, only for commands
+    DATABASE_SSLMODE: disable
+    PUBLIC_URL: https://${HANDBOOK_ADDRESS:?Write the address of your assistant into deploy/.env}
+  # The first process passes on the signal to stop, and cleans up after others.
+  init: true
+  <<: &careful
+    # Nobody can change the program, also not somebody who has broken in. Only /tmp can be written,
+    # and it is gone after a restart.
+    read_only: true
+    tmpfs: [/tmp]
+    # Take away all special rights of the administrator, and the ways to get them back.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Without this limit, a program could start others until the computer stands still.
+    pids_limit: 200
+    # Start again after a crash and after a restart of the computer.
+    restart: unless-stopped
+    # Otherwise the log would fill the disk one day.
+    logging:
+      driver: local
+      options: { max-size: 20m, max-file: "5" }
+
+services:
+  # --- The only door to the outside ---
+
+  # Caddy accepts the connections, gets the certificate for https and renews it. It also ends
+  # connections that are far too slow.
+  proxy:
+    <<: *careful
+    image: handbook-proxy
+    build: proxy
+    environment:
+      HANDBOOK_ADDRESS: ${HANDBOOK_ADDRESS:?Write the address of your assistant into deploy/.env}
+      CERTIFICATE: ${CERTIFICATE:-}
+    cap_add: [NET_BIND_SERVICE] # the only special right: to use the ports 80 and 443
+    ports:
+      - 80:80 # only sends people on to https
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certificates:/certificates:ro # only for your own certificate
+      - proxy-data:/data # the certificate, and the key for it
+    networks: [front]
+    mem_limit: 128m
+    healthcheck:
+      # An address only for this. It does not need a certificate, or the server.
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:2020/"]
+      start_period: 60s
+      start_interval: 2s
+
+  # --- The assistant ---
+
+  # Brings the tables up to date and sets what the two accounts may do. Then it stops.
+  prepare:
+    <<: *ours
+    command: ["sh", "-c", "alembic upgrade head && handbook accounts"]
+    restart: "no"
+    secrets: &owner
+      - database_password
+      - database_server_password
+      - database_worker_password
+    networks: [data]
+    mem_limit: 512m
+    depends_on:
+      database: { condition: service_healthy }
+
+  server:
+    <<: *ours
+    command: ["handbook", "serve"]
+    environment:
+      <<: *environment
+      DATABASE_USER: handbook_server
+      SERVER_HOST: 0.0.0.0 # no port to the outside, so only our own containers get here
+      METRICS_HOST: 0.0.0.0 # the same
+      # Believe everybody who gets here when they say where a person comes from. This is safe only
+      # because people from outside must go through the proxy, which removes what they claim.
+      PROXY_ADDRESSES: "*"
+    secrets:
+      - { source: database_server_password, target: database_password }
+      - login_client_secret
+      - model_api_key
+      - embedding_model_api_key
+      - reranker_api_key
+    volumes:
+      - &handbook
+        type: bind
+        source: ${HANDBOOK_FILES:-./handbook}
+        target: /handbook
+        bind: { create_host_path: false } # an error is better than an empty handbook
+      # The server stores uploads. But it must never change the rules about who may read what. This
+      # line helps only until somebody replaces the file. The real protection is in the rights of the
+      # folder: docs/DEPLOYMENT.md, step 4.
+      - type: bind
+        source: ${HANDBOOK_FILES:-./handbook}/access.toml
+        target: /handbook/access.toml
+        read_only: true
+        bind: { create_host_path: false }
+    networks: [front, data, outside, monitoring]
+    extra_hosts: &around
+      - host.docker.internal:host-gateway # on Linux, Docker does not know this name by itself
+    mem_limit: 1g
+    # People who are waiting for an answer still get it, up to 30 seconds. Then Docker ends it.
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/live', timeout=5)"]
+      start_period: 60s
+      start_interval: 2s
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  worker:
+    <<: *ours
+    command: ["handbook", "work"]
+    environment:
+      <<: *environment
+      DATABASE_USER: handbook_worker
+    secrets:
+      - { source: database_worker_password, target: database_password }
+      - embedding_model_api_key
+    volumes:
+      - <<: *handbook
+        read_only: true
+    networks: [data, outside]
+    extra_hosts: *around
+    # A document that needs more is given up, and the worker goes on with the next one.
+    mem_limit: 1g
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # For commands: docker compose run --rm admin users
+  admin:
+    <<: *ours
+    profiles: [admin]
+    entrypoint: ["handbook"]
+    command: ["--help"]
+    restart: "no"
+    secrets:
+      - database_password
+      - model_api_key
+      - embedding_model_api_key
+      - reranker_api_key
+    volumes:
+      - <<: *handbook
+        read_only: true
+    networks: [data, outside]
+    extra_hosts: *around
+    mem_limit: 1g
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # --- The database ---
+
+  database:
+    # The same version as in ../compose.yaml.
+    image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    <<: *careful
+    user: postgres
+    init: true
+    tmpfs: [/tmp, /run/postgresql]
+    environment:
+      POSTGRES_DB: handbook
+      POSTGRES_USER: handbook
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes:
+      - database-data:/var/lib/postgresql
+    networks: [data] # no port, and no way out
+    mem_limit: 1g
+    stop_grace_period: 60s # time to write everything to the disk
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "handbook"]
+      start_period: 60s
+      start_interval: 2s
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # --- Monitoring ---
+  #
+  #   docker compose --profile monitoring up --detach --wait
+  #
+  # Or write COMPOSE_PROFILES=monitoring into .env, and it is always included. They have no login, so
+  # only this server itself can open them. From your own computer, use a tunnel: docs/DEPLOYMENT.md
+
+  prometheus:
+    extends: { file: ../monitoring/compose.yaml, service: prometheus }
+    <<: &less
+      cap_drop: [ALL]
+      security_opt: ["no-new-privileges:true"]
+      pids_limit: 200
+      restart: unless-stopped
+    volumes:
+      - ./targets.yml:/etc/prometheus/targets.yml:ro
+    networks: [monitoring]
+
+  grafana:
+    extends: { file: ../monitoring/compose.yaml, service: grafana }
+    <<: *less
+    networks: [monitoring]
+
+  jaeger:
+    extends: { file: ../monitoring/compose.yaml, service: jaeger }
+    <<: *less
+    networks: [monitoring]
+
+networks:
+  front: # the proxy and the server
+    # Without this, all people with an IPv6 address seem to come from one and the same place.
+    enable_ipv6: true
+  data: # the database, and who needs it. It has no way to the internet
+    internal: true
+  outside: # the way to the models and the login service, and to everything else on the internet
+  monitoring:
+
+volumes:
+  database-data:
+  proxy-data:
+
+# One file for each, in the folder "secrets". Docker shows a container only those that it needs.
+secrets:
+  database_password: { file: "${SECRETS:-./secrets}/database_password" }
+  database_server_password: { file: "${SECRETS:-./secrets}/database_server_password" }
+  database_worker_password: { file: "${SECRETS:-./secrets}/database_worker_password" }
+  login_client_secret: { file: "${SECRETS:-./secrets}/login_client_secret" }
+  model_api_key: { file: "${SECRETS:-./secrets}/model_api_key" }
+  embedding_model_api_key: { file: "${SECRETS:-./secrets}/embedding_model_api_key" }
+  reranker_api_key: { file: "${SECRETS:-./secrets}/reranker_api_key" }

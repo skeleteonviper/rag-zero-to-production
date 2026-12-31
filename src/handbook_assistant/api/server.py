@@ -14,10 +14,6 @@ from handbook_assistant.settings import Settings, split_names
 
 log = logging.getLogger(__name__)
 
-# This computer only. A server for the whole company needs https, and a program in front of this one
-# that provides it (lesson 23).
-HOST = "127.0.0.1"
-
 # When we stop the server, people who are waiting for an answer still get it, up to this long.
 FINISH_SECONDS = 30
 
@@ -44,8 +40,10 @@ def serve(settings: Settings, port: int) -> None:
         log.info("Open the chat page in your browser: %s", public_url)
         uvicorn.run(
             create_app(service, settings, public_url),
-            host=HOST,
+            host=settings.server_host,
             port=port,
+            # The program in front of us opens all connections. It says for whom.
+            forwarded_allow_ips=settings.proxy_addresses,
             log_config=None,  # use our own format
             server_header=False,
             timeout_graceful_shutdown=FINISH_SECONDS,

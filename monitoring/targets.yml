@@ -1,0 +1,3 @@
+# Where Prometheus finds the measurements. The server runs on your computer, and Prometheus in a
+# container. For a container, this name means the computer around it. 9464 is METRICS_PORT.
+- targets: [host.docker.internal:9464]

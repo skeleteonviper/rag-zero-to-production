@@ -56,6 +56,10 @@ MOST_CODES = 20
 # found by its parts.
 SPLIT = re.compile(rf"{SIGNS}|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 
+# The database has a second lock for the server, in database_accounts.py. This tells it who reads,
+# until the end of the transaction.
+TELL_WHO_READS = "SELECT set_config('handbook.names', %s::text[]::text, true)"
+
 # Every command that reads for somebody starts with this. After it, "readable" stands for the pieces
 # that they may read. A document in a folder without a rule has no partner in access_rules, so
 # nobody finds it. "NOT MATERIALIZED" lets the database still use the index of words.
@@ -373,6 +377,7 @@ class PostgresReadableHandbook:
         """Run a command, with only what this reader may read in the table "readable"."""
         with explain_problems(), self._connection.transaction():
             try:
+                self._connection.execute(TELL_WHO_READS, [self._names])
                 return self._connection.execute(
                     READABLE + command, {"names": self._names, **values}
                 ).fetchall()

@@ -24,6 +24,7 @@ from pdfplumber.page import Page
 from pdfplumber.pdf import PDF
 from pdfplumber.utils.exceptions import PdfminerException
 
+from handbook_assistant.documents.opening import open_document
 from handbook_assistant.documents.sections import (
     Outline,
     Section,
@@ -64,7 +65,11 @@ class Line:
 def read_pdf(path: Path) -> list[Section]:
     """Return one section per heading, with the page of every paragraph."""
     try:
-        with _noticed_damage() as damage, pdfplumber.open(path) as document:
+        with (
+            _noticed_damage() as damage,
+            open_document(path) as file,
+            pdfplumber.open(file) as document,
+        ):
             hidden_on: list[int] = []  # the pages with text that we leave out
             pages = [_read_page(page, hidden_on) for page in document.pages]
             _check_all_pages_found(document)

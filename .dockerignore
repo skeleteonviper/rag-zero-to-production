@@ -1,0 +1,10 @@
+# Only what is named here gets to the build. So a file with a secret, also one that somebody creates
+# next year, does not end up in an image by accident. Never put one into "src".
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+**/__pycache__
+**/.env*

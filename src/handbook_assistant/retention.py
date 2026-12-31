@@ -73,16 +73,18 @@ class Cleaner:
 
 def _delete_old(connection: psycopg.Connection, name: str, kept: timedelta) -> int:
     table, key, is_old = OLD_THINGS[name]
+    # Leave out a row that somebody is using at this moment: we come back in an hour. So nobody
+    # waits for us, and we wait for nobody. "FOR UPDATE" also looks at the time once more, in case
+    # the row has become young again since we started. But nobody ever changes a line of the record,
+    # and the worker has no right to do so. There, it must do without.
+    lock = "" if table == "audit_events" else "FOR UPDATE SKIP LOCKED"
     total = 0
     while True:
         with explain_problems(), connection.transaction():
-            # Leave out a row that somebody is using at this moment: we come back in an hour. So
-            # nobody waits for us, and we wait for nobody. "FOR UPDATE" also looks at the time once
-            # more, in case the row has become young again since we started.
             deleted = connection.execute(
                 f"DELETE FROM {table} WHERE {key} = ANY(ARRAY("  # noqa: S608 - only our own texts
                 f"SELECT {key} FROM {table} WHERE {is_old}"
-                f" LIMIT {AT_ONCE} FOR UPDATE SKIP LOCKED))",
+                f" LIMIT {AT_ONCE} {lock}))",
                 [kept],
             ).rowcount
         total += deleted
