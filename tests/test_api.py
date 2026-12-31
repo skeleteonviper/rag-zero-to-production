@@ -548,7 +548,17 @@ def test_serve_starts_on_this_computer_only(
     # Without the database, the server starts anyway, and says what is missing.
     assert ("The database sleeps." in caplog.text) == bool(problem)
 
-    # In a container, behind a program that provides https.
+
+def test_serve_in_a_container_listens_to_the_proxy(
+    monkeypatch: pytest.MonkeyPatch, chunks: list[Chunk]
+) -> None:
+    service = make_service(chunks)
+    started: dict[str, Any] = {}
+    monkeypatch.setattr(service, "check_ready", lambda: None)
+    monkeypatch.setattr(server, "open_service", lambda settings: nullcontext(service))
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.update(options))
+    monkeypatch.setattr(logging, "basicConfig", lambda **options: None)  # keep pytest's own log
+    monkeypatch.setenv("METRICS_PORT", "0")
     monkeypatch.setenv("SERVER_HOST", "0.0.0.0")  # noqa: S104
     monkeypatch.setenv("PROXY_ADDRESSES", "*")
     for name, value in {

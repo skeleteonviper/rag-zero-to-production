@@ -32,6 +32,10 @@ The tests create their own database and remove it, so they never touch your stor
 
 **Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0011 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
 
+**A new table?** The server and the worker cannot use it on a server until it has a line in `database_accounts.py`. Also run each new command on it in `tests/test_database_accounts.py`, with these accounts.
+
+**Changing `Dockerfile` or something in `deploy/`?** Run `uv run pytest deploy --no-cov`. It starts the whole installation, takes about five minutes, and needs the ports 80 and 443. GitHub does it too.
+
 **Changing an alert?** Test the rules with invented numbers, like GitHub does. The command is in [lesson 21](lessons/21_monitoring_and_feedback/README.md#alerts).
 
 **Changing a reader, how texts are cut, or which words are stored?** Raise `PREPARATION_VERSION` in `ingestion.py`. Otherwise `ingest` sees that the files are the same, and keeps the old pieces.

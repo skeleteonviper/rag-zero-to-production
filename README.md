@@ -69,6 +69,8 @@ uv run handbook work
 
 http://localhost:8000/docs describes the web API behind the pages.
 
+**To install it for a company,** with https and in containers, follow [Deployment](docs/DEPLOYMENT.md). You can try the same installation on your own computer first ([lesson 23](lessons/23_docker_and_deployment/README.md)).
+
 The first model writes the answers. The second one, the **embedding model**, lets search understand meaning. A third, small one, the **reranker**, puts the best results in the right order. The application downloads it by itself (80 MB). Each can also come from a provider, with your own API key: change the settings in `.env`. See how for the [answer model](lessons/02_proper_project/README.md#choose-your-model), the [embedding model](lessons/04_search_by_meaning/README.md#use-another-embedding-model) and the [reranker](lessons/09_reranking/README.md#use-another-reranker).
 
 ## How good is it today?
@@ -166,14 +168,14 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | | **Part 6: Run it for real** | | |
 | 21 | [Monitoring and feedback](lessons/21_monitoring_and_feedback/README.md) | You cannot see what is wrong, slow or unhelpful | Done |
 | 22 | [Reliability and caching](lessons/22_reliability_and_caching/README.md) | The model is slow or down | Done |
-| 23 | Docker and deployment | It only runs on your machine | |
+| 23 | [Docker and deployment](lessons/23_docker_and_deployment/README.md) | It only runs on your machine | Done |
 | 24 | Safe releases | A bad change or unsafe package reaches users | |
 | 25 | Backups and incident guide | Something breaks and nobody knows what to do | |
 | 26 | Load test and launch review | You do not know its limits | |
 
 Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
 
-[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, and [Contributing](CONTRIBUTING.md) how to change it.
+[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, [Deployment](docs/DEPLOYMENT.md) how to run it on a server, and [Contributing](CONTRIBUTING.md) how to change it.
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.
 

@@ -222,15 +222,13 @@ def test_the_last_space_on_the_disk_is_for_the_database(
     library: DocumentLibrary, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     free = 1000 * 10**6 + UPLOADS_AT_ONCE * 10**6  # what we keep, and four of the largest documents
-    for missing, expected in ((0, ["new.txt", "pets.md"]), (1, ["new.txt", "pets.md"])):
-        disk = SimpleNamespace(free=free - missing)
-        monkeypatch.setattr("shutil.disk_usage", lambda path, disk=disk: disk)
-        if missing:
-            with pytest.raises(StorageError, match="almost full"):
-                send(library, "another.txt")
-        else:
-            send(library, "new.txt")
-        assert files(folder) == expected
+    disk = SimpleNamespace(free=free)
+    monkeypatch.setattr("shutil.disk_usage", lambda path: disk)
+    send(library, "new.txt")
+    disk.free = free - 1
+    with pytest.raises(StorageError, match="almost full"):
+        send(library, "another.txt")
+    assert files(folder) == ["new.txt", "pets.md"]
 
 
 def test_only_some_documents_arrive_at_the_same_moment(library: DocumentLibrary) -> None:

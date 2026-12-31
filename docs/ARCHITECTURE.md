@@ -2,7 +2,7 @@
 
 How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the finished application we are building towards.
 
-## Four flows
+## The flows
 
 `handbook ingest` makes the database match the documents. Run it as often as you like, because it prepares only what is new or changed:
 
@@ -107,6 +107,17 @@ api/service.py    help with what still works:
                     no reranker         ->  the order from before
 ```
 
+On a server, all of this runs in containers. Each has only the files and the passwords that it needs. The arrows show who talks to whom. Two ways are closed by the networks: the proxy cannot reach the database, and the database cannot reach the internet:
+
+```
+browser  ->  proxy  ->  server  ->  database  <-  worker
+             https        |                         |
+                          +->  models, login        +->  the embedding model
+
+prepare   runs before each start: new tables, then "handbook accounts". The only program that starts
+          by itself with the account of the owner
+```
+
 ## Folders
 
 | Folder | Contents |
@@ -118,12 +129,13 @@ api/service.py    help with what still works:
 | `tests/` | Automatic tests, with their own small handbook and questions |
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
 | `data/evaluation/` | Questions with known answers, attacks, messages that ask for a ticket or for leave, and the saved search score |
-| `monitoring/` | Settings for Prometheus and Grafana, the rules for alerts, and their tests. The application never uses this folder |
+| `monitoring/` | Prometheus, Grafana and Jaeger: how to start them, their settings, the rules for alerts, and the tests of these rules. The application never uses this folder |
+| `deploy/` | Everything to run the assistant on a server, a trial of the same on your own computer (`compose.try.yaml`), and the test of the whole installation. [Deployment](DEPLOYMENT.md) says how to use it |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |
 
-`compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. With `--profile monitoring`, it also starts Prometheus, Grafana and Jaeger. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
+`compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. With `--profile monitoring`, it also starts Prometheus, Grafana and Jaeger. `Dockerfile` builds the image for a server, and `.dockerignore` names the only files that may get into it. `.github/workflows/checks.yml` runs the checks on every change, and `answer-quality.yml` asks the real model all questions when somebody starts it.
 
 ## Modules
 
@@ -131,7 +143,7 @@ api/service.py    help with what still works:
 |---|---|
 | `settings.py` | Read and check every setting. No other module reads the environment |
 | `access.py` | Read the rules about who may read which folder, and say what a reader is |
-| `documents/` | Step 1: read documents and split them. One reader per kind of file, then `splitting.py` for all. `reading_process.py` does it in a process that can be ended |
+| `documents/` | Step 1: read documents and split them. `opening.py` accepts only real files, and no links. One reader per kind of file, then `splitting.py` for all. `reading_process.py` does it in a process that can be ended |
 | `visible.py` | Remove signs that a person cannot see, from everything that comes in |
 | `secret_keys.py` | Find secret keys that somebody left in a document |
 | `embedding_model.py` | Turn the meaning of a text into numbers |
@@ -142,6 +154,7 @@ api/service.py    help with what still works:
 | `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml`, and start the clean-up |
 | `retention.py` | Delete conversations, accounts, records, closed tickets and requests for leave that are too old |
 | `database.py` | Connect to the database, and explain failures |
+| `database_accounts.py` | Give the server and the worker their own accounts, and say what each may do with each table |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
 | `prompt.py` | Step 3: write the instructions for the model |
@@ -169,7 +182,8 @@ api/service.py    help with what still works:
 | `api/watch.py` | The outermost layer: give each request its number, and measure it. Answer when our own code has a mistake |
 | `api/measurements.py` | The page with all measurements, and the state of the database, the worker and the disk |
 | `api/server.py` | Start the web server. When it stops, give waiting people time to get their answer |
-| `api/guard.py` | Stand in front of every address: who is asking, and does it come from our own page? |
+| `api/guard.py` | Stand in front of every address: who is asking, how often, and does it come from our own page? |
+| `api/pace.py` | Count the requests of each person and each address, and stop who sends too many |
 | `api/login.py` | Sign people in with the login service of the company, and sign them out |
 | `api/application.py` | The addresses of the web API, and what happens at each one |
 | `api/service.py` | What all requests share, and how much one person and everybody may use |
@@ -197,7 +211,7 @@ api/service.py    help with what still works:
 ## Rules
 
 1. **Only the command prints.** Other modules return values, raise an error or log a warning, so that the command and the web API can both use them.
-2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore`, `UsageStore`, `AuditStore`, `TicketStore` and `LeaveStore` hide the database. Most tests use fake ones. `test_database.py` uses the real database.
+2. **Outside services stay behind an interface.** `ChatModel`, `EmbeddingModel` and `Reranker` hide the providers, and `ChunkStore`, `ConversationStore`, `SessionStore`, `JobStore`, `UsageStore`, `AuditStore`, `TicketStore` and `LeaveStore` hide the database. Most tests use fake ones. `test_database.py` and `test_database_accounts.py` use the real database.
 3. **Expected problems are `HandbookAssistantError`s** with a message a person can act on. They never contain keys.
 4. **A new package must earn its place.** Every package is one more thing to update and trust.
 5. **Never change the database by hand.** Every change is a new file in `migrations/versions/`, with a way to undo it. A published file is never edited, because it has already run somewhere.
@@ -211,7 +225,7 @@ api/service.py    help with what still works:
 13. **Whoever reads the handbook says for whom.** The only way is `store.read_as(reader)`, and there is no reader who may read everything. The check is inside the search, never after it, and never in the prompt.
 14. **What a person may not read looks as if it did not exist.** Every reply is the same as for something that is really not there. A folder without a rule is closed for everybody.
 15. **Never trust a text, and never trust the model.** Every text from outside goes through `visible_text()`. What the model writes is a suggestion: our own code decides what a person sees, and nothing important may depend on the model obeying a rule.
-16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.
+16. **Everything has an upper limit:** the size of a request and of a document, the time to read it, and how often a person may ask. How fast somebody may send requests, and how much memory each program may use, are limits too. Where we know no limit yet, the [security review](SECURITY_REVIEW.md) says so.
 17. **Keep about people only what we need, and only as long as we need it.** A new table with something about a person needs a link to `users`, so that it goes with the account, a time in `retention.py` if it can go earlier, and a line on the page "Your data". Only the record has no link, on purpose: it stays, but without the account nobody knows whose number it was.
 18. **First write down who sees or changes something, then do it.** This is also true for the IT desk, when it looks at the tickets of others, and for managers. The log never contains a question, an answer, a name or an address of a person. The record has its own table and its own time.
 19. **A model may prepare an action, but only a person starts it.** The model that chooses an action reads only what this person has typed, never a document or an earlier answer. The model that reads documents has no tools. The action is an ordinary request with the rights of the person, and with an id, so that sending it twice does it only once.
@@ -220,3 +234,5 @@ api/service.py    help with what still works:
 22. **Every alert has a test, and says what to do.** A rule with a wrong name gives no error, it is only silent. So a test compares the names in `monitoring/` with what the server really measures.
 23. **Less help is better than none, but it must say so.** When a model fails, a person gets what still works, and a sentence if something may be missing. Every such failure is counted, also one that nobody sees. "I could not find that" is only allowed after a complete search. The commands and the exam never do this: they stop with an error, because a hidden failure would look like a bad score.
 24. **Try again only what is quick and does no harm.** Asking a model twice changes nothing. After a long wait, nobody waits a second time. And whatever we remember has a key with everything that it depends on, so that nobody gets an answer from a page that they may not read.
+25. **Every program has only the rights that it needs.** A new table is closed for the server and the worker until it has a line in `database_accounts.py`, and a test notices when it is missing. A new secret goes only to the container that uses it. This is the second lock: our own code must still check everything, as if there were no other.
+26. **What runs on a server is tested as a whole.** `deploy/tests` starts all containers and uses them from outside, because a wrong word in `compose.yaml` is a hole that no other test sees.

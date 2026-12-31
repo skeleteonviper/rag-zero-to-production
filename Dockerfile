@@ -23,7 +23,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src src
 RUN uv sync --locked --no-dev
 
-# The small reranker belongs into the image too. So the program starts without the internet, and
+# The small reranker belongs in the image too. So the program starts without the internet, and
 # every copy uses the same one.
 RUN .venv/bin/python -c "import httpx; from handbook_assistant.reranker import create_reranker; \
 from handbook_assistant.settings import Settings; create_reranker(Settings(), httpx.Client())"

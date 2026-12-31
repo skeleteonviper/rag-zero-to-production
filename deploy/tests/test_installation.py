@@ -3,8 +3,9 @@
     uv run pytest deploy --no-cov
 
 It takes some minutes, needs Docker and the ports 80 and 443, and removes everything at the end. It
-is the same as in try.yaml, with two differences: a copy of a small handbook, and a stand-in for the
-models. So it needs no Ollama, and we decide when a model hangs.
+is the same as in compose.try.yaml, with three differences: a small handbook of its own, a lower
+limit for requests, and a stand-in for the models. So it needs no Ollama, and we decide when a model
+hangs.
 """
 
 import json
@@ -27,6 +28,14 @@ DEPLOY = Path(__file__).parents[1]
 HANDBOOK = "https://handbook.localhost"
 NAME = "handbook-test"  # so that it never touches a real installation or a trial
 OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
+MOST_REQUESTS = 100  # from one address in a minute
+
+# What somebody could try who has broken into the server.
+READ_ALL = (
+    "from handbook_assistant.settings import load_settings;"
+    "from handbook_assistant.database import connect;"
+    "c = connect(load_settings()); print(c.execute('SELECT * FROM chunks').fetchall())"
+)
 
 
 class Models(BaseHTTPRequestHandler):
@@ -34,6 +43,7 @@ class Models(BaseHTTPRequestHandler):
 
     may_answer = threading.Event()
     is_asked = threading.Event()
+    port = 0  # known as soon as it runs
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -72,15 +82,18 @@ class Installation:
         (self.handbook / "pets.md").write_text("# Pets\nDogs may come on Fridays.")
         (self.handbook / "bosses" / "pay.md").write_text("# Pay\nThe secret band is B-7000.")
         more = folder / "more.yaml"
-        # The same stand-in for both programs that talk to models.
-        programs = {
-            name: {"environment": {"MODEL_URL": models, "EMBEDDING_MODEL_URL": models}}
-            for name in ("server", "worker", "admin")
+        # The same stand-in for all programs that talk to models. And a limit that a slow computer
+        # can reach too.
+        settings = {
+            "MODEL_URL": models,
+            "EMBEDDING_MODEL_URL": models,
+            "REQUESTS_PER_ADDRESS_PER_MINUTE": MOST_REQUESTS,
         }
+        programs = {name: {"environment": settings} for name in ("server", "worker", "admin")}
         more.write_text(json.dumps({"services": programs}))  # JSON is also right in YAML
         self._command = [
             *("docker", "compose", "--project-name", NAME, "--env-file", "try/env"),
-            *("--file", "compose.yaml", "--file", "try.yaml", "--file", str(more)),
+            *("--file", "compose.yaml", "--file", "compose.try.yaml", "--file", str(more)),
         ]
         self._environment = os.environ | {"HANDBOOK_FILES": str(self.handbook)}
 
@@ -98,6 +111,19 @@ class Installation:
         assert may_fail or not done.returncode, done.stdout + done.stderr
         return done.stdout + done.stderr
 
+    def describe(self, service: str) -> dict[str, Any]:
+        """Return everything that Docker knows about this container."""
+        number = self.compose("ps", "--quiet", service).strip()
+        done = subprocess.run(  # noqa: S603
+            ["docker", "inspect", number],  # noqa: S607
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
+        description: dict[str, Any] = json.loads(done.stdout)[0]
+        return description
+
     def python(self, service: str, code: str) -> str:
         """Run a few lines inside a container, as somebody who has broken in."""
         return self.compose("exec", "-T", service, "python", "-c", code, may_fail=True)
@@ -109,6 +135,7 @@ def installation(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Installat
     Models.may_answer.set()
     # The containers must reach it. So it listens to more than this computer, but only for the test.
     models = ThreadingHTTPServer(("0.0.0.0", 0), Models)  # noqa: S104
+    Models.port = models.server_port
     threading.Thread(target=models.serve_forever, daemon=True).start()
     folder = tmp_path_factory.mktemp("installation")
     # On Linux, the account of the containers must be allowed to write the handbook.
@@ -230,16 +257,9 @@ def test_an_upload_goes_through_all_programs(installation: Installation, browser
 
 def test_the_programs_have_no_special_rights(installation: Installation) -> None:
     for service in ("server", "worker", "proxy", "database"):
-        number = installation.compose("ps", "--quiet", service).strip()
-        shown = subprocess.run(  # noqa: S603
-            ["docker", "inspect", number],  # noqa: S607
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=True,
-        ).stdout
-        assert "only-for-a-trial" not in shown  # no password in the description
-        host = json.loads(shown)[0]["HostConfig"]
+        description = installation.describe(service)
+        assert "only-for-a-trial" not in json.dumps(description)  # no password in there
+        host = description["HostConfig"]
         assert host["ReadonlyRootfs"], service
         assert host["CapDrop"] == ["ALL"], service
         assert "no-new-privileges:true" in host["SecurityOpt"], service
@@ -265,40 +285,121 @@ def test_somebody_who_has_broken_into_the_server_cannot_do_much(
     assert "database_worker_password" not in secrets
     read = "print(open('/run/secrets/database_password').read())"
     assert "trial-database_server" in installation.python("server", read)
-    change = (
-        "from handbook_assistant.settings import load_settings;"
-        "from handbook_assistant.database import connect;"
-        "c = connect(load_settings()); print(c.execute('SELECT * FROM chunks').fetchall());"
-        "c.execute('DELETE FROM audit_events')"
-    )
-    result = installation.python("server", change)
+    delete = "; c.execute('DELETE FROM audit_events')"
+    result = installation.python("server", READ_ALL + delete)
     assert "[]" in result  # it must say who reads
     assert "InsufficientPrivilege" in result
+
+
+def test_a_link_does_not_open_the_secrets_of_others(installation: Installation) -> None:
+    """The server may write into the handbook. The programs that read it have better passwords."""
+    link = "import os; os.symlink('/run/secrets/database_password', '/handbook/note.txt')"
+    assert "Error" not in installation.python("server", link)
+    try:
+        report = installation.compose("run", "--rm", "admin", "ingest", may_fail=True)
+        assert "note.txt" in report
+        assert "only a link" in report
+        found = installation.compose("run", "--rm", "admin", "search", "trial-database")
+        assert "note.txt" not in found
+    finally:
+        installation.python("server", "import os; os.unlink('/handbook/note.txt')")
+
+
+@pytest.mark.usefixtures("installation")  # it builds the image
+def test_nobody_can_replace_the_rules() -> None:
+    """The commands of docs/DEPLOYMENT.md, tried as root and then as the account of our programs.
+
+    Not in the installation itself, because on Windows and macOS a folder of the computer has no
+    such rights.
+    """
+    guide = (DEPLOY.parent / "docs" / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    commands = re.search(r"```\n(sudo chown -R 10001.*?)```", guide, re.DOTALL)
+    copy = re.search(r"`sudo (setpriv .*? cp leave.md handbook/)`", guide)
+    assert commands
+    assert copy
+    # An administrator also changes the rules later. This program puts a new file in the old place.
+    edit = "sed -i s/old/new/ handbook/access.toml"
+    prepare = f"""
+        set -e; cd /tmp; mkdir handbook; echo old > handbook/access.toml; echo > handbook/pets.md
+        {commands.group(1).replace("sudo ", "")}
+        {edit}
+    """
+    attack = """
+        cd /tmp/handbook; id -u
+        echo x > new.md && mv new.md pets.md && echo upload works
+        echo x > access.toml; rm -f access.toml; mv access.toml old.toml
+        echo x > other; mv -f other access.toml; cat access.toml
+        ln -s access.toml leave.md
+    """
+    # Later, the administrator adds a document, and there is a link in its place.
+    later = f"set +e; echo free > leave.md; {copy.group(1)}; cat handbook/access.toml"
+    works = f"rm handbook/leave.md; {copy.group(1)}; cat handbook/leave.md"
+    change_account = "setpriv --reuid 10001 --regid 10001 --clear-groups sh -c"
+    done = subprocess.run(  # noqa: S603
+        [
+            *("docker", "run", "--rm", "--user", "0", "handbook-assistant", "sh", "-c"),
+            f'{prepare}\n{change_account} "$0"\n{later}\n{works}',
+            attack,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    expected = ["10001", "upload works", "new", "new", "free", ""]
+    assert done.stdout.split("\n") == expected, done.stderr
 
 
 def test_the_networks_are_apart(installation: Installation) -> None:
     reach = "import socket; socket.create_connection(('{}', {}), 5); print('reached')"
     assert "reached" in installation.python("server", reach.format("database", 5432))
-    find = ("exec", "-T", "proxy", "nslookup", "database")
-    assert "can't find" in installation.compose(*find, may_fail=True)
-    out = ("exec", "-T", "database", "timeout", "5", "bash", "-c", "echo > /dev/tcp/1.1.1.1/443")
-    assert installation.compose(*out, may_fail=True)  # it has an error to report
-    # From outside, there is only the proxy. And it does not show the measurements.
+    # The proxy cannot reach the database, also not when it knows the number of its address.
+    networks = installation.describe("database")["NetworkSettings"]["Networks"]
+    (address,) = (network["IPAddress"] for network in networks.values())
+    look = ("exec", "-T", "proxy", "sh", "-c")
+    assert "reached" in installation.compose(*look, "nc -z -w 5 server 8000 && echo reached")
+    knock = f"nc -z -w 5 {address} 5432 && echo reached"
+    assert "reached" not in installation.compose(*look, knock, may_fail=True)
+    assert "reached" in installation.python("worker", reach.format(address, 5432))
+    # The database has no way out. The worker shows that the same way is open for others.
+    out = (
+        "import socket; socket.create_connection(('host.docker.internal', {}), 5); print('reached')"
+    )
+    port = Models.port
+    assert "reached" in installation.python("worker", out.format(port))
+    host = installation.python(
+        "worker", "import socket; print(socket.gethostbyname('host.docker.internal'))"
+    )
+    leave = f"timeout 5 bash -c 'echo > /dev/tcp/{host.strip()}/{port}' && echo reached"
+    assert "reached" not in installation.compose(
+        "exec", "-T", "database", "sh", "-c", leave, may_fail=True
+    )
+    # From outside, there is only the proxy.
     ports = installation.compose("ps", "--format", "{{.Ports}}")
-    assert set(re.findall(r"([\d.]+):\d+->", ports)) == {"127.0.0.1"}
+    assert set(re.findall(r"([\d.]+:\d+)->", ports)) == {"127.0.0.1:80", "127.0.0.1:443"}
 
 
 def test_nobody_can_choose_their_own_address(browser: Browser) -> None:
     """Otherwise one computer could send as many requests as it likes."""
     stranger = browser("")
     statuses = set()
-    for number in range(1300):
-        forged = {"X-Forwarded-For": f"198.51.{number // 250}.{number % 250}"}
+    for number in range(3 * MOST_REQUESTS):  # the count can start again in between
+        forged = {"X-Forwarded-For": f"198.51.100.{number % 250}"}
         statuses.add(stranger.get("/health/live", headers=forged).status_code)
         if 429 in statuses:
             break
     assert statuses == {200, 429}
     assert ask(browser("ben"))["outcome"] == "answered"  # from the same address, but signed in
+
+
+def test_a_process_that_needs_too_much_memory_does_not_stop_the_worker(
+    installation: Installation,
+) -> None:
+    """At the limit, Linux ends the largest process. In real life, this one reads a document."""
+    before = installation.describe("worker")["State"]["StartedAt"]
+    read = "x = [b'x' * 10**8 for _ in range(40)]; print('it had enough')"
+    assert "it had enough" not in installation.python("worker", read)
+    assert installation.describe("worker")["State"]["StartedAt"] == before
 
 
 def test_a_program_that_crashes_starts_again(installation: Installation, browser: Browser) -> None:
@@ -345,11 +446,47 @@ def test_stopping_while_a_model_hangs(installation: Installation, browser: Brows
 def test_an_update_keeps_everything(installation: Installation, browser: Browser) -> None:
     answers = len(browser("ben").post("/api/v1/me/data").json()["record"])
     installation.compose("up", "--detach", "--wait", "--force-recreate")
+    # One line more, because this download is written down too.
     assert len(browser("ben").post("/api/v1/me/data").json()["record"]) == answers + 1
+
+
+def test_the_way_back_after_an_update(installation: Installation, browser: Browser) -> None:
+    """The commands for the database are those of docs/DEPLOYMENT.md. The program stays the same."""
+    ben = browser("ben")
+    before = len(ben.post("/api/v1/me/data").json()["record"])
+    in_database = ("exec", "-T", "database", "sh", "-c")
+    copy = "pg_dump --username handbook --format custom handbook > /tmp/copy"
+    installation.compose(*in_database, copy)
+    ben.post("/api/v1/me/data")  # this is lost
+    installation.compose("stop", "server", "worker")
+    installation.compose(
+        *in_database,
+        "dropdb --username handbook --force handbook && createdb --username handbook handbook"
+        " && pg_restore --username handbook --dbname handbook --exit-on-error /tmp/copy",
+    )
+    installation.compose("run", "--rm", "admin", "ingest")
+    installation.compose("up", "--detach", "--wait", "--force-recreate")
+    assert len(ben.post("/api/v1/me/data").json()["record"]) == before + 1
+    assert ask(ben)["outcome"] == "answered"
+    # The second lock is back too.
+    assert "[]" in installation.python("server", READ_ALL)
 
 
 def test_the_command_for_administrators(installation: Installation) -> None:
     assert "ben@example.com" in installation.compose("run", "--rm", "admin", "users")
+
+
+def test_the_trial_uses_the_same_versions_as_development() -> None:
+    """The same images are named in several files. Otherwise we would test something else."""
+    versions: dict[str, set[str]] = {}
+    for file in ("compose.yaml", "deploy/compose.yaml", "deploy/compose.try.yaml"):
+        text = (DEPLOY.parent / file).read_text(encoding="utf-8")
+        for name, version in re.findall(r"image: ([^\s:]+):(\S+)", text):
+            versions.setdefault(name, set()).add(version)
+    assert {name: len(found) for name, found in versions.items()} == {
+        "ghcr.io/dexidp/dex": 1,
+        "pgvector/pgvector": 1,
+    }
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker")

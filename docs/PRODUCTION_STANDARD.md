@@ -66,15 +66,15 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Login tried with Google, Microsoft or Okta. So far: with Dex for real, and with a service that lies (when we have an account)
 - [x] Permissions applied inside the search itself, with tests that try to leak data (16)
 - [x] Old answers disappear when a person may no longer read the documents behind them (16)
-- [ ] A second lock inside the database, for the case of a mistake in our own code (23)
+- [x] A second lock inside the database, for the case of a mistake in our own code (23)
 - [x] Defences against hidden instructions in documents, measured with real attempts. None is complete, and we say which attacks still work (17)
-- [x] Limits on the size of requests and documents, and on how often a person and everybody together may ask (17)
-- [x] A document that never ends cannot stop the work on the others: it is read in a process of its own (17). A limit for memory follows (23)
+- [x] Limits on the size of requests and documents, and on how often a person and everybody together may ask (17), and on all requests of a person or an address, except for the files that a page consists of (23)
+- [x] A document that never ends cannot stop the work on the others: it is read in a process of its own (17), with a limit for memory (23)
 - [x] [Reviewed](SECURITY_REVIEW.md) against the OWASP Top 10 for LLM applications (17)
 - [x] People can see, download and delete their conversations. Old conversations, accounts, records, closed tickets and requests for leave expire by themselves, except for blocked accounts (18, 19, 20)
 - [x] The log has no questions, names or addresses of people (18)
 - [x] Record of who has seen pages of which document, and who changed what. Without this record, no new pages are shown (18)
-- [ ] The application itself cannot change the record (23)
+- [x] The server cannot change or delete the record. The worker can delete only lines that are older than 23 hours (23)
 
 **Actions**
 - [x] Nothing is created or changed before the person has seen it and said yes (19)
@@ -88,8 +88,10 @@ A box is ticked only when the feature exists and is tested.
 - [ ] Alerts reach a person. So far: Prometheus shows them. Sending them needs an address of the company
 - [x] People rate answers, and the team turns the unhelpful ones into questions for the exam (21)
 - [x] Time limits, safe retries, a pause for a service that keeps failing, and as much help as possible when a model is down (22)
-- [ ] The app's database account can do only what it needs (23)
-- [ ] Containers run without administrator rights (23)
+- [x] The server and the worker have their own database accounts, which can do only what they need (23)
+- [x] Our containers run without administrator rights, cannot change themselves, and have limits (23). The three programs for monitoring have limits too, but they can write into their own container
+- [x] The whole installation is started and used in a test on every change, with https (23)
+- [ ] Installed on a real server on the internet, with a certificate from Let's Encrypt. So far: on our own computers and on GitHub (when we have a server)
 - [ ] Packages and containers scanned for known problems (24)
 - [ ] Releases can be rolled back, and we have practised it (24)
 - [ ] Backups restored successfully in a test (25)

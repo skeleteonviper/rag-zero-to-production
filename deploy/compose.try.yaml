@@ -1,7 +1,7 @@
 # Tries the whole installation on your own computer, with a certificate that Caddy makes itself, the
 # test users from ../dex.yaml, and passwords that everybody can read. Nobody else can reach it.
 #
-#   docker compose --env-file try/env --file compose.yaml --file try.yaml up --detach --build --wait
+#   docker compose --env-file try/env --file compose.yaml --file compose.try.yaml up --detach --build --wait
 #
 # Never use this file on a server.
 name: handbook-try

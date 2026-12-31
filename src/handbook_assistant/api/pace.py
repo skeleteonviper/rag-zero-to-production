@@ -43,6 +43,11 @@ class Pace:
             raise LimitError("Too many requests came in a short time.", math.ceil(self._end - now))
         self._counts[who] += 1
 
+    def give_back(self, who: str) -> None:
+        """Take one back that should not have counted."""
+        if self._counts[who]:  # a new minute can have started in between
+            self._counts[who] -= 1
+
 
 def place_of(address: str) -> str:
     """Return the network that an address counts for.

@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, BinaryIO, Self
 
 import docx
 from docx.document import Document
@@ -19,6 +19,7 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
+from handbook_assistant.documents.opening import open_document
 from handbook_assistant.documents.sections import Outline, Section, describe_table
 from handbook_assistant.errors import DocumentError
 
@@ -69,8 +70,9 @@ KNOWN_BY_WORD = {
 def read_word(path: Path) -> list[Section]:
     """Return one section per heading. Word stores headings as styles, such as "Heading 2"."""
     try:
-        _check_unpacked_size(path)
-        document = docx.Document(str(path))
+        with open_document(path) as file:
+            _check_unpacked_size(file)
+            document = docx.Document(file)
         notes = list(_notes(document))
         places = [document.element, *(note for _, note in notes)]
         hidden = _remove_hidden(document, places)
@@ -97,13 +99,13 @@ def read_word(path: Path) -> list[Section]:
         ) from None
 
 
-def _check_unpacked_size(path: Path) -> None:
+def _check_unpacked_size(file: BinaryIO) -> None:
     """Refuse a file that would fill our memory, before we unpack it.
 
     The archive itself says how large its parts are, and it could lie. Then the process ends in
     which we read documents, and not the whole application.
     """
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(file) as archive:
         parts = archive.infolist()
         # Word uses only these two ways of packing.
         if any(part.compress_type not in WAYS_OF_PACKING for part in parts):

@@ -2,7 +2,7 @@
 #
 #   docker compose up --detach --build --wait
 #
-# On your own computer, try it first with try.yaml.
+# On your own computer, try it first with compose.try.yaml.
 #
 #   browser --> proxy --> server --> database
 #                           |           |
@@ -46,8 +46,8 @@ x-ours: &ours
 services:
   # --- The only door to the outside ---
 
-  # Caddy accepts the connections, gets the certificate for https and renews it. It also keeps slow
-  # connections away from the server.
+  # Caddy accepts the connections, gets the certificate for https and renews it. It also ends
+  # connections that are far too slow.
   proxy:
     <<: *careful
     image: handbook-proxy
@@ -94,9 +94,11 @@ services:
     environment:
       <<: *environment
       DATABASE_USER: handbook_server
-      SERVER_HOST: 0.0.0.0 # this container has no port to the outside. Only the proxy gets here
+      SERVER_HOST: 0.0.0.0 # no port to the outside, so only our own containers get here
+      METRICS_HOST: 0.0.0.0 # the same
+      # Believe everybody who gets here when they say where a person comes from. This is safe only
+      # because people from outside must go through the proxy, which removes what they claim.
       PROXY_ADDRESSES: "*"
-      METRICS_HOST: 0.0.0.0 # the same: only Prometheus, below
     secrets:
       - { source: database_server_password, target: database_password }
       - login_client_secret
@@ -109,7 +111,9 @@ services:
         source: ${HANDBOOK_FILES:-./handbook}
         target: /handbook
         bind: { create_host_path: false } # an error is better than an empty handbook
-      # The server stores uploads. But it must never change the rules about who may read what.
+      # The server stores uploads. But it must never change the rules about who may read what. This
+      # line helps only until somebody replaces the file. The real protection is in the rights of the
+      # folder: docs/DEPLOYMENT.md, step 4.
       - type: bind
         source: ${HANDBOOK_FILES:-./handbook}/access.toml
         target: /handbook/access.toml
@@ -202,31 +206,37 @@ services:
   #
   #   docker compose --profile monitoring up --detach --wait
   #
-  # They have no login, so only this server itself can open them. From your own computer, use a
-  # tunnel: docs/DEPLOYMENT.md
+  # Or write COMPOSE_PROFILES=monitoring into .env, and it is always included. They have no login, so
+  # only this server itself can open them. From your own computer, use a tunnel: docs/DEPLOYMENT.md
 
   prometheus:
     extends: { file: ../monitoring/compose.yaml, service: prometheus }
+    <<: &less
+      cap_drop: [ALL]
+      security_opt: ["no-new-privileges:true"]
+      pids_limit: 200
+      restart: unless-stopped
     volumes:
       - ./targets.yml:/etc/prometheus/targets.yml:ro
     networks: [monitoring]
-    restart: unless-stopped
 
   grafana:
     extends: { file: ../monitoring/compose.yaml, service: grafana }
+    <<: *less
     networks: [monitoring]
-    restart: unless-stopped
 
   jaeger:
     extends: { file: ../monitoring/compose.yaml, service: jaeger }
+    <<: *less
     networks: [monitoring]
-    restart: unless-stopped
 
 networks:
   front: # the proxy and the server
+    # Without this, all people with an IPv6 address seem to come from one and the same place.
+    enable_ipv6: true
   data: # the database, and who needs it. It has no way to the internet
     internal: true
-  outside: # the way to the models and the login service
+  outside: # the way to the models and the login service, and to everything else on the internet
   monitoring:
 
 volumes:

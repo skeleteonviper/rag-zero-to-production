@@ -21,7 +21,12 @@ from handbook_assistant.leave_store import (
     WaitingRequest,
 )
 from handbook_assistant.session_store import User
-from handbook_assistant.settings import THIS_COMPUTER, Settings, split_names
+from handbook_assistant.settings import (
+    AROUND_THE_CONTAINER,
+    THIS_COMPUTER,
+    Settings,
+    split_names,
+)
 from handbook_assistant.ticket_proposal import LONGEST_DESCRIPTION, LONGEST_TITLE
 from handbook_assistant.ticket_store import OpenTicket, Ticket
 from handbook_assistant.visible import visible_text
@@ -507,7 +512,7 @@ class PrivacyOut(BaseModel):
             ticket_days=settings.keep_tickets_days if tickets else None,
             leave_days=settings.keep_leave_days if leave else None,
             answer_minutes=settings.answer_cache_minutes,
-            sent_to=sorted(computers - set(THIS_COMPUTER)),
+            sent_to=sorted(computers - {*THIS_COMPUTER, AROUND_THE_CONTAINER}),
         )
 
 
