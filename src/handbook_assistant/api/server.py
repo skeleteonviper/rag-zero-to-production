@@ -5,9 +5,11 @@ import logging
 import uvicorn
 
 from handbook_assistant.api.application import create_app
+from handbook_assistant.api.measurements import show_measurements
 from handbook_assistant.api.service import open_service
 from handbook_assistant.errors import DatabaseError
 from handbook_assistant.logs import PrivateRequests, log_with_time
+from handbook_assistant.monitoring import send_traces
 from handbook_assistant.settings import Settings, split_names
 
 log = logging.getLogger(__name__)
@@ -31,7 +33,9 @@ def serve(settings: Settings, port: int) -> None:
         log.warning("Nobody can send tickets to the IT desk, because LOGIN_HELP_DESK is empty.")
     if not split_names(settings.login_leave_approvers):
         log.warning("Nobody can ask for leave, because LOGIN_LEAVE_APPROVERS is empty.")
-    with open_service(settings) as service:
+    if settings.traces_url:
+        send_traces(settings.traces_url)
+    with open_service(settings) as service, show_measurements(service, settings):
         try:
             service.check_ready()
         except DatabaseError as error:

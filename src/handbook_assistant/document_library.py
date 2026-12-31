@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from pathlib import Path
@@ -25,7 +26,7 @@ from handbook_assistant.errors import (
     StorageError,
     UnknownDocumentError,
 )
-from handbook_assistant.job_store import Job, JobStore
+from handbook_assistant.job_store import Backlog, Job, JobStore
 from handbook_assistant.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -134,6 +135,13 @@ class DocumentLibrary:
         """Is somebody there to do the work?"""
         with self._borrow_jobs() as jobs:
             return jobs.is_worker_running()
+
+    def backlog(self) -> Backlog:
+        """Return how much work there is, for the people who look after the assistant."""
+        with self._borrow_jobs() as jobs:
+            statuses = Counter[str](job.status for job in jobs.jobs().values())
+            counts = {status: statuses[status] for status in ("waiting", "running", "failed")}
+            return Backlog(jobs.is_worker_running(), counts, jobs.oldest_seconds())
 
     def remove_leftovers(self) -> None:
         """Delete what is left of uploads that ended with a crash or a power cut."""

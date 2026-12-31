@@ -8,6 +8,14 @@ export class Problem extends Error {
   }
 }
 
+/**
+ * Return the explanation of the server. When something failed on its side, add the number of the
+ * request: with it, the people who look after the assistant find the reason in the log.
+ */
+function describe({ detail, status, request: number }) {
+  return number && status >= 500 ? `${detail} (Number of this request: ${number})` : detail;
+}
+
 /** Return a text that helps the person. */
 export function explain(error) {
   if (error instanceof Problem) return error.message;
@@ -63,7 +71,7 @@ export async function* ask(question, conversationId, signal) {
   const response = await request("POST", "/api/v1/answers/stream", content, signal);
   try {
     for await (const event of readEvents(response.body)) {
-      if (event.name === "problem") throw new Problem(event.data.detail, event.data.status);
+      if (event.name === "problem") throw new Problem(describe(event.data), event.data.status);
       yield event;
       if (event.name === "answer") return; // nothing important can follow
     }
@@ -78,8 +86,9 @@ export async function* ask(question, conversationId, signal) {
 /** Return the server's own explanation, or a general one if something else has replied. */
 async function reasonOf(response) {
   try {
-    const { detail, errors } = await response.json();
-    if (detail) return [detail, ...(errors ?? []).map((error) => `(${error.message})`)].join(" ");
+    const problem = await response.json();
+    const { detail, errors } = problem;
+    if (detail) return [describe(problem), ...(errors ?? []).map((error) => `(${error.message})`)].join(" ");
   } catch {
     // Not our server, but for example a proxy in between, which answers in its own way.
   }

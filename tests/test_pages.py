@@ -213,7 +213,7 @@ def test_a_conversation_that_was_deleted_elsewhere(
         assert isinstance(store, FakeConversationStore)
         store.conversations.clear()
     ask(page, "And in August?")
-    expect(page.locator(".reply .warning", has_text="does not exist any more")).to_be_visible()
+    expect(page.locator(".reply > .warning", has_text="does not exist any more")).to_be_visible()
     page.get_by_role("button", name="Ask again").click()  # in a new conversation
     expect(page.locator(".answer")).to_have_count(2)
 
@@ -239,7 +239,7 @@ def test_two_tabs_do_not_lose_a_conversation(chunks: list[Chunk], open_page: Ope
     ask(first)
     expect(first.locator(".answer")).to_have_count(1)
     ask(second)
-    expect(second.locator(".reply .warning")).to_be_visible()
+    expect(second.locator(".reply > .warning")).to_be_visible()
     first.reload()
     expect(first.locator(".answer")).to_have_count(1)
     with service.conversations() as store:
@@ -256,7 +256,7 @@ def test_a_refused_question_does_not_lose_the_conversation(
     expect(page.locator(".answer")).to_have_count(1)
     page.locator("#question").evaluate("field => field.removeAttribute('maxlength')")
     ask(page, "a" * 1001)
-    expect(page.locator(".reply .warning")).to_be_visible()
+    expect(page.locator(".reply > .warning")).to_be_visible()
     page.reload()
     expect(page.locator(".answer")).to_have_count(1)
 
@@ -291,24 +291,24 @@ def test_stop_ends_the_waiting(chunks: list[Chunk], open_page: OpenPage) -> None
 def test_problems_and_warnings_are_shown(chunks: list[Chunk], open_page: OpenPage) -> None:
     page = open_page(make_service(chunks, ModelError("private")))
     ask(page)
-    expect(page.locator(".reply .warning")).to_contain_text("cannot write an answer")
+    expect(page.locator(".reply > .warning")).to_contain_text("cannot write an answer")
     expect(page.get_by_text("private")).to_have_count(0)
 
     busy = make_service(chunks, questions_at_once=1)
     page = open_page(busy)
     with busy.place(BEN):
         ask(page)
-        expect(page.locator(".reply .warning")).to_contain_text("try again")
+        expect(page.locator(".reply > .warning")).to_contain_text("try again")
 
     page = open_page(make_service(chunks, questions_per_person_per_hour=1))
     ask(page)
     page.locator(".answer").wait_for()
     ask(page)
-    expect(page.locator(".reply .warning")).to_contain_text("You can try again in 12 minutes.")
+    expect(page.locator(".reply > .warning")).to_contain_text("You can try again in 12 minutes.")
 
     page = open_page(make_service(chunks, "On 99 days [1][9]"))
     ask(page)
-    expect(page.locator(".reply .warning")).to_contain_text(["99", "a page that we do not have"])
+    expect(page.locator(".reply > .warning")).to_contain_text(["99", "a page that we do not have"])
 
 
 @pytest.mark.browser
@@ -316,13 +316,13 @@ def test_a_lost_connection_is_explained(chunks: list[Chunk], open_page: OpenPage
     page = open_page(make_service(chunks))
     page.route("**/stream", lambda route: route.fulfill(body="event: pages\ndata: []\n\n"))
     ask(page)
-    expect(page.locator(".reply .warning")).to_have_text(
+    expect(page.locator(".reply > .warning")).to_have_text(
         "The connection was lost. Please ask again."
     )
     page.unroute("**/stream")
     page.route("**/stream", lambda route: route.abort())
     ask(page)
-    expect(page.locator(".reply .warning").last).to_contain_text("cannot be reached")
+    expect(page.locator(".reply > .warning").last).to_contain_text("cannot be reached")
 
 
 @pytest.mark.browser
@@ -341,7 +341,7 @@ def test_an_address_in_an_answer_needs_a_look(open_page: OpenPage) -> None:
     address = "https://dogs.example.com/list"
     page = open_page(make_service([Chunk("dogs.md", f"Dogs: {address}")], f"See {address} [1]"))
     ask(page)
-    expect(page.locator(".reply .warning")).to_contain_text(
+    expect(page.locator(".reply > .warning")).to_contain_text(
         f"Check this contact before you use it, and never send your password to anybody: {address}"
     )
     expect(page.locator("main a")).to_have_count(0)  # one careless click is not enough
@@ -358,6 +358,8 @@ def test_everybody_can_use_it(chunks: list[Chunk], open_page: OpenPage, colours:
     page.get_by_role("button", name="Can I bring my dog").click()
     page.locator(".answer").wait_for()
     page.locator("summary").click()
+    check_for_everybody(page)
+    page.get_by_role("button", name="No, this did not help").click()
     check_for_everybody(page)
 
 
@@ -1242,3 +1244,90 @@ def test_leave_on_a_small_phone(
     check_for_everybody(page)
     page.get_by_role("button", name="Decline the leave of Ben Costa").click()
     check_for_everybody(page)
+
+
+# --- Rating an answer ---
+
+
+@pytest.mark.browser
+def test_a_person_says_if_an_answer_helped(chunks: list[Chunk], open_page: OpenPage) -> None:
+    service = make_service(chunks)
+    page = open_page(service)
+    ask(page)
+    page.get_by_role("button", name="Yes, this helped").click()
+    thanks = page.locator(".rating .buttons")
+    expect(thanks).to_contain_text("You said that this helped.")
+    expect(thanks).to_be_focused()  # the button is gone, and the keyboard is still here
+    page.reload()
+    expect(thanks).to_contain_text("You said that this helped.")
+
+    page.get_by_role("button", name="Change your rating").click()
+    page.get_by_role("button", name="No, this did not help").press("Enter")
+    reason = page.get_by_label("What was wrong?")
+    expect(reason).to_be_focused()
+    # Nobody sends something without knowing who reads it.
+    expect(page.locator(".rating")).to_contain_text("will read this question")
+    assert service.count_ratings() == {"helpful": 1, "unhelpful": 0}
+    page.get_by_role("button", name="Cancel").click()
+    expect(thanks).to_contain_text("You said that this helped.")
+
+    page.get_by_role("button", name="Change your rating").click()
+    page.get_by_role("button", name="No, this did not help").click()
+    reason.select_option("It is out of date")
+    page.get_by_label("What would be right").fill("<b>Monday</b>")
+    page.get_by_role("button", name="Send rating").click()
+    expect(thanks).to_contain_text("You said that this did not help.")
+    assert service.count_ratings() == {"helpful": 0, "unhelpful": 1}
+
+    page.reload()  # what they wrote is still there, to change it
+    page.get_by_role("button", name="Change your rating").click()
+    page.get_by_role("button", name="No, this did not help").click()
+    expect(reason).to_have_value("outdated")
+    expect(page.get_by_label("What would be right")).to_have_value("<b>Monday</b>")
+    page.get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Take your rating back").click()
+    expect(page.locator(".rating")).to_contain_text("Did this answer help you?")
+    assert service.count_ratings() == {"helpful": 0, "unhelpful": 0}
+
+
+@pytest.mark.browser
+def test_a_rating_that_did_not_arrive_is_not_lost(chunks: list[Chunk], open_page: OpenPage) -> None:
+    page = open_page(make_service(chunks))
+    ask(page)
+    page.get_by_role("button", name="No, this did not help").click()
+    page.get_by_label("What would be right").fill("On Mondays")
+    page.route("**/rating", lambda route: route.abort())
+    page.get_by_role("button", name="Send rating").click()
+    expect(page.locator(".rating .warning")).to_contain_text("cannot be reached")
+    expect(page.get_by_label("What would be right")).to_have_value("On Mondays")
+    expect(page.get_by_role("button", name="Send rating")).to_be_focused()
+    page.unroute("**/rating")
+    page.get_by_role("button", name="Send rating").click()
+    expect(page.locator(".rating")).to_contain_text("You said that this did not help.")
+    expect(page.locator(".rating .warning")).to_be_empty()
+
+
+@pytest.mark.browser
+def test_only_an_answer_that_we_keep_can_be_rated(
+    chunks: list[Chunk], open_page: OpenPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_service(chunks, FakeChatModel("On Fridays [1]", WRITTEN))
+    page = open_page(service)
+    ask(page, "My mouse does not move. Please open a ticket.")
+    expect(page.get_by_label("Title")).to_be_visible()
+    expect(page.locator(".rating")).to_have_count(0)
+    monkeypatch.setattr(service, "remember", lambda *arguments: None)
+    ask(page)
+    expect(page.locator(".answer").last).to_contain_text("On Fridays")
+    expect(page.locator(".rating")).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_a_failure_shows_the_number_of_the_request(
+    chunks: list[Chunk], open_page: OpenPage
+) -> None:
+    page = open_page(make_service(chunks, ModelError("The model is gone")))
+    with page.expect_response("**/answers/stream") as reply:
+        ask(page)
+    number = reply.value.headers["handbook-request"]
+    expect(page.locator(".reply > .warning")).to_contain_text(f"Number of this request: {number}")

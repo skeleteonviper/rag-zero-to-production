@@ -42,6 +42,11 @@ jobs:
       - name: Start the database and the login service
         if: runner.os == 'Linux'
         run: docker compose up --detach --wait
+      - name: Do the alerts come when they should?
+        if: runner.os == 'Linux'
+        run: >
+          docker compose run --rm --no-deps --entrypoint promtool prometheus
+          test rules /etc/prometheus/alerts_test.yml
       - name: Does the application work?
         run: uv run pytest ${{ runner.os == 'Windows' && '-m "not database"' || '' }}
       - name: Does lesson 1 still work?

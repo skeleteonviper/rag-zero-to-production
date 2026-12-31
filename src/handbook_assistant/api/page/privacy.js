@@ -48,13 +48,17 @@ async function show() {
   document.getElementById("things").replaceChildren(
     ...[
       `Your conversations: ${kept.conversations} now. Each one is deleted ` +
-        `${days(kept.conversation_days)} after its last question.`,
+        `${days(kept.conversation_days)} after its last question. If you say that an answer did ` +
+        "not help you, the people who look after the assistant can read this question, its answer " +
+        "and your comment, without your name. If it belongs to an earlier question, they may " +
+        "also see words from that one.",
       "Your account: your name and your e-mail address, as the login service tells them, and " +
         "your groups while you are signed in. It is deleted, with everything that belongs to it, " +
         `${days(kept.account_days)} after your last sign-in.`,
       "A record of what you did: when you signed in, from which documents you got pages, and " +
         "what you changed. For the IT desk and for managers, also when you looked at the open " +
-        "tickets or requests of others. " +
+        "tickets or requests of others. And when the team has read an answer that did not help " +
+        "you. " +
         "It has no questions and no answers. Each line is deleted after " +
         `${days(kept.record_days)}.`,
       ...(kept.ticket_days

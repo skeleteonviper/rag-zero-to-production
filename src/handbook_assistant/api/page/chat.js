@@ -15,6 +15,7 @@ import {
 import { CHAT, forgetChatDrafts, readDraft } from "/page/confirm_form.js";
 import { element } from "/page/elements.js";
 import { LEAVE, leaveForm, leaveLine } from "/page/leave_form.js";
+import { ratingPart } from "/page/rating.js";
 import { ticketForm, ticketLine, TICKETS } from "/page/ticket.js";
 
 const conversation = document.getElementById("conversation");
@@ -280,7 +281,9 @@ function answerParts(checked, question, sent = new Map()) {
   const action = checked.leave
     ? leaveParts(checked.leave, question, sent)
     : ticketParts(checked.proposal, question, sent);
-  return [...parts, ...action, ...list];
+  // A prepared action is no answer. And one that we could not keep has no id to rate it with.
+  const rating = checked.id && outcome !== "proposed" ? [ratingPart(checked, question)] : [];
+  return [...parts, ...rating, ...action, ...list];
 }
 
 /** Show a prepared request for leave, or what became of it. */

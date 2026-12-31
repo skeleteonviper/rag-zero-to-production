@@ -7,7 +7,7 @@ from typing import Any
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
-from handbook_assistant.errors import DatabaseError
+from handbook_assistant.errors import DatabaseError, NoConnectionError
 from handbook_assistant.settings import Settings
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -91,8 +91,8 @@ def _connection_options(settings: Settings) -> dict[str, Any]:
     }
 
 
-def _no_connection(settings: Settings) -> DatabaseError:
-    return DatabaseError(
+def _no_connection(settings: Settings) -> NoConnectionError:
+    return NoConnectionError(
         f"Could not connect to the database at {settings.database_host}:"
         f"{settings.database_port}. Is it running (docker compose up --detach --wait)? "
         "If it is, check the DATABASE_ settings, such as DATABASE_PASSWORD."

@@ -21,7 +21,7 @@ from handbook_assistant.api.application import create_app
 from handbook_assistant.api.service import QuestionService
 from handbook_assistant.audit_store import Action, Event
 from handbook_assistant.chat_model import ChatModel
-from handbook_assistant.conversation_store import DatedExchange, StoredExchange
+from handbook_assistant.conversation_store import DatedExchange, Rating, StoredExchange
 from handbook_assistant.documents import Chunk
 from handbook_assistant.errors import (
     BlockedUserError,
@@ -29,6 +29,7 @@ from handbook_assistant.errors import (
     LimitError,
     OwnRequestError,
     TicketAlreadySentError,
+    UnknownAnswerError,
     UnknownConversationError,
     UnknownLeaveError,
     UnknownTicketError,
@@ -129,8 +130,24 @@ class FakeConversationStore:
         found = [one for one in self._find(owner, conversation_id) if one.folders <= readable]
         return found[-last if last else 0 :]
 
-    def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> None:
-        self._find(owner, conversation_id).append(exchange)
+    def add(self, owner: UUID, conversation_id: UUID, exchange: StoredExchange) -> UUID:
+        answer_id = uuid4()
+        self._find(owner, conversation_id).append(replace(exchange, answer_id=answer_id))
+        return answer_id
+
+    def rate(self, owner: UUID, answer_id: UUID, rating: Rating | None) -> None:
+        for one in self._of(owner):
+            exchanges = self.conversations[one]
+            for place, exchange in enumerate(exchanges):
+                if exchange.answer_id == answer_id:
+                    exchanges[place] = replace(exchange, rating=rating)
+                    return
+        raise UnknownAnswerError
+
+    def count_ratings(self) -> dict[str, int]:
+        exchanges = [one for several in self.conversations.values() for one in several]
+        given = Counter(one.rating.is_helpful for one in exchanges if one.rating)
+        return {"helpful": given[True], "unhelpful": given[False]}
 
     def delete(self, owner: UUID, conversation_id: UUID) -> None:
         self._find(owner, conversation_id)
@@ -150,6 +167,7 @@ class FakeConversationStore:
                 [source.chunk.source for source in exchange.answer.sources],
                 _as_stored(exchange.answer.proposal),
                 _as_stored(exchange.answer.leave),
+                exchange.rating,
             )
             for one in self._of(owner)
             for exchange in self.exchanges(owner, reader, one)

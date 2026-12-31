@@ -40,6 +40,7 @@ from handbook_assistant.api.schemas import (
     ProblemOut,
     QuestionIn,
     QuestionOut,
+    RatingIn,
     SignedInOut,
     StatusOut,
     TicketIn,
@@ -47,6 +48,7 @@ from handbook_assistant.api.schemas import (
     TicketsOut,
 )
 from handbook_assistant.api.service import QuestionService
+from handbook_assistant.api.watch import Watch
 from handbook_assistant.audit_store import Action
 from handbook_assistant.documents import READERS
 from handbook_assistant.job_store import Job
@@ -72,7 +74,9 @@ WRONG_INPUT: dict[int | str, dict[str, Any]] = {
 UNKNOWN: dict[int | str, dict[str, Any]] = {
     404: {"model": ProblemOut, "description": "There is no such conversation"}
 }
-
+NO_ANSWER: dict[int | str, dict[str, Any]] = {
+    404: {"model": ProblemOut, "description": "There is no such answer in a conversation of theirs"}
+}
 NOT_ALLOWED: dict[int | str, dict[str, Any]] = {
     403: {"model": ProblemOut, "description": "This person may not change the documents"}
 }
@@ -171,15 +175,19 @@ def create_app(
         version=version("handbook-assistant"),
         description="Answers employees' questions from the company handbook, with sources.",
         max_body_size=MOST_BYTES,
+        # FastAPI can also record what happens. But it writes down whole addresses and the texts of
+        # errors, and both can say something about a person. We have watch.py instead.
+        telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
-    # A request passes these from the bottom to the top: first the name of our server, then the
-    # cookie of a login in progress, then the guard.
+    # A request passes these from the bottom to the top: first it gets a number, then we check the
+    # name of our server, then comes the cookie of a login in progress, then the guard.
     app.add_middleware(Guard, find_user=service.find_user, public_url=public_url)
     add_login(app, service, settings, public_url, login_transport)
     # Accept only our own names. This stops a trick where a web page pretends that its name belongs
     # to our server.
     allowed = [urlsplit(public_url).hostname or "", *THIS_COMPUTER]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed)
+    app.add_middleware(Watch)
     add_problem_handlers(app)
     add_pages(app)
 
@@ -207,8 +215,10 @@ def create_app(
         understood = service.understand(user, asked.conversation_id, asked.question)
         matches = service.search(user, understood)
         answer = service.answer(understood, matches, asked.question)
-        service.remember(user, asked.conversation_id, asked.question, understood, matches, answer)
-        return AnswerOut.from_answer(understood.question, answer)
+        answer_id = service.remember(
+            user, asked.conversation_id, asked.question, understood, matches, answer
+        )
+        return AnswerOut.from_answer(understood.question, answer, answer_id)
 
     @app.post(
         "/api/v1/answers/stream",
@@ -241,13 +251,41 @@ def create_app(
             answer = service.answer(understood, matches, asked.question)
             # Before we send it: a person who left while the model was writing finds the answer
             # when they come back.
-            service.remember(
+            answer_id = service.remember(
                 user, asked.conversation_id, asked.question, understood, matches, answer
             )
-            yield ServerSentEvent(event="answer", data=AnswerOut.from_answer(question, answer))
+            done = AnswerOut.from_answer(question, answer, answer_id)
+            yield ServerSentEvent(event="answer", data=done)
         except Exception as error:
             problem = describe(error).model_dump(mode="json", exclude_none=True)
             yield ServerSentEvent(event="problem", data=problem)
+
+    @app.put(
+        "/api/v1/answers/{answer_id}/rating",
+        tags=["questions"],
+        status_code=204,
+        responses=UNAVAILABLE | NO_ANSWER,
+    )
+    def rate_answer(user: SignedIn, answer_id: UUID, rating: RatingIn) -> None:
+        """Say if an answer helped. A second rating of the same answer replaces the first.
+
+        The people who look after the assistant can read the question and the answer of a rating
+        that says "not helpful", and what we have understood from the conversation. Tell the person
+        before you send it.
+        """
+        with service.conversations() as store:
+            store.rate(user.id, answer_id, rating.to_rating())
+
+    @app.delete(
+        "/api/v1/answers/{answer_id}/rating",
+        tags=["questions"],
+        status_code=204,
+        responses=UNAVAILABLE | NO_ANSWER,
+    )
+    def take_rating_back(user: SignedIn, answer_id: UUID) -> None:
+        """Delete a rating. The answer stays."""
+        with service.conversations() as store:
+            store.rate(user.id, answer_id, None)
 
     @app.post(
         "/api/v1/conversations",

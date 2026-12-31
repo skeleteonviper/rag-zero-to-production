@@ -13,6 +13,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from joserfc import jwt
 from joserfc.jwk import RSAKey
+from prometheus_client import REGISTRY
 
 from api_support import OWN_PAGE, FakeSessionStore, make_service, visit
 from handbook_assistant.api.application import create_app
@@ -139,12 +140,18 @@ def refused(reply: httpx2.Response, message: str = "failed") -> bool:
     return reply.headers["location"] == f"/login?message={message}&page=%2F"
 
 
+def sign_ins(result: str) -> float:
+    """How many attempts have ended like this, as the measurements say?"""
+    return REGISTRY.get_sample_value("handbook_sign_ins_total", {"result": result}) or 0
+
+
 # --- A good login ---
 
 
 def test_a_person_signs_in_and_out(
     open_browser: OpenBrowser, login_service: LoginService, sessions: FakeSessionStore
 ) -> None:
+    before = sign_ins("ok")
     browser = open_browser()
     to_login = browser.get("/documents")
     assert to_login.headers["location"] == f"{OURS}/login?page=%2Fdocuments"
@@ -184,6 +191,7 @@ def test_a_person_signs_in_and_out(
     assert token not in sessions.sessions
     assert browser.get("/api/v1/me", headers={"Cookie": f"{COOKIE}={token}"}).status_code == 401
     assert browser.post("/logout").status_code == 303  # twice is fine
+    assert sign_ins("ok") == before + 1
 
 
 def test_the_login_asks_with_all_protections(open_browser: OpenBrowser) -> None:
@@ -226,8 +234,10 @@ def test_a_server_in_front_of_ours_may_change_the_name(open_browser: OpenBrowser
 def test_the_wanted_page_is_remembered_after_a_failure(
     open_browser: OpenBrowser, login_service: LoginService
 ) -> None:
+    before = sign_ins("failed")
     reply = sign_in(open_browser(), login_service, "/documents", state="wrong")
     assert reply.headers["location"] == "/login?message=failed&page=%2Fdocuments"
+    assert sign_ins("failed") == before + 1
 
 
 # --- Answers that we must not believe ---
@@ -304,10 +314,12 @@ def test_an_answer_works_only_once(open_browser: OpenBrowser, login_service: Log
 def test_a_service_that_is_down_is_explained(
     open_browser: OpenBrowser, login_service: LoginService, caplog: pytest.LogCaptureFixture
 ) -> None:
+    before = sign_ins("unavailable")
     login_service.is_down = True
     assert refused(open_browser().get("/login/start"), "later")
     assert f"The login service at {ISSUER} fails: ConnectError" in caplog.text
     assert "secret detail" not in caplog.text
+    assert sign_ins("unavailable") == before + 1
 
 
 def test_a_service_with_another_name_is_refused(
@@ -320,8 +332,10 @@ def test_a_service_with_another_name_is_refused(
 def test_a_blocked_person_stays_out(
     open_browser: OpenBrowser, login_service: LoginService, sessions: FakeSessionStore
 ) -> None:
+    before = sign_ins("blocked")
     sessions.blocked.add("42")
     assert refused(sign_in(open_browser(), login_service), "blocked")
+    assert sign_ins("blocked") == before + 1
 
 
 def test_a_login_without_the_database_is_explained(
@@ -330,6 +344,8 @@ def test_a_login_without_the_database_is_explained(
     sessions: FakeSessionStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    before = sign_ins("unavailable")
+
     def fail(*_: object) -> None:
         raise DatabaseError("private address")
 
@@ -345,6 +361,7 @@ def test_a_login_without_the_database_is_explained(
     reply = browser.post("/logout", headers={"Cookie": f"{COOKIE}=anna"})
     assert reply.headers["location"] == "/login?message=unsure&page=%2F"
     assert f'{COOKIE}=""; ' in reply.headers["set-cookie"]
+    assert sign_ins("unavailable") == before + 1
 
 
 def test_nobody_can_write_false_lines_into_the_log(

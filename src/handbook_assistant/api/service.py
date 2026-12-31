@@ -46,6 +46,7 @@ from handbook_assistant.job_store import JobStore, borrow_job_store
 from handbook_assistant.leave_proposal import show_leave
 from handbook_assistant.leave_store import LeaveRequest, LeaveStore, borrow_leave_store
 from handbook_assistant.model_service import open_client
+from handbook_assistant.monitoring import ANSWERS, step
 from handbook_assistant.prompt import one_line
 from handbook_assistant.reranker import Reranker, create_reranker
 from handbook_assistant.search import HandbookSearch, Match, check_searchable
@@ -333,6 +334,10 @@ class QuestionService:
 
         Somebody who asks for an action has no question, so there is nothing to complete.
         """
+        with step("understand"):
+            return self._understand(user, conversation_id, question)
+
+    def _understand(self, user: User, conversation_id: UUID | None, question: str) -> Understood:
         if prepared := self._prepare(user, conversation_id, question):
             return prepared
         if conversation_id is None:
@@ -354,22 +359,31 @@ class QuestionService:
         understood: Understood,
         matches: list[Match],
         answer: Answer,
-    ) -> None:
-        """At the end: keep the answer, if the question belongs to a conversation."""
+    ) -> UUID | None:
+        """At the end: keep the answer, if the question belongs to a conversation.
+
+        Returns the id of the answer. Without one, nobody can rate it.
+        """
         if conversation_id is None:
-            return
+            return None
         # All pieces that the model got, not only those that the answer names.
         folders = understood.folders | {match.folder for match in matches}
         exchange = StoredExchange(typed, understood.question, answer, folders)
         try:
             with self._borrow_conversations() as store:
-                store.add(user.id, conversation_id, exchange)
+                return store.add(user.id, conversation_id, exchange)
         except UnknownConversationError:
             pass  # deleted while the model still wrote, so there is nothing to keep
         except DatabaseError as error:
             # The person has waited for this answer, so they get it. It is only missing when they
             # load the page again.
             log.error("An answer could not be kept in its conversation: %s", error)
+        return None
+
+    def count_ratings(self) -> dict[str, int]:
+        """Return how many answers were helpful in the last days, and how many were not."""
+        with self._borrow_conversations() as store:
+            return store.count_ratings()
 
     def search(self, user: User, understood: Understood) -> list[Match]:
         """Step 2: find the pieces that fit the question best, among those that they may read.
@@ -379,7 +393,7 @@ class QuestionService:
         """
         # We check the store each time, because somebody may store the handbook again while we are
         # running.
-        with self._borrow_store() as store:
+        with step("search"), self._borrow_store() as store:
             search = HandbookSearch(
                 store, user.reader, self._embedding_model, self._reranker, self._settings
             )
@@ -397,10 +411,14 @@ class QuestionService:
         already free again, and others can search in the meantime.
         """
         if understood.proposal:
-            return show_proposal(understood.proposal, [match.chunk for match in matches])
-        if understood.leave:
-            return show_leave(understood.leave, [match.chunk for match in matches])
-        return write_answer(self._chat_model, understood.question, matches, typed)
+            answer = show_proposal(understood.proposal, [match.chunk for match in matches])
+        elif understood.leave:
+            answer = show_leave(understood.leave, [match.chunk for match in matches])
+        else:
+            with step("answer"):
+                answer = write_answer(self._chat_model, understood.question, matches, typed)
+        ANSWERS.labels(answer.outcome.value).inc()
+        return answer
 
     def check_ready(self) -> None:
         """Raise an error when we could not do everything that needs the database."""

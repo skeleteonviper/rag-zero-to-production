@@ -326,7 +326,14 @@ select {
 .buttons {
   display: flex;
   flex-wrap: wrap;
+  align-items: center; /* a text next to the buttons, such as "Did this answer help you?" */
   gap: 0.75rem;
+}
+
+/* The rating below an answer. Its place for a problem is always there, but takes no room when it is
+   empty. We do not hide it, or a screen reader would not read out what appears in it. */
+.rating .warning {
+  margin: 0;
 }
 
 .list li {
