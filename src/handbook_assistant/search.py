@@ -47,7 +47,7 @@ class Match:
         """A piece that is near the top of one list is good. Near the top of both is better.
 
         We use places and not the scores of the two searches, because those cannot be compared:
-        one measures an angle, and the other counts words.
+        one measures an angle, and the other adds the weights of words.
         """
         return _points(self.meaning_place) + _points(self.words_place)
 

@@ -17,7 +17,7 @@ The video has a voice and captions. You can also [read it as text](video/caption
 | **Finished code** | [Snapshot `lesson-09`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-09) |
 | **Every changed line** | [Compare lesson 8 with lesson 9](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-08...lesson-09) |
 
-The links open each file as it was in this lesson. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+The links in this table open each file as it was in this lesson. Links further down open the newest code, which later lessons have changed. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
 
 | Step | Create | Change | Check that it works |
 |---|---|---|---|
@@ -102,7 +102,7 @@ The right piece moved from place 7 to place 2, because the reranker put it first
 | Right piece first | 38 of 45 | 37 of 45 |
 | Time for one search | 0.2 seconds | 0.6 seconds |
 
-The model reads 3 pieces instead of 5, and the right one is always among them. Five pieces moved up. Two moved down from first place, but stayed among the best 3. So the first place did not improve, and a difference of one question can be chance. For us, the best 3 matter, because the model reads all of them.
+The model reads 3 pieces instead of 5, and for all 45 questions, the right one is among them. Five pieces moved up. Two moved down from first place, but stayed among the best 3. So the first place did not improve, and a difference of one question can be chance. For us, the best 3 matter, because the model reads all of them.
 
 **The answers:** the free `qwen3.5:4b` model now answers 53 of the 54 questions correctly, instead of 51.
 

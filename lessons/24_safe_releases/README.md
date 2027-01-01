@@ -59,7 +59,7 @@ Known problems are collected in public lists, each with a number, the version th
 
 An exception works in the same way. Pillow, a package for pictures, has a known problem in a function that we do not use, and there is no repair yet. It stands in [pyproject.toml](../../pyproject.toml) with the reason, as `ignore-until-fixed`.
 
-And **what** do we search at night? At first, we built the images from the newest code and searched those. That was a mistake, which a reviewer found: people use the release, and it gets older while our code stays fresh. So now both are searched. If the release turns red, it is time for the next one.
+And **what** do we search at night? At first, we built the images from the newest code and searched those. That was a mistake, which an AI agent found: people use the release, and it gets older while our code stays fresh. So now both are searched. If the release turns red, it is time for the next one.
 
 **The scanner can be attacked too.** In March 2026, [attackers changed the releases of Trivy](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23), a well-known scanner. Whoever used it by name alone got the harmful version. We have chosen another one, but that is not the point, because it could happen to any. So ours has a checksum, like everything else. And it gets only the file with the image, and no access to Docker.
 
@@ -181,4 +181,4 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml do
 2. Delete the exception for Pillow in `pyproject.toml`, and run the audit again. Would you have made this exception?
 3. Somebody writes the number `0.30.0` everywhere it belongs, on a branch that nobody has reviewed, and pushes the tag `v0.30.0`. Read [release.yml](../../.github/workflows/release.yml): where does it stop, and why is `v0.30.0-rc.1` allowed?
 
-**Next:** in lesson 25, something breaks that no older version can repair. We make regular copies, prove that they work, and write down what to do.
+**Next:** in [lesson 25](../25_backups_and_incidents/README.md), something breaks that no older version can repair. We make regular copies, prove that they work, and write down what to do.

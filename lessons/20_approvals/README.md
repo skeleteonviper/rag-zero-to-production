@@ -161,7 +161,7 @@ Time: 21 seconds for each of the others
 
 **We broke our own code, 99 times.** In a copy, we removed one protection after the other: the lock, the rule about the own request, the check of the reason. Some were not noticed at first. For example, nobody would have seen it if the page counted the approved days of *all* people for Ben. Now the tests notice all of them.
 
-**Two reviewers read everything.** Nobody found a way around the manager. But they found more than 20 smaller things. Three of them:
+**Two AI agents reviewed everything.** They found no way around the manager. But they found more than 20 smaller things. Three of them:
 
 - Somebody with approved leave asked for some of the same days, and read: "Withdraw it first." That is impossible for approved leave. Now there are two different texts.
 - A manager wrote a long reason, then approved another request, and the reason was gone. Now the page keeps it.
@@ -169,7 +169,7 @@ Time: 21 seconds for each of the others
 
 **We tried the real thing, on 30 December.** Ben wrote "from 3 to 7 May", and the form was empty. In the exam, the same sentence worked. But the exam happens in March, and in December, the next May is in the *next year*. The model wrote the old year, and our check removed the dates, as it should. Now our own code moves such a date one year on, but only if the person did not write a year. And the exam has messages from December.
 
-Our first version of this repair was wrong, too. If somebody wrote "3 to 7 May 2028", and the model wrote 2026, the form showed 2027. A reviewer found it. Now anything that looks like a year stops the repair, and the fields stay empty.
+Our first version of this repair was wrong, too. If somebody wrote "3 to 7 May 2028", and the model wrote 2026, the form showed 2027. One of the AI agents found it. Now anything that looks like a year stops the repair, and the fields stay empty.
 
 Then Ben sent the same sentence a second time, and got no form at all. The model saw it twice, believed that the request was done, and said no. Now we leave out an earlier message that is the same.
 
@@ -193,4 +193,4 @@ This is a good example of what an exam cannot tell you: it finds only the mistak
 2. Open the page **Leave** as Ben twice. Withdraw a request in one tab, and then also in the other. What do you see?
 3. Draw the four states on paper, and add "cancelled": a person asks to cancel an approved leave, and a manager agrees. Which new ways do you need? Which command changes the state, and what does it check?
 
-**Next:** in lesson 21, we look into the running application: how long does everything take, what fails, and what do people think of the answers?
+**Next:** in [lesson 21](../21_monitoring_and_feedback/README.md), we look into the running application: how long does everything take, what fails, and what do people think of the answers?

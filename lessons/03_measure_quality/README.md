@@ -25,7 +25,7 @@ The links open each file as it was in this lesson. The newest code may look diff
 | 3. The command | [evaluate_command.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/evaluate_command.py) | [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/src/handbook_assistant/cli.py), [test_cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/tests/test_cli.py): the new `evaluate` command | `uv run pytest` shows `89 passed`, and `uv run handbook evaluate` shows 13/20 found |
 | 4. Protect the score | `search_score.json`, made by `uv run handbook evaluate --save` | [checks.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/.github/workflows/checks.yml): run the check on every change | `uv run handbook evaluate --check` says search is at least as good |
 
-This lesson also added documents for people who work on the project: [Architecture](../../docs/ARCHITECTURE.md), [Contributing](../../CONTRIBUTING.md) and [Security](../../SECURITY.md).
+This lesson also added documents for people who work on the project: [Architecture](../../docs/ARCHITECTURE.md), [Contributing](../../CONTRIBUTING.md), [Security](../../SECURITY.md), a [form for pull requests](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/.github/pull_request_template.md), and [dependabot.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/.github/dependabot.yml), which lets GitHub suggest newer packages. Lesson 5 changes the last one.
 
 ## The problem
 
@@ -44,7 +44,7 @@ It works like a school exam:
 
 ## The questions
 
-All 26 are in [questions.toml](../../data/evaluation/questions.toml), in three groups:
+All 26 are in [questions.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/data/evaluation/questions.toml), in three groups (later lessons add more):
 
 | Group | Example | Why we need it |
 |---|---|---|
@@ -140,7 +140,7 @@ The checker looked for "no" or "not", and found "do **not** state". The handbook
 
 ## Never get worse without noticing
 
-We saved today's search score in [search_score.json](../../data/evaluation/search_score.json). GitHub now compares every change with it, and **the check fails if the search gets worse**. We broke a copy of the search on purpose to see it work:
+We saved the search score of this lesson in [search_score.json](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-03/data/evaluation/search_score.json). GitHub now compares every change with it, and **the check fails if the search gets worse**. We broke a copy of the search on purpose to see it work:
 
 ```
 Error: Search got worse:

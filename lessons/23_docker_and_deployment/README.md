@@ -180,7 +180,7 @@ An assistant for one company fits on one server, and a file that a person can re
 ## Limits
 
 - **We had no server on the internet.** The certificate from Let's Encrypt, and the part about Ollama on Linux, follow the instructions of these programs, but we have not tried them ourselves.
-- **One server.** If it breaks, the assistant is away until somebody repairs it. For a handbook, this is often acceptable. Copies of the data are the topic of [lesson 25](../../README.md#lessons).
+- **One server.** If it breaks, the assistant is away until somebody repairs it. For a handbook, this is often acceptable. Copies of the data are the topic of [lesson 25](../25_backups_and_incidents/README.md).
 - **An update takes some seconds** in which nobody can ask.
 - **The second lock protects from mistakes, not from everything.** The server itself says for whom it reads. Somebody who controls it completely can say "for a manager". They can also read and change the files that people have uploaded. But they cannot change the rules or the record.
 - **The second lock is only around the pieces of the handbook.** The names of documents, tickets, leave and conversations have only the first one. A conversation also keeps the pages that its answers came from.
@@ -197,4 +197,4 @@ An assistant for one company fits on one server, and a file that a person can re
 2. In the folder `deploy`, add a line `mem_limit: 100m` to the server in `compose.try.yaml`, and start it again. What happens?
 3. Which container could read the login secret? Look only at [compose.yaml](../../deploy/compose.yaml), then check it with `exec` and `ls /run/secrets`.
 
-**Next:** in lesson 24, every new version is checked for known weaknesses before it is released, and we practise going back to the old one.
+**Next:** in [lesson 24](../24_safe_releases/README.md), every new version is checked for known weaknesses before it is released, and we practise going back to the old one.

@@ -220,7 +220,7 @@ docker compose --profile monitoring stop prometheus grafana jaeger
 
 Take `TRACES_URL` out of `.env` again, or the server writes to the log that nobody takes its traces.
 
-**On Linux,** a container cannot reach a program that only listens to your own computer. Set `METRICS_HOST` in `.env` to the address of the Docker network, most often `172.17.0.1`. In [lesson 23](../../README.md#lessons), the server runs in a container too, and this problem is gone.
+**On Linux,** a container cannot reach a program that only listens to your own computer. Set `METRICS_HOST` in `.env` to the address of the Docker network, most often `172.17.0.1`. In [lesson 23](../23_docker_and_deployment/README.md), the server runs in a container too, and this problem is gone.
 
 ## Use it in your company
 
@@ -272,4 +272,4 @@ After the repair, we switched the database off for real, for six minutes. The pa
 2. Say that an answer did not help, and make a question for the exam out of it. Does the exam pass?
 3. Add an alert for "nobody has asked anything on a working day". Which measurement do you need? Write the test first.
 
-**Next:** in lesson 22, the model is down, slow, or both. The assistant should help people as well as it still can.
+**Next:** in [lesson 22](../22_reliability_and_caching/README.md), the model is down, slow, or both. The assistant should help people as well as it still can.

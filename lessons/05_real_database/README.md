@@ -17,7 +17,7 @@ The video has a voice and captions. You can also [read it as text](video/caption
 | **Finished code** | [Snapshot `lesson-05`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-05) |
 | **Every changed line** | [Compare lesson 4 with lesson 5](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-04...lesson-05) |
 
-The links open each file as it was in this lesson. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+The links in this table open each file as it was in this lesson. Links further down open the newest code, which later lessons have changed. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
 
 | Step | Create | Change | Check that it works |
 |---|---|---|---|
@@ -186,7 +186,7 @@ SELECT source, text FROM chunks ORDER BY embedding <=> 'numbers of the question'
 |---|---|
 | [compose.yaml](../../compose.yaml) | Starts the database |
 | [ingestion.py](../../src/handbook_assistant/ingestion.py) | Read, cut, turn into numbers, store. Start here |
-| [chunk_store.py](../../src/handbook_assistant/chunk_store.py) | All SQL is here: store the pieces, find the closest |
+| [chunk_store.py](../../src/handbook_assistant/chunk_store.py) | The SQL for the pieces is here: store them, find the closest |
 | [search.py](../../src/handbook_assistant/search.py) | Turns the question into numbers and asks the store |
 | [database.py](../../src/handbook_assistant/database.py) | Connects, and explains problems in plain words |
 | [migrations/](../../src/handbook_assistant/migrations) | The numbered table changes |
@@ -197,7 +197,7 @@ SELECT source, text FROM chunks ORDER BY embedding <=> 'numbers of the question'
 
 - **You must remember to run `ingest`.** If a document changes, the old answer stays until then. Lesson 7 works on that.
 - **`ingest` always prepares everything again**, even if only one file changed. Lesson 7 does only what is needed.
-- **Very large collections need one more step.** The database compares your question with every piece, so it never misses the closest one. In our test, that took 0.06 seconds for 10,000 pieces and about 1 second for 100,000. Beyond that, pgvector offers an index that is much faster but can miss a piece. We will add it when we need it, and measure what it costs.
+- **Very large collections need one more step.** The database compares your question with every piece, so it never misses the closest one. In our test for this lesson, that took 0.06 seconds for 10,000 pieces and about 1 second for 100,000. The application does more today, so it needs longer: [this page](../../docs/CAPACITY.md) has the newest numbers and our limit. Beyond that, pgvector offers an index that is much faster but can miss a piece. We will add it when we need it, and measure what it costs.
 - **The application uses the database's administrator account.** That is fine on your own computer, but not on a server. Lesson 23 gives it an account that can do only what it needs.
 - **There are no backups yet.** The handbook can always be stored again from the files. Lesson 25 adds backups, for data that cannot.
 

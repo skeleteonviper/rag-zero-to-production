@@ -26,6 +26,8 @@ The links open each file as it was in this lesson. [How to follow the course](..
 | 3. Build the API | In `src/handbook_assistant/api`: [schemas.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/schemas.py), [problems.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/problems.py), [service.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/service.py), [application.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/application.py), [server.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/server.py), [__init__.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/api/__init__.py) | [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/src/handbook_assistant/cli.py) | `uv run handbook serve`, then open http://127.0.0.1:8000/docs |
 | 4. Test it | [test_api.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/tests/test_api.py) | [support.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/tests/support.py), [test_database.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-11/tests/test_database.py) | `uv run pytest` shows `400 passed` |
 
+This lesson also changed documents that only describe the project: `README.md`, `docs/ARCHITECTURE.md` and `docs/PRODUCTION_STANDARD.md`. The application does not need them.
+
 ## The problem
 
 Until now, the assistant lives in one terminal. Only the person at that computer can ask, and only one question at a time. And after you press Enter, nothing happens for ten seconds or more. Is it working? Did it crash?
@@ -85,7 +87,7 @@ If we showed the words early, people would already have read a wrong answer when
 
 Four things make this safe:
 
-- **One slow question does not stop the others.** Each request runs in its own worker.
+- **One slow question does not stop the others.** The server handles each request by itself, at the same time as the others.
 - **Connections are shared.** Opening a connection to the database takes time, so a **pool** keeps a few open. It replaces them when the database has restarted. A request borrows one for the search, and gives it back before the model starts to write.
 - **There is a limit.** `QUESTIONS_AT_ONCE` allows 4 questions at the same moment. The next person is told at once to try again in a few seconds. Without a limit, a hundred questions would wait for the same model, and nobody would get an answer in time.
 - **Leaving early is no problem.** If someone closes the window, their place becomes free as soon as the model has finished that answer.

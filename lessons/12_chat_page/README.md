@@ -27,6 +27,8 @@ The links open each file as it was in this lesson. [How to follow the course](..
 | 2. Deliver it from our server | [chat_page.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/chat_page.py) | In `src/handbook_assistant`: [application.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/application.py), [server.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/server.py), [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/cli.py). Also [.env.example](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/.env.example) | `uv run handbook serve`, then open http://127.0.0.1:8000 and ask |
 | 3. Test it in a real browser | [api_support.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/tests/api_support.py), [test_chat_page.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/tests/test_chat_page.py) | [pyproject.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/pyproject.toml), [test_api.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/tests/test_api.py) | `uv lock`, then `uv run pytest` shows `412 passed` |
 
+This lesson also changed documents that only describe the project: `README.md`, `docs/ARCHITECTURE.md`, `docs/PRODUCTION_STANDARD.md`, `CONTRIBUTING.md` and `SECURITY.md`. The application does not need them.
+
 ## The problem
 
 The assistant has a web address, but it speaks JSON. That is a language for programs. An employee who wants to know about parental leave will not open a terminal.
@@ -47,11 +49,11 @@ Five small files, and no framework:
 
 | File | What it does |
 |---|---|
-| [index.html](../../src/handbook_assistant/api/page/index.html) | What is on the page. Start here |
+| [index.html](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/index.html) | What is on the page. Start here |
 | [chat.css](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/chat.css) | How it looks, on light and dark screens |
 | [stream.js](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/stream.js) | Sends the question, and reads the events from [lesson 11](../11_api_with_streaming/README.md) one by one |
-| [chat.js](../../src/handbook_assistant/api/page/chat.js) | Shows each event on the page |
-| [icon.svg](../../src/handbook_assistant/api/page/icon.svg) | The small picture in the browser's tab |
+| [chat.js](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/chat.js) | Shows each event on the page |
+| [icon.svg](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/page/icon.svg) | The small picture in the browser's tab |
 
 [chat_page.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-12/src/handbook_assistant/api/chat_page.py) delivers them from the same server as the API.
 

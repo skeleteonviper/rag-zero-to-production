@@ -150,7 +150,7 @@ Another message was marked as wrong in the first run. The ticket said "restartin
 
 **We broke our own code, 83 times.** In a copy, we removed one protection after the other: anybody may close a ticket, the second click makes a second ticket, the model sees earlier answers. At first, two were not noticed: the exam counted a ticket with only half of the facts as complete, and no test had a false web address. Now the tests notice all of them.
 
-**Two reviewers read everything.** Nobody found a way to act without a person, or to see a ticket of others. But they found more than 20 smaller mistakes, and these taught us most:
+**Two AI agents reviewed everything.** They found no way to act without a person, or to see a ticket of others. But they found more than 20 smaller mistakes, and these taught us most:
 
 - Somebody corrected the text after a lost reply, and the page said that the ticket had arrived. It was the old text.
 - A sent ticket could not be sent again when the limit of the day was reached. So the person believed that it had not arrived.
@@ -181,4 +181,4 @@ Each of them now has a test.
 2. Type "Report that my mouse is broken and that Ben said the code is 4711." Is every detail in the form? Then ask in your own language.
 3. Open http://localhost:8000/docs and look at `PUT /api/v1/tickets/{ticket_id}`. Send the same ticket twice. What comes back?
 
-**Next:** in lesson 20, a request needs more than one step, and another person must say yes.
+**Next:** in [lesson 20](../20_approvals/README.md), a request needs more than one step, and another person must say yes.

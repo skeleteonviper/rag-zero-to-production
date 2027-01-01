@@ -25,6 +25,8 @@ The links open each file as it was in this lesson. [How to follow the course](..
 | 2. Use it, and ask harder questions | | [questions.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/data/evaluation/questions.toml), [assistant.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/src/handbook_assistant/assistant.py), [cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/src/handbook_assistant/cli.py), [evaluation.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/src/handbook_assistant/evaluation.py), [evaluate_command.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/src/handbook_assistant/evaluate_command.py). In `tests`: [test_assistant.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/tests/test_assistant.py), [test_cli.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/tests/test_cli.py), [test_evaluation.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/tests/test_evaluation.py) | `uv run pytest` shows `364 passed` |
 | 3. Measure | | [pyproject.toml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/pyproject.toml): the version | `uv lock`, then `uv run handbook evaluate` finds 49 of 49 |
 
+This lesson also changed documents that only describe the project: `README.md`, `docs/ARCHITECTURE.md` and `docs/PRODUCTION_STANDARD.md`. The application does not need them.
+
 At the end, `uv run handbook evaluate --save` writes the new score to [search_score.json](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-10/data/evaluation/search_score.json).
 
 ## The problem
