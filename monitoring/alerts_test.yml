@@ -204,3 +204,13 @@ tests:
       - { series: 'handbook_rated_answers{rating="unhelpful"}', values: 3x90 }
     promql_expr_test:
       - { expr: *firing, eval_time: 80m, exp_samples: [] }
+
+  - name: the last backup was made at the beginning, and then no more
+    interval: 1m
+    input_series:
+      - { series: handbook_last_backup_timestamp_seconds, values: 0x1569 stale 0x200 }
+    promql_expr_test:
+      - { expr: *firing, eval_time: 1619m, exp_samples: [] } # 26 hours, and not yet one more
+      - expr: *firing
+        eval_time: 1622m
+        exp_samples: [{ labels: '{alertname="BackupMissing"}', value: 1 }]

@@ -170,12 +170,12 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 22 | [Reliability and caching](lessons/22_reliability_and_caching/README.md) | The model is slow or down | Done |
 | 23 | [Docker and deployment](lessons/23_docker_and_deployment/README.md) | It only runs on your machine | Done |
 | 24 | [Safe releases](lessons/24_safe_releases/README.md) | A bad change or unsafe package reaches users | Done |
-| 25 | Backups and incident guide | Something breaks and nobody knows what to do | |
+| 25 | [Backups and incident guide](lessons/25_backups_and_incidents/README.md) | Something breaks and nobody knows what to do | Done |
 | 26 | Load test and launch review | You do not know its limits | |
 
 Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
 
-[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, [Deployment](docs/DEPLOYMENT.md) how to run it on a server, and [Contributing](CONTRIBUTING.md) how to change it.
+[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, [Deployment](docs/DEPLOYMENT.md) how to run it on a server, [When something breaks](docs/INCIDENTS.md) what to do in an emergency, and [Contributing](CONTRIBUTING.md) how to change it.
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.
 

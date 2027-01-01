@@ -107,12 +107,15 @@ api/service.py    help with what still works:
                     no reranker         ->  the order from before
 ```
 
-On a server, all of this runs in containers. Each has only the files and the passwords that it needs. The arrows show who talks to whom. Two ways are closed by the networks: the proxy cannot reach the database, and the database cannot reach the internet:
+On a server, all of this runs in containers. Each has only the files and the passwords that it needs. The arrows show who talks to whom. Two ways are closed by the networks: the proxy cannot reach the database, and the database and the backups cannot reach the internet:
 
 ```
 browser  ->  proxy  ->  server  ->  database  <-  worker
              https        |                         |
                           +->  models, login        +->  the embedding model
+
+backup    once a day: database + handbook  ->  encrypted folder  ->  a whole database built from it,
+          only for the test  ->  the time of this backup, which the server shows the monitoring
 
 prepare   runs before each start: new tables, then "handbook accounts". The only program that starts
           by itself with the account of the owner
@@ -154,7 +157,8 @@ prepare   runs before each start: new tables, then "handbook accounts". The only
 | `worker.py` | Do the jobs one after the other, and try again when something fails. Also notice new rules in `access.toml`, and start the clean-up |
 | `retention.py` | Delete conversations, accounts, records, closed tickets and requests for leave that are too old |
 | `database.py` | Connect to the database, and explain failures |
-| `database_accounts.py` | Give the server and the worker their own accounts, and say what each may do with each table |
+| `backup_store.py` | When was the last backup that works? The backup itself is `deploy/database/backup.sh` |
+| `database_accounts.py` | Give the server, the worker and the backups their own accounts, and say what each may do with each table |
 | `search.py` | Step 2: search by meaning and by words, combine the results, and improve their order |
 | `reranker.py` | Read the question and a piece together, and say how well they fit |
 | `prompt.py` | Step 3: write the instructions for the model |
@@ -237,3 +241,4 @@ prepare   runs before each start: new tables, then "handbook accounts". The only
 25. **Every program has only the rights that it needs.** A new table is closed for the server and the worker until it has a line in `database_accounts.py`, and a test notices when it is missing. A new secret goes only to the container that uses it. This is the second lock: our own code must still check everything, as if there were no other.
 26. **What runs on a server is tested as a whole.** `deploy/tests` starts all containers and uses them from outside, because a wrong word in `compose.yaml` is a hole that no other test sees.
 27. **There is always a way back.** A change of the tables only adds something, so the version before still works with them. What is no longer needed goes one version later. What we publish is exactly what was tested, and we never change a published version.
+28. **A backup counts only after a restore.** The program that makes it also builds a database from it and compares how many rows each table has. Only then it writes down the time. And an alert without a next step helps nobody, so each one has its part in `docs/INCIDENTS.md`, and a test checks it.

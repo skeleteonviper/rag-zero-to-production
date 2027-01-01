@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
+from datetime import datetime
 from uuid import UUID
 
 from handbook_assistant.access import folder_of
@@ -22,6 +23,7 @@ from handbook_assistant.audit_store import (
     Event,
     borrow_audit_store,
 )
+from handbook_assistant.backup_store import find_last_backup
 from handbook_assistant.cache import Cache, CachedEmbeddingModel
 from handbook_assistant.chat_model import ChatModel, create_chat_model
 from handbook_assistant.chunk_store import ChunkStore, borrow_chunk_store
@@ -111,6 +113,7 @@ class QuestionService:
         borrow_audit: Callable[[], AbstractContextManager[AuditStore]],
         borrow_tickets: Callable[[], AbstractContextManager[TicketStore]],
         borrow_leave: Callable[[], AbstractContextManager[LeaveStore]],
+        find_last_backup: Callable[[], datetime | None],
         embedding_model: EmbeddingModel,
         reranker: Reranker | None,
         chat_model: ChatModel,
@@ -122,6 +125,7 @@ class QuestionService:
         self._borrow_usage = borrow_usage
         self._borrow_audit = borrow_audit
         self._borrow_tickets = borrow_tickets
+        self.find_last_backup = find_last_backup
         self._help_desk = split_names(settings.login_help_desk)
         self._ticket_words = split_names(settings.ticket_words)
         self.library = DocumentLibrary(settings, borrow_store, borrow_jobs)
@@ -497,6 +501,7 @@ def open_service(settings: Settings) -> Iterator[QuestionService]:
             lambda: borrow_audit_store(pool, settings),
             lambda: borrow_ticket_store(pool, settings),
             lambda: borrow_leave_store(pool, settings),
+            lambda: find_last_backup(pool, settings),
             create_embedding_model(settings, client),
             create_reranker(settings, client),
             create_chat_model(settings, client),

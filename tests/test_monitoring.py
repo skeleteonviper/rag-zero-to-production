@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from itertools import product
 from pathlib import Path
@@ -374,6 +375,23 @@ def test_the_page_shows_the_state_of_the_assistant(
     assert "handbook_ready" not in generate_latest().decode()
 
 
+@pytest.mark.parametrize(
+    ("days", "last", "shown"),
+    [
+        (30, datetime(2027, 1, 1, tzinfo=UTC), 1798761600),
+        (30, None, 0),  # there should be one, so this is a reason for an alert
+        (0, None, None),  # nobody expects one
+    ],
+)
+def test_the_page_shows_the_last_backup(
+    chunks: list[Chunk], free_port: int, days: int, last: datetime | None, shown: float | None
+) -> None:
+    service = make_service(chunks, last_backup=last)
+    with show_measurements(service, Settings(metrics_port=free_port, keep_backups_days=days)):
+        page = read_page(free_port)
+    assert page.get("handbook_last_backup_timestamp_seconds") == shown
+
+
 def test_without_a_database_the_page_still_works(
     chunks: list[Chunk], tmp_path: Path, free_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -500,6 +518,19 @@ def test_people_cannot_reach_the_measurements(chunks: list[Chunk]) -> None:
 # --- The files in the folder "monitoring" ---
 
 
+def test_every_alert_leads_to_its_steps() -> None:
+    """Somebody opens this link at night. It must not end at the top of a long page."""
+    root = Path(__file__).parents[1]
+    rules = (root / "monitoring" / "alerts.yml").read_text(encoding="utf-8")
+    guide = (root / "docs" / "INCIDENTS.md").read_text(encoding="utf-8")
+    alerts = re.findall(r"- alert: (\w+)", rules)
+    links = re.findall(r"runbook_url: \S+/docs/INCIDENTS\.md#(\S+)", rules)
+    assert len(alerts) > 10
+    assert links == [alert.lower() for alert in alerts]
+    part = guide.partition("## The alerts")[2].partition("\n## ")[0]
+    assert sorted(re.findall(r"^### (\w+)$", part, re.MULTILINE)) == sorted(alerts)
+
+
 @pytest.mark.parametrize("name", ["alerts.yml", "grafana/handbook.json"])
 def test_rules_and_dashboard_only_use_measurements_that_exist(
     chunks: list[Chunk], tmp_path: Path, free_port: int, name: str
@@ -507,7 +538,7 @@ def test_rules_and_dashboard_only_use_measurements_that_exist(
     """A wrong name gives no error in Prometheus. The alert would just never come."""
     service = make_service(chunks)
     visit(service).post(ANSWERS, json=QUESTION)
-    settings = Settings(metrics_port=free_port, handbook_folder=tmp_path)
+    settings = Settings(metrics_port=free_port, handbook_folder=tmp_path, keep_backups_days=30)
     with show_measurements(service, settings):
         existing = {measurement.partition("{")[0] for measurement in read_page(free_port)}
     text = (Path(__file__).parents[1] / "monitoring" / name).read_text(encoding="utf-8")

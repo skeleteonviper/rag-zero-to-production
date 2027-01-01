@@ -95,8 +95,10 @@ A box is ticked only when the feature exists and is tested.
 - [x] On every change, our packages and our three images are searched for known problems, and every night the newest release too. A serious one that can be repaired makes the check red, and stops a release (24). The images for monitoring are not scanned
 - [x] A release is built once, tested as a whole, scanned and signed. Our workflow refuses to change it afterwards (24)
 - [x] Releases can be rolled back without losing data, and we have practised it with published images (24). So far: one version back, on a laptop
-- [ ] Backups restored successfully in a test (25)
-- [ ] Written steps for common failures (25)
+- [x] An encrypted backup each day. It counts only after a whole database was built from it and compared (25)
+- [x] The loss of the whole database is a test on every change: everything comes back from the backup (25). Not yet practised on a second computer
+- [x] [Written steps](INCIDENTS.md) for common failures, and each alert leads to its own (25)
+- [ ] A copy of the backups on another computer. This is the work of each company, and we describe it
 - [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (26)
 
 ## What we cannot promise

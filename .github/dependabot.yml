@@ -37,15 +37,15 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
-  # The packages in our own build of the proxy
+  # The packages in our own builds of the proxy and of the program for backups
   - package-ecosystem: gomod
-    directory: /deploy/proxy
+    directories: [/deploy/proxy, /deploy/database]
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     groups:
-      proxy:
+      go-packages:
         patterns: ["*"]
 
   # The tools used in .github/workflows

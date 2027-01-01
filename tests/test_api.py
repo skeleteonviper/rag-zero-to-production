@@ -355,6 +355,7 @@ def test_no_connection_is_needed_while_the_model_writes(chunks: list[Chunk]) -> 
         lambda: lend(FakeAuditStore()),
         lambda: lend(FakeTicketStore()),
         lambda: lend(FakeLeaveStore()),
+        lambda: None,
         FakeEmbeddingModel(),
         None,
         WatchingModel(),

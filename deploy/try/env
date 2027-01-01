@@ -5,3 +5,5 @@ SECRETS=./try/secrets
 ASSISTANT_IMAGE=handbook-assistant
 PROXY_IMAGE=handbook-proxy
 DATABASE_IMAGE=handbook-database
+# No backups by themselves. docs/DEPLOYMENT.md says how to try one.
+KEEP_BACKUPS_DAYS=0

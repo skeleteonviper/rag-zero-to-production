@@ -766,6 +766,7 @@ def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPag
         "record_days": 365,
         "ticket_days": None,
         "leave_days": None,
+        "backup_days": 31,
         "answer_minutes": 60,
         "sent_to": ["api.openai.com"],
     }
@@ -773,6 +774,7 @@ def test_the_page_names_an_outside_model(chunks: list[Chunk], open_page: OpenPag
     page.goto(f"{page.url}privacy")
     expect(page.get_by_text("your question is sent to: api.openai.com.")).to_be_visible()
     expect(page.get_by_text("deleted one day after its last question")).to_be_visible()
+    expect(page.get_by_text("normally leaves them after 31 days")).to_be_visible()
 
 
 @pytest.mark.browser
