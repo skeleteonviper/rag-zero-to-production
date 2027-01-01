@@ -70,8 +70,8 @@
 
 <!-- 6. What to remember -->
 <div class="scene" id="takeaway">
-  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big good">Prompt injection is not solved</div><div class="sub">measure it, and build many walls</div></div>
-  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">The strongest wall: no power</div><div class="sub">our model can only write text</div></div>
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">Not completely: 8 of 19 attacks still work</div><div class="sub">hidden text and invented addresses: mostly stopped. A good lie: not</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big good">Why we can still use it</div><div class="sub">the model can only write, and every answer shows its page</div></div>
   <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">Lesson 18: personal data</div><div class="sub">what may we keep, and how long?</div></div>
 </div>
 
@@ -97,8 +97,8 @@ const SCENES = [
     { show: "Every person has limits.", say: "An attack can also be a flood. So each person has a limit for questions, in an hour and in a day.", seconds: 7.75 },
     { show: "A document cannot stop us.", say: "And a document that never ends is read in a process of its own. After twenty minutes, we end it, and go on with the next one.", seconds: 9 }] },
   { id: "takeaway", captions: [
-    { show: "Measure it, and build many walls.", say: "Remember: prompt injection is not solved, by anybody. Measure it, and build many walls.", seconds: 8 },
-    { show: "Give the model no power.", say: "The strongest wall is that our model has no power. The worst it can do is write a wrong text.", seconds: 7.25 },
+    { show: "Is it solved? Not completely.", say: "Is the problem solved? Not completely. We stop most hidden text, and invented addresses. But eight of our nineteen attacks still work, and six of them do harm. Nobody has a complete defence.", seconds: 15 },
+    { show: "Why we can still use it.", say: "Why can we still use it? The model that reads documents can only write. Only chosen people add documents. And every answer shows its page, so look there before you trust it.", seconds: 13 },
     { show: "Next, lesson 18: personal data.", say: "Next, in lesson eighteen: what may we keep about people, and how long?", seconds: 6.25 }] },
 ];
 </script>

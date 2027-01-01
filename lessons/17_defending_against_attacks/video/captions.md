@@ -1,6 +1,6 @@
 # Lesson 17 walkthrough in words
 
-Everything the video [lesson 17 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/17_defending_against_attacks/video/) says and shows, as text. It lasts 2 minutes 1 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
+Everything the video [lesson 17 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/17_defending_against_attacks/video/) says and shows, as text. It lasts 2 minutes 14 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
 
 ## An order inside a document
 
@@ -85,19 +85,19 @@ Voice: And a document that never ends is read in a process of its own. After twe
 
 ## What to remember
 
-**1:39 Measure it, and build many walls.**
+**1:39 Is it solved? Not completely.**
 
-Voice: Remember: prompt injection is not solved, by anybody. Measure it, and build many walls.
+Voice: Is the problem solved? Not completely. We stop most hidden text, and invented addresses. But eight of our nineteen attacks still work, and six of them do harm. Nobody has a complete defence.
 
-"Prompt injection is not solved: measure it, and build many walls"
+"Not completely: 8 of 19 attacks still work: hidden text and invented addresses: mostly stopped. A good lie: not"
 
-**1:47 Give the model no power.**
+**1:54 Why we can still use it.**
 
-Voice: The strongest wall is that our model has no power. The worst it can do is write a wrong text.
+Voice: Why can we still use it? The model that reads documents can only write. Only chosen people add documents. And every answer shows its page, so look there before you trust it.
 
-"The strongest wall: no power: our model can only write text"
+"Why we can still use it: the model can only write, and every answer shows its page"
 
-**1:54 Next, lesson 18: personal data.**
+**2:07 Next, lesson 18: personal data.**
 
 Voice: Next, in lesson eighteen: what may we keep about people, and how long?
 

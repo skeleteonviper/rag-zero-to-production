@@ -17,7 +17,7 @@ The video has a voice and captions. You can also [read it as text](video/caption
 | **Finished code** | [Snapshot `lesson-08`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-08) |
 | **Every changed line** | [Compare lesson 7 with lesson 8](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-07...lesson-08) |
 
-The links open each file as it was in this lesson. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+The links in this table open each file as it was in this lesson. Links further down open the newest code, which later lessons have changed. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
 
 | Step | Create | Change | Check that it works |
 |---|---|---|---|
@@ -147,6 +147,6 @@ Every code in these questions is now in first place. But it is not better everyw
 
 1. Search for `"Lindqvist"` and for `"who runs the people team"`. Which search finds the answer in each case?
 2. Search for `"error"`. Why does search by words not help much here?
-3. In `chunk_store.py`, change `>= 0.5 *` to `>= 0 *` and run `uv run handbook evaluate`. This switches off the rule of half the weight. What becomes worse? Undo it afterwards.
+3. In `chunk_store.py` of this lesson's snapshot, change `>= 0.5 *` to `>= 0 *` and run `uv run handbook evaluate`. This switches off the rule of half the weight. What becomes worse? Undo it afterwards.
 
 **Next:** [Lesson 9](../09_reranking/README.md) reads the best results again and improves their order.

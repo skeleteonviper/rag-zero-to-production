@@ -17,7 +17,7 @@ The video has a voice and captions. You can also [read it as text](video/caption
 | **Finished code** | [Snapshot `lesson-04`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-04) |
 | **Every changed line** | [Compare lesson 3 with lesson 4](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-03...lesson-04) |
 
-The links open each file as it was in this lesson. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+The links in this table open each file as it was in this lesson. Links further down open the newest code, which later lessons have changed. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
 
 | Step | Create | Change | Check that it works |
 |---|---|---|---|
@@ -176,12 +176,12 @@ After any change, run `uv run handbook evaluate` to see if it is better **for yo
 | File | What is new |
 |---|---|
 | [embedding_model.py](../../src/handbook_assistant/embedding_model.py) | Turns texts into embeddings, and refuses incomplete replies |
-| [search.py](../../src/handbook_assistant/search.py) | `SearchIndex` keeps the embeddings and finds the closest ones |
+| [search.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-04/src/handbook_assistant/search.py) | `SearchIndex` keeps the embeddings and finds the closest ones |
 | [chat_model.py](../../src/handbook_assistant/chat_model.py) | The old `model.py`, renamed because there are two kinds of model now |
 | [model_service.py](../../src/handbook_assistant/model_service.py) | Sends requests and explains failures, for both kinds of model |
 | [settings.py](../../src/handbook_assistant/settings.py) | The `EMBEDDING_...` settings, checked as strictly as the others |
 
-Start with `search.py`. The whole search is about 20 lines.
+Start with [search.py of this lesson](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-04/src/handbook_assistant/search.py). The whole search is about 20 lines.
 
 In lesson 2 we said that we would replace only the search file. That was a little too simple: search now needs a second model, and that brought its own files and settings. How the answer is written did not change.
 
@@ -213,4 +213,4 @@ Lesson 6 will divide long texts by itself.
 2. In PowerShell, run `$env:SEARCH_LIMIT=9; uv run handbook search "I have the flu"`. Which pieces are far away? Afterwards run `Remove-Item Env:SEARCH_LIMIT`.
 3. Try a smaller model: `ollama pull all-minilm:22m`, then `$env:EMBEDDING_MODEL_NAME="all-minilm:22m"; uv run handbook evaluate`. Afterwards run `Remove-Item Env:EMBEDDING_MODEL_NAME`.
 
-**Next:** Lesson 5 stores the embeddings in a real database, so that we do not read everything again for each question.
+**Next:** [Lesson 5](../05_real_database/README.md) stores the embeddings in a real database, so that we do not read everything again for each question.

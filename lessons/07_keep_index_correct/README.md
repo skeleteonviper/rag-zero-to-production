@@ -17,7 +17,7 @@ The video has a voice and captions. You can also [read it as text](video/caption
 | **Finished code** | [Snapshot `lesson-07`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-07) |
 | **Every changed line** | [Compare lesson 6 with lesson 7](https://github.com/skeleteonviper/rag-zero-to-production/compare/lesson-06...lesson-07) |
 
-The links open each file as it was in this lesson. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+The links in this table open each file as it was in this lesson. Links further down open the newest code, which later lessons have changed. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
 
 | Step | Create | Change | Check that it works |
 |---|---|---|---|

@@ -189,7 +189,7 @@ If your company needs this, treat it like a change of the model: run the exam wi
 - **An answer about today.** The model knows only the handbook, and not the date, so a remembered answer is as good as a new one.
 - **A question without an answer still counts** for the limit of the person ([lesson 17](../17_defending_against_attacks/README.md)).
 - **Tickets and leave need the model.** While it is down, the assistant cannot prepare them in the chat. But the button **Write to the IT desk** and the pages **Tickets** and **Leave** still work, because no model has a part there.
-- **Without the database, nothing works.** It has the documents and the rights. Copies of it are a topic for [lesson 25](../../README.md#lessons).
+- **Without the database, nothing works.** It has the documents and the rights. Copies of it are a topic for [lesson 25](../25_backups_and_incidents/README.md).
 
 ## Try it yourself
 
@@ -197,4 +197,4 @@ If your company needs this, treat it like a change of the model: run the exam wi
 2. Set `ANSWER_CACHE_MINUTES=1`. Ask a question, press **Delete conversation**, and ask the same again. Do it once more after a minute. Look at "Remembered or not" on the dashboard ([how to start it](../21_monitoring_and_feedback/README.md#run-it)).
 3. Change a sentence in a document, run `uv run handbook ingest`, and ask the same question. Why is the answer not the old one?
 
-**Next:** in lesson 23, the assistant leaves your computer. It moves into containers, with https and an account for the database that can do only what it needs.
+**Next:** in [lesson 23](../23_docker_and_deployment/README.md), the assistant leaves your computer. It moves into containers, with https and an account for the database that can do only what it needs.

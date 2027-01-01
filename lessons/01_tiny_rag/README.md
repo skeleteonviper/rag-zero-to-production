@@ -16,10 +16,12 @@ It shows the handbook of lesson 1, with 3 files and 9 pieces. The handbook has g
 
 | | |
 |---|---|
-| **Start from** | An empty folder. You need Python 3.12 and a model |
+| **Start from** | An empty folder. You need [Python 3.12](https://www.python.org/downloads/) and a model. For the free one, install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:4b`. For another one, see [Use your own model](#use-your-own-model) |
 | **Finished code** | [Snapshot `lesson-01`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-01) |
 
 The links open each file as it was in this lesson. The newest code may look different, because later lessons improve it. [How to follow the course](../../README.md#how-to-follow-the-course) explains the snapshots.
+
+On Mac or Linux, write `python3.12` instead of `py -3.12` in all commands.
 
 | Step | Create | Check that it works |
 |---|---|---|

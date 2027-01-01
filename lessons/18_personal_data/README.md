@@ -29,6 +29,8 @@ The links open each file as it was in this lesson. [How to follow the course](..
 | 6. The page "Your data" | [privacy.html](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/page/privacy.html), [privacy.js](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/page/privacy.js) | In `src/handbook_assistant/api`: [guard.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/guard.py), [pages.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/pages.py), and in `page`: [index.html](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/page/index.html), [documents.html](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/page/documents.html), [style.css](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/src/handbook_assistant/api/page/style.css) | Follow [Run it](#run-it) |
 | 7. Test it | [test_privacy.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_privacy.py), [test_logs.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_logs.py) | [support.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/support.py), [api_support.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/api_support.py), [test_api.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_api.py), [test_database.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_database.py), [test_document_library.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_document_library.py), [test_documents_api.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_documents_api.py), [test_login.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_login.py), [test_pages.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_pages.py), [test_search.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-18/tests/test_search.py) | `uv run pytest` shows `988 passed` |
 
+This lesson also changed documents that only describe the project: `README.md`, `docs/ARCHITECTURE.md`, `docs/PRODUCTION_STANDARD.md`, `SECURITY.md` and `docs/SECURITY_REVIEW.md`. The application does not need them.
+
 ## The problem
 
 Somebody asks: "I am ill again. How many sick days are left for me?" Until this lesson, this question stayed in our database for ever. So did the name of a person who left the company five years ago.
@@ -169,7 +171,7 @@ The server also wrote the name of every uploaded document. Now it does not: the 
 
 **The real database found a mistake that our fast tests could not.** Search by words groups its results, and we had forgotten the new column there. Every question would have failed. The tests with a fake database were all green.
 
-**Two reviews of the finished change found more than our tests.** With Google, the rules in `access.toml` contain e-mail addresses, and we had copied the rules into the record and the log. Now the record only says which folders changed, and the log only that there are new rules. The clean-up could also block a login for a moment, and one mistake in it would have stopped the work on all documents. For each of these, there is now a test.
+**Two AI agents reviewed the finished change, and found more than our tests.** With Google, the rules in `access.toml` contain e-mail addresses, and we had copied the rules into the record and the log. Now the record only says which folders changed, and the log only that there are new rules. The clean-up could also block a login for a moment, and one mistake in it would have stopped the work on all documents. For each of these, there is now a test.
 
 **We tried the real thing.** Anna asked for the salary of band C. The line in the record was there before the answer. Then she downloaded her data and deleted her conversations, and the chat page was empty. We made a conversation 91 days old, started the worker, and it was gone in the first second.
 
@@ -177,10 +179,10 @@ The server also wrote the name of every uploaded document. Now it does not: the 
 
 ## Limits
 
-- **Backups keep what we delete.** A deleted conversation is still in the backup of yesterday. [Lesson 25](../../README.md#lessons) says how long backups stay.
+- **Backups keep what we delete.** A deleted conversation is still in the backup of yesterday. [Lesson 25](../25_backups_and_incidents/README.md) says how long backups stay.
 - **A hosted model has its own rules.** The provider gets the question, and may keep it for some time. The page "Your data" names the service, but cannot delete anything there. Read the contract, or use a model on your own computer.
 - **A document can contain personal data too.** That is a decision of the people who write the handbook. Our times are not for documents.
-- **Whoever runs the database can change the record.** A dishonest administrator could remove a line. [Lesson 23](../../README.md#lessons) takes this right away from the application, but somebody always has it. If this matters to you, copy the record to a system that other people run.
+- **Whoever runs the database can change the record.** A dishonest administrator could remove a line. [Lesson 23](../23_docker_and_deployment/README.md) takes this right away from the application, but somebody always has it. If this matters to you, copy the record to a system that other people run.
 - **Whoever runs the database can read the conversations**, until they are deleted. The record has no questions, but the table with the conversations has.
 - **Only the first time is in the record.** When somebody opens an old conversation, they see its pages again, and there is no new line. If they use the same conversation for longer than the record lives, the first line is gone.
 - **Commands are not in the record as a person**, only as "a command or the worker". Some things are not in it at all: reading with `handbook ask` or `handbook search`, reading directly in the database, and files that somebody changes directly in the handbook folder.
@@ -194,4 +196,4 @@ The server also wrote the name of every uploaded document. Now it does not: the 
 2. Set `KEEP_CONVERSATIONS_DAYS=1`, start the server and the worker again, and open **Your data**. What changed on the page? What does the worker say tomorrow?
 3. Download your data, open the file with an editor, and look for something that you did not expect.
 
-**Next:** in lesson 19, the assistant does something for the first time: it writes a ticket for the IT team, but only after the person has said yes.
+**Next:** in [lesson 19](../19_taking_actions/README.md), the assistant does something for the first time: it writes a ticket for the IT team, but only after the person has said yes.
