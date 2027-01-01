@@ -22,6 +22,7 @@ Run the same checks as GitHub. The tests of the pages need Chrome or Edge. The l
 uv run ruff format .
 uv run ruff check .
 uv run mypy
+uv audit --locked --preview-features audit-command
 uv run pytest
 uv run python -m unittest discover -s lessons/01_tiny_rag
 uv run handbook ingest
@@ -30,17 +31,54 @@ uv run handbook evaluate --check
 
 The tests create their own database and remove it, so they never touch your stored handbook.
 
-**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0011 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0013 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+
+**Only add to the tables.** After a bad release, people go back to the version before, and that program must work with your new tables. So do not remove or rename anything, do not change the type of a column, and give a new column that must not be empty a `DEFAULT`. Is something no longer needed? First release a version that does not use it. Remove it in the version after that. `tests/test_releases.py` accepts only what is harmless. Is your change right anyway? Then add it to `CHECKED_BY_HAND` there, with the reason.
 
 **A new table?** The server and the worker cannot use it on a server until it has a line in `database_accounts.py`. Also run each new command on it in `tests/test_database_accounts.py`, with these accounts.
 
 **Changing `Dockerfile` or something in `deploy/`?** Run `uv run pytest deploy --no-cov`. It starts the whole installation, takes about five minutes, and needs the ports 80 and 443. GitHub does it too.
+
+**The scan has found something?** Take the newer version of the package or image. In our proxy, a package is changed in `deploy/proxy/go.mod`. If there is no repair for a Python package, and the problem does not concern us, add it with the reason to `ignore-until-fixed` in `pyproject.toml`. As soon as there is a repair, the check fails again. You can scan the images on your own computer too:
+
+```
+docker build --tag handbook-assistant .
+docker build --tag handbook-proxy deploy/proxy
+sh deploy/scan.sh handbook-assistant handbook-proxy
+```
 
 **Changing an alert?** Test the rules with invented numbers, like GitHub does. The command is in [lesson 21](lessons/21_monitoring_and_feedback/README.md#alerts).
 
 **Changing a reader, how texts are cut, or which words are stored?** Raise `PREPARATION_VERSION` in `ingestion.py`. Otherwise `ingest` sees that the files are the same, and keeps the old pieces.
 
 If you changed the search, the prompt or a model, also measure the answers, and include the score before and after. Run `uv run handbook evaluate --answers`, and for follow-up questions `uv run handbook evaluate --follow-ups`, for tickets and leave `uv run handbook evaluate --requests`, or let GitHub do it: push your branch to your copy of the project, open **Actions**, choose **Answer quality** and start it for your branch.
+
+## Make a release
+
+Only for people who may push tags to this project. The number has three parts: raise the last one for a repair, and the middle one for something new.
+
+1. Write the new number into `pyproject.toml` and twice into `deploy/compose.yaml`, run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that the three numbers are the same.
+2. **Rehearse it.** A tag with `-rc.1` does everything, but GitHub marks the result as a trial:
+
+```
+git tag v0.24.0-rc.1
+git push origin v0.24.0-rc.1
+```
+
+3. **Release it,** from the newest code on `main`:
+
+```
+git switch main
+git pull
+git tag v0.24.0
+git push origin v0.24.0
+```
+
+`release.yml` runs all checks, builds the images once, uses and attacks the whole installation, scans them, and only then publishes and signs them. If something fails before that, nothing is published. If it stops in the middle of publishing, choose **Re-run failed jobs** on the page of the run, within seven days. Never move a tag, and never use a number twice: whoever has installed a version must be able to trust its name. Repair the problem, and take the next number.
+
+Never use a rehearsal with a real database. Its tables may be different from those of the release.
+
+The first time, GitHub keeps new images private. The owner of the project opens both under **Packages** and makes them public. This cannot be undone.
 
 ## What we expect
 

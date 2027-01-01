@@ -1,10 +1,10 @@
 # Install the assistant for a company
 
-This page is for the person who runs the server. [Lesson 23](../lessons/23_docker_and_deployment/README.md) explains why everything is built this way.
+This page is for the person who runs the server. [Lesson 23](../lessons/23_docker_and_deployment/README.md) explains why everything is built this way, and [lesson 24](../lessons/24_safe_releases/README.md) how a version is made.
 
 At the end, your colleagues open `https://handbook.example.com`, sign in with their normal account, and ask. Everything runs on one server, in containers.
 
-> **Is it ready?** Not quite. Regular backups ([lesson 25](../README.md#lessons)) and measured limits (lesson 26) are still missing, and also the scan for known weaknesses (lesson 24). The [production standard](PRODUCTION_STANDARD.md) shows the rest. Use it to try the installation, with documents that are not confidential.
+> **Is it ready?** Not quite. Regular backups ([lesson 25](../README.md#lessons)) and measured limits (lesson 26) are still missing. The [production standard](PRODUCTION_STANDARD.md) shows the rest. Use it to try the installation, with documents that are not confidential.
 
 ## Try it on your own computer first
 
@@ -41,9 +41,11 @@ Do all of this in the folder `deploy` of the project.
 ```
 git clone https://github.com/skeleteonviper/rag-zero-to-production
 cd rag-zero-to-production
-git switch --detach lesson-23
+git switch --detach v0.24.0
 cd deploy
 ```
+
+`v0.24.0` is a release. The [list of releases](https://github.com/skeleteonviper/rag-zero-to-production/releases) shows if there is a newer one.
 
 **2. Write the settings.** Open both files and follow their comments:
 
@@ -79,11 +81,11 @@ The programs have the account number 10001. They may store what people upload, b
 **5. Start it:**
 
 ```
-docker compose up --detach --build --wait
+docker compose up --detach --wait
 docker compose run --rm admin ingest
 ```
 
-The first command builds the program, creates the database, its tables and its accounts, and waits until the programs run. The certificate can take a minute more. The second command prepares your documents. Later, the worker does this by itself with everything that people upload.
+The first command downloads the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The second command prepares your documents. Later, the worker does this by itself with everything that people upload.
 
 **6. Check it.** `https://handbook.example.com/health/ready` must say `"status":"ready"`. Then sign in, ask a question whose answer you know, and sign in as somebody who may **not** read a certain document. Is it missing from their list?
 
@@ -109,6 +111,13 @@ From now on, the command `ollama` needs the address too:
 OLLAMA_HOST=172.17.0.1:11434 ollama pull qwen3.5:4b
 OLLAMA_HOST=172.17.0.1:11434 ollama pull embeddinggemma-2:270m
 ```
+
+`ollama list` shows a short checksum for each model, under "ID". These are the two that we have tested with. Another one is not dangerous by itself, but it is another model, so its answers may be different:
+
+| Model | ID |
+|---|---|
+| `qwen3.5:4b` | `d8b0f5e9760c` |
+| `embeddinggemma-2:270m` | `c21dd30c1e38` |
 
 ### A server that the internet cannot reach
 
@@ -168,31 +177,51 @@ docker compose up --detach --wait --force-recreate
 (umask 077; docker compose exec -T database pg_dump --username handbook --format custom handbook > before-update.dump)
 ```
 
-**2. Read what has changed:** the guide of the new lesson, and the differences in the settings. If there is a new setting or a new secret, add it now.
+**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.24.0` is the version that you have, and `v0.25.0` the new one. Do you still have `lesson-23`? Then write `lesson-23` and `v0.24.0`.
 
 ```
 git fetch --tags
-git diff lesson-23 lesson-24 -- ../.env.example .env.example settings.env.example compose.yaml
+git diff v0.24.0 v0.25.0 -- ../.env.example .env.example settings.env.example compose.yaml
 ```
 
 **3. Update.** Docker does not notice a changed file by itself, so `--force-recreate` starts everything anew:
 
 ```
-git switch --detach lesson-24
-docker compose up --detach --build --wait --force-recreate
+git switch --detach v0.25.0
+docker compose up --detach --wait --force-recreate
+docker compose run --rm admin ingest
 ```
 
-The tables are updated before the new program starts. People see a short message for some seconds, and stay signed in.
+The tables are updated before the new program starts. People see a short message for some seconds, and stay signed in. `ingest` does something only if the new version prepares documents in another way.
 
-**The way back,** if the new version does not work. The database is then as it was at the time of the copy. Everything since then is lost, also what you did yourself: whoever you have blocked since then can get in again, so block them once more before the last command, with `docker compose run --rm admin block USER-ID`. Conversations that were deleted since then are back too.
+**Who has made this image?** Each image has a signature that says from which code our release workflow has built it. With the [command of GitHub](https://cli.github.com), you can check it before you update. Do the same with `proxy`:
+
+```
+gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.25.0 --repo skeleteonviper/rag-zero-to-production
+```
+
+### The way back
+
+**The new version does not work well.** Go back to the version before. Nothing is lost: conversations, documents, blocked people and everything since the update stay.
+
+```
+git switch --detach v0.24.0
+docker compose up --detach --wait --force-recreate
+docker compose run --rm admin ingest
+```
+
+If the new version has changed the tables, `docker compose logs prepare` says "The database is newer than this program". That is right. An update only adds something to the tables, so the program before works with them too. **Go back only one version.** What is no longer needed may be removed one version later.
+
+Back to `lesson-23` is a little different. There are no images of it to download, so build it: add `--build` to the second command. This works from `v0.24.0`, which has the same tables. `lesson-23` does not start with newer tables, so from a later version you would need the copy.
+
+**The data itself is damaged.** Only then take the copy from step 1. The database is then as it was at that time. Everything since then is lost, also what you did yourself: whoever you have blocked since then can get in again, so block them once more before the last command, with `docker compose run --rm admin block USER-ID`. Conversations that were deleted since then are back too.
 
 ```
 docker compose stop server worker
 docker compose exec -T database dropdb --username handbook --force handbook
 docker compose exec -T database createdb --username handbook handbook
 docker compose exec -T database pg_restore --username handbook --dbname handbook --exit-on-error < before-update.dump
-git switch --detach lesson-23
-docker compose build
+git switch --detach v0.24.0
 docker compose run --rm admin ingest
 docker compose up --detach --wait --force-recreate
 ```
@@ -217,9 +246,16 @@ As long as it is open, Grafana is at http://127.0.0.1:3000, Prometheus at http:/
 
 ## Good to know
 
+- **You have changed the code?** Build your own images, with their own names. Then remove the `#` before `ASSISTANT_IMAGE` and `PROXY_IMAGE` in `.env`, and start as usual. Build them again after each update, and after going back:
+
+  ```
+  docker build --tag handbook-assistant ..
+  docker build --tag handbook-proxy proxy
+  ```
+
 - **Docker opens its ports past the firewall `ufw`.** Here this concerns only 80 and 443, because nothing else has a port to the outside.
 - **"Run alembic upgrade head"** in a message means, on a server: `docker compose up --detach --wait`. The step `prepare` does it.
 - **When something does not start,** `docker compose ps --all` shows which one, and `docker compose logs prepare` or another name shows why. If Docker cannot create the network `front`, IPv6 is probably switched off on this server. Then remove `enable_ipv6` from `compose.yaml`.
 - **The server and the worker can reach the internet,** because the models and the login service may be there. A firewall that allows only these addresses makes it harder for an attacker to send something out.
-- **Another local reranker** must be inside the image. Write `RERANKER_NAME=BAAI/bge-reranker-v2-m3-int8` into `settings.env`, and add the line `ENV RERANKER_NAME=BAAI/bge-reranker-v2-m3-int8` to the `Dockerfile`, directly above `RUN .venv/bin/python -c`. Then build again. We have not tried this. The model is larger (570 MB), so the server probably needs a higher `mem_limit` than `1g`.
+- **Another local reranker** must be inside the image. Write `RERANKER_NAME=BAAI/bge-reranker-v2-m3-int8` into `settings.env`, and add the line `ENV RERANKER_NAME=BAAI/bge-reranker-v2-m3-int8` to the `Dockerfile`, directly above `RUN .venv/bin/python -c`. Then build and use your own image, as described above. We have not tried this. The model is larger (570 MB), so the server probably needs a higher `mem_limit` than `1g`.
 - **A database on another server** needs changes in `compose.yaml` that we have not tried: the address, the encryption, and a network with a way out for `prepare`.

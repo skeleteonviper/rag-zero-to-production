@@ -1,6 +1,6 @@
 # Runs the assistant on a server, for a whole company. docs/DEPLOYMENT.md explains each step.
 #
-#   docker compose up --detach --build --wait
+#   docker compose up --detach --wait
 #
 # On your own computer, try it first with compose.try.yaml.
 #
@@ -11,8 +11,9 @@ name: handbook
 
 # What all of our own containers have in common.
 x-ours: &ours
-  image: handbook-assistant
-  build: ..
+  # A release that has been tested and scanned. Its number belongs to this file, so the program and
+  # its installation always fit together. Nothing is built here: what runs on a server has been tested.
+  image: ${ASSISTANT_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.24.0}
   # Everything else is in this file, or in the folder "secrets".
   env_file: settings.env
   # The database and the program are on the same computer, in a network that nobody else is in. So
@@ -50,8 +51,7 @@ services:
   # connections that are far too slow.
   proxy:
     <<: *careful
-    image: handbook-proxy
-    build: proxy
+    image: ${PROXY_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/proxy:0.24.0}
     environment:
       HANDBOOK_ADDRESS: ${HANDBOOK_ADDRESS:?Write the address of your assistant into deploy/.env}
       CERTIFICATE: ${CERTIFICATE:-}

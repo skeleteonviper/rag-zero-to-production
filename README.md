@@ -169,7 +169,7 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 21 | [Monitoring and feedback](lessons/21_monitoring_and_feedback/README.md) | You cannot see what is wrong, slow or unhelpful | Done |
 | 22 | [Reliability and caching](lessons/22_reliability_and_caching/README.md) | The model is slow or down | Done |
 | 23 | [Docker and deployment](lessons/23_docker_and_deployment/README.md) | It only runs on your machine | Done |
-| 24 | Safe releases | A bad change or unsafe package reaches users | |
+| 24 | [Safe releases](lessons/24_safe_releases/README.md) | A bad change or unsafe package reaches users | Done |
 | 25 | Backups and incident guide | Something breaks and nobody knows what to do | |
 | 26 | Load test and launch review | You do not know its limits | |
 

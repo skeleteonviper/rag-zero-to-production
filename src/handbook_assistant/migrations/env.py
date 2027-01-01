@@ -1,6 +1,7 @@
 """Alembic runs this file to connect to the database and apply the changes in "versions"."""
 
 import logging
+import re
 
 from alembic import context
 from alembic.util import CommandError
@@ -10,6 +11,8 @@ from sqlalchemy.pool import NullPool
 from handbook_assistant.database import connect
 from handbook_assistant.errors import HandbookAssistantError
 from handbook_assistant.settings import load_settings
+
+logger = logging.getLogger("alembic.runtime.migration")
 
 
 def run_migrations() -> None:
@@ -22,7 +25,28 @@ def run_migrations() -> None:
     with engine.connect() as connection:
         context.configure(connection=connection)
         with context.begin_transaction():
+            if newer := _newer_changes():
+                # Somebody went back to the version before this one. Our changes only ever add
+                # something, so this program works with the newer tables too.
+                logger.info(
+                    "The database is newer than this program: it does not know the change %s. "
+                    "Nothing was changed.",
+                    ", ".join(newer),
+                )
+                return
             context.run_migrations()
+
+
+def _newer_changes() -> list[str]:
+    """Return the last changes in the database, if they are newer than this program.
+
+    Their numbers count up. So a number that we do not know, but that is not higher than ours, is no
+    newer version: it comes from code that never became a release. Then Alembic stops with an error.
+    """
+    known = {script.revision for script in context.script.walk_revisions()}
+    stored = context.get_context().get_current_heads()
+    are_newer = all(re.fullmatch(r"\d{4}", one) and one > max(known) for one in stored)
+    return list(stored) if are_newer else []
 
 
 # Show which changes are applied.

@@ -16,6 +16,7 @@ import ssl
 import subprocess
 import threading
 import time
+import tomllib
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,6 +29,7 @@ DEPLOY = Path(__file__).parents[1]
 HANDBOOK = "https://handbook.localhost"
 NAME = "handbook-test"  # so that it never touches a real installation or a trial
 OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
+RELEASES = "ghcr.io/skeleteonviper/rag-zero-to-production"
 MOST_REQUESTS = 100  # from one address in a minute
 
 # What somebody could try who has broken into the server.
@@ -472,6 +474,36 @@ def test_the_way_back_after_an_update(installation: Installation, browser: Brows
     assert "[]" in installation.python("server", READ_ALL)
 
 
+def test_an_older_version_works_with_a_newer_database(
+    installation: Installation, browser: Browser
+) -> None:
+    """After a bad update, people go back to the version before. Their data must stay.
+
+    We play a newer version: it has added a table and a column, and remembers a change that this
+    program does not know.
+    """
+    query = ("exec", "-T", "database", "psql", "--username", "handbook", "--quiet")
+    known = installation.compose(
+        *query, "--tuples-only", "--command", "SELECT version_num FROM alembic_version"
+    ).strip()
+    newer = """
+        CREATE TABLE later (id int); ALTER TABLE exchanges ADD COLUMN mood text;
+        UPDATE alembic_version SET version_num = '9999'
+    """
+    installation.compose(*query, "--command", newer)
+    try:
+        installation.compose("up", "--detach", "--wait", "--force-recreate")
+        assert "The database is newer than this program" in installation.compose("logs", "prepare")
+        assert ask(browser("ben"))["outcome"] == "answered"
+    finally:
+        installation.compose(
+            *query,
+            "--command",
+            "DROP TABLE later; ALTER TABLE exchanges DROP COLUMN mood;"  # noqa: S608 - our number
+            f"UPDATE alembic_version SET version_num = '{known}'",
+        )
+
+
 def test_the_command_for_administrators(installation: Installation) -> None:
     assert "ben@example.com" in installation.compose("run", "--rm", "admin", "users")
 
@@ -481,12 +513,18 @@ def test_the_trial_uses_the_same_versions_as_development() -> None:
     versions: dict[str, set[str]] = {}
     for file in ("compose.yaml", "deploy/compose.yaml", "deploy/compose.try.yaml"):
         text = (DEPLOY.parent / file).read_text(encoding="utf-8")
-        for name, version in re.findall(r"image: ([^\s:]+):(\S+)", text):
+        for name, version in re.findall(r"image: (?:\$\{\w+:-)?([^\s:]+):([^\s}]+)", text):
             versions.setdefault(name, set()).add(version)
     assert {name: len(found) for name, found in versions.items()} == {
         "ghcr.io/dexidp/dex": 1,
         "pgvector/pgvector": 1,
+        f"{RELEASES}/assistant": 1,
+        f"{RELEASES}/proxy": 1,
     }
+    # The installation uses the release that it belongs to.
+    project = tomllib.loads((DEPLOY.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    ours = versions[f"{RELEASES}/assistant"] | versions[f"{RELEASES}/proxy"]
+    assert ours == {project["project"]["version"]}
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker")

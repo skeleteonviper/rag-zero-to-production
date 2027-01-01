@@ -1,0 +1,44 @@
+# Looks for known problems in the packages and programs that we use. New ones are found every day, also
+# in code that has not changed. So this runs every night too, and GitHub writes to us when it fails.
+name: Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      # Also the tools for developers: they run on our computers, next to our keys.
+      - name: Does a Python package have a known problem?
+        run: uv audit --locked --preview-features audit-command
+      - name: Build our images
+        run: |
+          docker build --tag handbook-assistant .
+          docker build --tag handbook-proxy deploy/proxy
+      # These three are what runs on a server. The others are only for monitoring and trying.
+      - name: Does a program in the images have a known problem?
+        if: always()
+        run: |
+          cd deploy
+          database=$(docker compose --env-file try/env --file compose.yaml --file compose.try.yaml \
+            config --images database)
+          cd ..
+          docker pull --quiet "$database"
+          sh deploy/scan.sh handbook-assistant handbook-proxy "$database"

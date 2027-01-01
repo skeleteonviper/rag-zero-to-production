@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.23.0"
+version = "0.24.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -52,6 +52,13 @@ build-backend = "uv_build"
 [tool.alembic]
 # Where the numbered database changes are. "uv run alembic upgrade head" applies them.
 script_location = "%(here)s/src/handbook_assistant/migrations"
+
+[tool.uv.audit]
+# Known problems that do not concern us, with the reason. As soon as there is a repair, the check
+# fails again, and we take it.
+ignore-until-fixed = [
+    "GHSA-rr9w-vmjp-9cg9", # Pillow: only in ImageMath, which neither we nor pdfplumber use
+]
 
 # --- Checks -----------------------------------------------------------------
 

@@ -22,3 +22,6 @@ dist/
 
 # The reranker model, downloaded by the application
 .models/
+
+# What deploy/scan.sh leaves behind when somebody stops it
+scan.*/

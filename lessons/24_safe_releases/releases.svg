@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 330" role="img" aria-labelledby="title desc">
+  <title id="title">How a version reaches the server, and the way back</title>
+  <desc id="desc">
+    A tag starts the release. The images are built once. The same images are tested, scanned, published
+    and signed. The server downloads them. If the new version is bad, the version before starts again,
+    and the database stays as it is.
+  </desc>
+  <style>
+    text   { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+             font-size: 21px; font-weight: 600; fill: #1f2937; text-anchor: middle; }
+    .small { font-size: 16px; font-weight: 400; }
+    .panel { fill: #e8ecfb; stroke: #3949ab; stroke-width: 2; }
+    .box   { fill: #ffffff; stroke: #3949ab; stroke-width: 2; }
+    .out   { fill: #f3f4f6; stroke: #6b7280; stroke-width: 2; }
+    .data  { fill: #ffe9b8; stroke: #a85a08; stroke-width: 2.5; }
+    .arrow { fill: none; stroke: #3949ab; stroke-width: 3.5; marker-end: url(#head); }
+    .back  { fill: none; stroke: #a85a08; stroke-width: 3.5; marker-end: url(#back); }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#3949ab" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+    <marker id="back" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#a85a08" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+  </defs>
+  <rect width="850" height="330" fill="#ffffff"/>
+
+  <rect class="panel" x="170" y="10" width="665" height="130" rx="14"/>
+  <text x="502" y="38">GitHub: always the same images</text>
+  <rect class="out" x="15" y="52" width="115" height="72" rx="10"/>
+  <text x="72" y="84">Tag</text><text class="small" x="72" y="108">v0.24.0</text>
+  <rect class="box" x="190" y="52" width="130" height="72" rx="10"/>
+  <text x="255" y="84">Build</text><text class="small" x="255" y="108">only once</text>
+  <rect class="box" x="360" y="52" width="130" height="72" rx="10"/>
+  <text x="425" y="84">Test</text><text class="small" x="425" y="108">use and attack</text>
+  <rect class="box" x="530" y="52" width="130" height="72" rx="10"/>
+  <text x="595" y="84">Scan</text><text class="small" x="595" y="108">known problems</text>
+  <rect class="box" x="700" y="52" width="120" height="72" rx="10"/>
+  <text x="760" y="84">Publish</text><text class="small" x="760" y="108">and sign</text>
+  <path class="arrow" d="M130 88 H190"/><path class="arrow" d="M320 88 H360"/>
+  <path class="arrow" d="M490 88 H530"/><path class="arrow" d="M660 88 H700"/>
+
+  <rect class="panel" x="170" y="190" width="665" height="130" rx="14"/>
+  <text x="250" y="262">Your server</text>
+  <rect class="data" x="355" y="219" width="135" height="72" rx="10"/>
+  <text x="422" y="251">database</text><text class="small" x="422" y="275">stays as it is</text>
+  <rect class="box" x="530" y="219" width="110" height="72" rx="10"/>
+  <text x="585" y="251">0.24.0</text><text class="small" x="585" y="275">before</text>
+  <rect class="box" x="710" y="219" width="110" height="72" rx="10"/>
+  <text x="765" y="251">0.25.0</text><text class="small" x="765" y="275">new</text>
+  <path class="arrow" d="M765 124 V219"/><text class="small" x="715" y="170">download</text>
+  <path class="arrow" d="M640 240 H710"/><text class="small" x="675" y="230">update</text>
+  <path class="back" d="M710 272 H640"/><text class="small" x="675" y="298">way back</text>
+  <path class="arrow" d="M530 255 H490"/>
+</svg>

@@ -32,6 +32,21 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # A new Python must fit our packages, so we change it by hand, together with the tests.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # The packages in our own build of the proxy
+  - package-ecosystem: gomod
+    directory: /deploy/proxy
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      proxy:
+        patterns: ["*"]
 
   # The tools used in .github/workflows
   - package-ecosystem: github-actions
