@@ -87,7 +87,7 @@ async function show() {
       ...(kept.backup_days
         ? [
             "Backups, in case something breaks: they are encrypted, and only used to bring the " +
-              "assistant back. What was deleted stays in them for at most " +
+              "assistant back. What was deleted normally leaves them after " +
               `${days(kept.backup_days)}.`,
           ]
         : []),

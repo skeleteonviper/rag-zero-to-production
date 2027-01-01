@@ -24,7 +24,7 @@ The trial makes no backups by itself. To see one, begin with the same words as a
 To remove it, with everything it has stored:
 
 ```
-docker compose --env-file try/env --file compose.yaml --file compose.try.yaml down --volumes
+docker compose --env-file try/env --file compose.yaml --file compose.try.yaml --profile admin down --volumes
 ```
 
 ## What you need
@@ -96,7 +96,7 @@ docker compose up --detach --wait
 docker compose run --rm admin ingest
 ```
 
-The first command prepares the folder for the backups. You need it only once. The second one downloads the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The third command prepares your documents. Later, the worker does this by itself with everything that people upload.
+The first command prepares the folder for the backups. You need it only once. Together, the first two download the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The third command prepares your documents. Later, the worker does this by itself with everything that people upload.
 
 **6. Check it.** `https://handbook.example.com/health/ready` must say `"status":"ready"`. Then sign in, ask a question whose answer you know, and sign in as somebody who may **not** read a certain document. Is it missing from their list? Last, `docker compose logs backup` must say `Backup made and tested`.
 
@@ -184,16 +184,16 @@ docker compose up --detach --wait --force-recreate
 
 ## Backups
 
-Once a day, at 02:30 UTC, the program `backup` stores the database and the folder with the handbook in `backups`. They are encrypted. And it does not only hope that they work: each time, it reads the new backup back, builds a whole database from it, and compares how many rows each table has. Only then it says `Backup made and tested`. If it does not work, the container becomes "unhealthy", and the [alert](INCIDENTS.md#backupmissing) `BackupMissing` comes.
+Once a day, at 02:30 UTC, the program `backup` stores the database and the folder with the handbook in `backups`. They are encrypted. And it does not only hope that they work: each time, it reads the new backup back, builds a whole database from it, and compares how many rows each table has. Only then it says `Backup made and tested`. If it does not work, the container becomes "unhealthy", and after 26 hours without a good backup there is the [alert](INCIDENTS.md#backupmissing) `BackupMissing`. **You see alerts only with the [monitoring](#watch-it), and nobody sends you a message until you connect a program such as Alertmanager.** Until then, look at `docker compose ps` every day.
 
 **A backup on the same disk is not enough.** If the disk breaks, both are gone. And whoever breaks into the server can delete both. So do one of these, better both:
 
 - Set `BACKUP_FOLDER` in `.env` to a folder on another disk or a network drive. If it is missing one day, nothing is written, and you get the alert.
-- Let **another computer fetch** the folder every day, for example with `rsync` or the backup program of your company. It is encrypted, so this computer learns nothing. And it must keep older copies: otherwise it fetches the damage too. Somebody who breaks into this server cannot reach those.
+- Let **another computer fetch** the folder every day, for example with `rsync` or the backup program of your company. It is encrypted, so this computer learns nothing. Only the account 10001 and the administrator can read the folder, so the copy needs `sudo` here. Do not let it run at the same time as the backup. And it must keep older copies for a few days, otherwise it fetches the damage too. Not for longer, because each day adds to the time that deleted data stays somewhere. Somebody who breaks into this server cannot reach those copies.
 
 The program itself cannot send anything away. It may read everything, so it has no way to the internet.
 
-**How much can you lose?** What happened since the last backup, so at most about one day, and 30 days of backups are kept. `BACKUP_TIME` and `KEEP_BACKUPS_DAYS` in `.env` change this. What people delete stays in the backups until then, and the page "Your data" tells them so. If a day is too much for you, PostgreSQL can also store every single change, with a tool such as [pgBackRest](https://pgbackrest.org). We have not built this.
+**How much can you lose?** What happened since the last backup, so at most about one day, and 30 days of backups are kept. `BACKUP_TIME` and `KEEP_BACKUPS_DAYS` in `.env` change this. What people delete stays in the backups until then, and the page "Your data" tells them so. Old backups go only after a new one works, so look after the alert. If you turn the backups off, delete the folder yourself. If a day is too much for you, PostgreSQL can also store every single change, with a tool such as [pgBackRest](https://pgbackrest.org). We have not built this.
 
 **Not in a backup:** the settings, the secrets, the certificate (Caddy gets a new one), and the numbers of the monitoring.
 
@@ -261,12 +261,24 @@ This version had no backups of its own. So make a simple copy first. It is not e
 (umask 077; docker compose exec -T database pg_dump --username handbook --format custom handbook > before-update.dump)
 ```
 
-Then follow the update as described. Only before you start the new version, after `git switch`, create what it needs:
+Then follow the update as described, but write `v0.24.0` and `v0.25.0` wherever it says `v0.25.0` and `v0.26.0`. Only before you start the new version, after `git switch`, create what it needs:
 
 ```
 for name in database_backup_password backup_password; do openssl rand -hex 32 > secrets/$name; chmod 644 secrets/$name; done
 sudo install --directory --owner 10001 --group 10001 --mode 700 backups restored
 docker compose run --rm backup create
+```
+
+Going back works as [above](#the-way-back), and needs no copy. Only if the data itself was damaged, use the copy. Everything since then is lost, and [step 5 of a restore](INCIDENTS.md#bring-a-backup-back) is necessary here too, before the last command:
+
+```
+docker compose stop server worker backup
+docker compose exec -T database dropdb --username handbook --force handbook
+docker compose exec -T database createdb --username handbook handbook
+docker compose exec -T database pg_restore --username handbook --dbname handbook --exit-on-error < before-update.dump
+git switch --detach v0.24.0
+docker compose run --rm admin ingest
+docker compose up --detach --wait --force-recreate
 ```
 
 ## Watch it

@@ -2,8 +2,8 @@
   <title id="title">A backup counts only after a test</title>
   <desc id="desc">
     Once a day, the database and the handbook are stored, encrypted, in a folder. Then the backup is
-    read again, a whole database is built from it, and the rows are compared. Only then the time is
-    written down. Another computer fetches a copy of the folder.
+    read again, a whole database is built from it, and the number of rows is compared. Only then the
+    time is written down. Let another computer fetch a copy of the folder.
   </desc>
   <style>
     text   { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -41,7 +41,7 @@
   <rect class="box" x="300" y="248" width="290" height="110" rx="10"/>
   <text x="445" y="284">The test</text>
   <text class="small" x="445" y="312">build a whole new database,</text>
-  <text class="small" x="445" y="336">and compare all rows</text>
+  <text class="small" x="445" y="336">and count all rows</text>
   <path class="arrow" d="M445 185 L445 245"/>
   <text class="small" x="510" y="222">read it back</text>
 
@@ -52,5 +52,5 @@
   <rect class="out" x="680" y="96" width="155" height="92" rx="14"/>
   <text x="757" y="130">Another</text><text x="757" y="156">computer</text>
   <path class="arrow" d="M592 142 L677 142"/>
-  <text class="small" x="757" y="214">fetches a copy</text>
+  <text class="small" x="757" y="214">should fetch a copy</text>
 </svg>

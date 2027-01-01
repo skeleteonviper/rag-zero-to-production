@@ -26,18 +26,22 @@ All commands run in the folder `deploy` on the server, as in [Deployment](DEPLOY
    docker compose stop proxy
    ```
 
+   **Careful:** `docker compose up` opens the door again. Until it is safe, name only what you need, for example `docker compose up --detach --wait server worker`.
+
 3. **Save the log,** before you start anything again. A new container begins with an empty one:
 
    ```
-   (umask 077; docker compose logs --no-color --timestamps > ../incident.log)
+   (umask 077; docker compose logs --no-color --timestamps > ../incident-$(date +%Y%m%d-%H%M%S).log)
    ```
 
 4. **Look.** What does not run, and what does the server say about itself?
 
    ```
    docker compose ps --all
-   docker compose exec server python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:8000/health/ready').read())"
+   docker compose exec server python -c "import http.client as c; s = c.HTTPConnection('127.0.0.1', 8000); s.request('GET', '/health/ready'); print(s.getresponse().read().decode())"
    ```
+
+   If the second command ends with an error, the server does not run: [ServerDown](#serverdown).
 
 5. **What has changed?** Most problems come right after a change: an update, a setting, a rule in `access.toml`, a new model, a certificate that has ended. If it was an update, [go back](DEPLOYMENT.md#the-way-back) first and search for the reason later.
 6. **Tell people** what does not work, and when you will write again. Do this also when you know nothing new.
@@ -58,7 +62,7 @@ All commands run in the folder `deploy` on the server, as in [Deployment](DEPLOY
 
 ## The alerts
 
-Each [alert](../monitoring/alerts.yml) leads to one of these parts.
+Each [alert](../monitoring/alerts.yml) leads to one of these parts. There are alerts only if you have [turned the monitoring on](DEPLOYMENT.md#watch-it), and they reach your phone only if you have connected a program for messages.
 
 ### ServerDown
 
@@ -103,7 +107,7 @@ All places are taken, so the server refuses questions.
 
 One of ten answers takes the model very long.
 
-- In Jaeger, open some slow requests. Which step needs the time? With Ollama, `ollama ps` says if the model runs on the graphics card or on the processor.
+- In Jaeger, open some slow requests. Which step needs the time? With Ollama on this server, `OLLAMA_HOST=172.17.0.1:11434 ollama ps` says if the model runs on the graphics card or on the processor.
 - Does something else use this computer, such as a backup or an update?
 
 ### SignInsFail
@@ -146,8 +150,21 @@ For more than a day, there was no backup that works. People notice nothing. But 
 
 - `docker compose logs --tail 30 backup` says why. Try again with `docker compose exec backup backup now`.
 - "Is the right disk connected?": the disk or the network drive with the backups is missing.
-- "No space left": make room, or lower `KEEP_BACKUPS_DAYS`.
-- "ciphertext verification failed" or "damaged": the disk has changed our files. Do not trust it any more. Take the copy from your other computer, or begin a new folder on another disk with `docker compose run --rm backup create`. Keep the old folder until the new one has a few days.
+- "No space left": the disk with the backups is full. Lower `KEEP_BACKUPS_DAYS` in `.env`, and then `docker compose run --rm backup clean` deletes the older ones now. Start again with `docker compose up --detach --wait`, so that the new number counts every day.
+- "Not enough room for the test": the disk of this server is nearly full. See [DiskNearlyFull](#disknearlyfull).
+- "ciphertext verification failed" or "damaged": the disk has changed our files. Do not trust it any more. Take the copy from your other computer, or begin a new folder on another disk. Keep the old one until the new one has a few days:
+
+  ```
+  sudo install --directory --owner 10001 --group 10001 --mode 700 /new/folder
+  ```
+
+  Write `BACKUP_FOLDER=/new/folder` into `.env`. Then:
+
+  ```
+  docker compose run --rm backup create
+  docker compose up --detach --wait
+  docker compose exec backup backup now
+  ```
 
 ### UnhelpfulAnswers
 
@@ -170,7 +187,7 @@ No program notices this. Only people do.
 
 1. Close the door: `docker compose stop proxy`.
 2. Correct the rule in `handbook/access.toml`, or take the document out of the folder. Then `docker compose run --rm admin ingest`, and check with `docker compose run --rm admin access`.
-3. Who has seen it? `docker compose run --rm admin audit` shows from which documents each person got pages, and when.
+3. Who has seen it? `docker compose run --rm admin audit --days 90 --most 10000` shows from which documents each person got pages, and when. Choose more days than the rule was wrong. Without these two numbers, you see only the last week.
 4. Open the door with `docker compose up --detach --wait`, and check with an account that must **not** see it.
 5. Are there personal data in it? See [Personal data](#personal-data-in-the-wrong-hands).
 
@@ -207,20 +224,25 @@ You lose what has happened since the backup, at most about a day. So do this onl
 docker compose stop server worker backup
 ```
 
-**2. Choose one.** The newest is the last line. Was the data damaged some days ago? Then take one from before.
+**2. Choose one.** The newest is the last line. Take only one with the tag `tested`. Was the data damaged some days ago? Then take one from before.
 
 ```
 docker compose run --rm restore list
 ```
 
-**3. Bring it back.** The first command takes the newest one. The second one takes another, with its number from the list:
+**3. Bring it back.** This takes the newest one that has passed its test:
 
 ```
 docker compose run --rm restore
+```
+
+Or **instead** this, with a number from the list:
+
+```
 docker compose run --rm restore restore 1a2b3c4d
 ```
 
-It builds a second database next to the old one, and changes their names only when everything is there. So if it fails, nothing has changed. The old one stays, with a name such as `handbook_before_20270101_093000`.
+It builds a second database next to the old one, and changes their names only when everything is there. So if it fails, nothing has changed. The old one stays, with a name that begins with `handbook_before_`. The last lines tell you the whole name. Here it is `handbook_before_20270101_093000`.
 
 **4. The documents.** The handbook of that time is in `restored/`, under the same name. Yours in `handbook/` is not touched. Compare them, and if yours is damaged, copy what you need, as the account of the programs:
 
@@ -242,12 +264,21 @@ docker compose run --rm admin forget USER-ID
 
 - `ingest` brings the documents and the rules of today into the search.
 - `block` everybody again who was blocked since that day.
-- `forget` everybody again whose data you have deleted since that day. They had a right to it. So always write such a wish down outside the assistant too.
+- `forget` everybody again whose data you have deleted since that day. They had a right to it.
 
-**6. Open the door.** Everybody must sign in again.
+Who were they? If the old database can still be read, its record knows. Use the name from step 3, and look for `blocked` and `deleted everything about`:
+
+```
+docker compose run --rm --env DATABASE_NAME=handbook_before_20270101_093000 admin audit --days 31 --most 10000
+```
+
+If not, only your own list can help. So always write such things down outside the assistant too.
+
+**6. Open the door.** Everybody must sign in again. Then make a new backup at once:
 
 ```
 docker compose up --detach --wait
+docker compose exec backup backup now
 ```
 
 **7. Clean up** when you are sure, at the latest after some days. The old database and the folder still have personal data in them:
@@ -261,9 +292,28 @@ sudo rm -r restored/handbook_before_20270101_093000
 
 You need three things from outside: a copy of the folder with the backups, the backup password, and your settings (`.env`, `settings.env` and the secrets).
 
-1. Follow [Deployment](DEPLOYMENT.md#install-it) on the new server with **the same version or a newer one**, up to step 4. Put your copy of the backups into `backups`, and the old password into `secrets/backup_password`. The other passwords can be new.
-2. Do **not** run `backup create`. The folder has its backups already.
-3. Go on here with step 2. In step 4, copy everything from `restored/`, and set the rights of the folder as in Deployment, step 4.
+1. Follow [Deployment](DEPLOYMENT.md#install-it) on the new server, with **the same version or a newer one**, and only steps 1 to 3. Use your own `.env` and `settings.env`, not the examples. The passwords can be new, but not `secrets/backup_password`: this must be the old one.
+2. Create the three folders, and put your copy of the backups into `backups`. Do **not** run `backup create`, because there are backups already:
+
+   ```
+   sudo install --directory --owner 10001 --group 10001 --mode 700 handbook backups restored
+   sudo cp --recursive /path/to/your/copy/. backups/
+   sudo chown --recursive 10001:10001 backups
+   ```
+
+3. Bring the newest one back. This also starts a new, empty database first:
+
+   ```
+   docker compose run --rm restore
+   ```
+
+4. The documents are in `restored/`, in a folder with the name that the last lines tell you. Copy them, and then set the rights of `handbook` with the four commands of Deployment, step 4:
+
+   ```
+   sudo cp --recursive restored/handbook_before_20270101_093000/. handbook/
+   ```
+
+5. Go on with [step 5 above](#bring-a-backup-back).
 
 ## After it
 

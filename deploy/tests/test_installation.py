@@ -597,6 +597,30 @@ def test_everything_is_lost_and_comes_back(installation: Installation, browser: 
     assert "/bosses/pay.md" in installation.compose(*look)
 
 
+def test_the_new_backup_works_but_an_old_one_is_damaged(installation: Installation) -> None:
+    """This must not count, or nobody would get an alert, and the disk would go on breaking."""
+    count = ("exec", "-T", "database", "psql", "--username", "handbook", "--tuples-only")
+    before = installation.compose(*count, "--command", "SELECT count(*) FROM backups")
+    old = f"/backups/snapshots/{'0' * 64}"
+    command = f"echo damaged > {old}; backup now; code=$?; rm {old}; exit $code"
+    result = installation.compose("exec", "-T", "backup", "bash", "-c", command, may_fail=True)
+    assert "Backup made and tested" not in result
+    after = installation.compose(*count, "--command", "SELECT count(*) FROM backups")
+    assert after == before
+
+
+def test_two_backups_at_once_wait_for_each_other(installation: Installation) -> None:
+    """Somebody makes one before an update, while the daily one is running."""
+    command = "backup now & backup now; code=$?; wait $! && exit $code"
+    result = installation.compose("exec", "-T", "backup", "bash", "-c", command)
+    assert "Another backup is running. Waiting for it" in result
+    assert result.count("Backup made and tested") == 2
+    # Nothing that everybody could read stays behind.
+    assert installation.compose("exec", "-T", "backup", "ls", "/work").split() == [
+        *("cache", "changed", "last", "lock", "rows", "rows-again"),
+    ]
+
+
 def test_a_damaged_backup_is_noticed(installation: Installation) -> None:
     """Some bytes change on the disk. Without the test, we would find out in an emergency."""
     damage = (
