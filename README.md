@@ -124,7 +124,7 @@ py -3.12 lessons/01_tiny_rag/tiny_rag.py "How many days of annual leave do I get
 
 On Mac or Linux, use `python3.12` instead of `py -3.12`.
 
-Prefer watching? Each lesson has a short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
+**Prefer watching?** [The film](https://skeleteonviper.github.io/rag-zero-to-production/film/) shows the whole course, from an empty computer to the last lesson, and nobody has to know how to code. It has a button for every lesson, and a short version for management. Each lesson also has its own short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
 
 ## How to follow the course
 
@@ -132,6 +132,7 @@ The application grows with every lesson, so the newest code is not the code of l
 
 | You want to | Do this |
 |---|---|
+| See everything once | Watch [the film](https://skeleteonviper.github.io/rag-zero-to-production/film/), or [read its words](film/README.md) |
 | Understand a lesson | Open its guide in the table below, or watch its video |
 | Build it yourself | Follow **Build it yourself** in the guide: which files to create or change, in which order, and how to test each step |
 | See a lesson's finished code | Open its snapshot, for example [`lesson-02`](https://github.com/skeleteonviper/rag-zero-to-production/tree/lesson-02), or run `git switch --detach lesson-02` |

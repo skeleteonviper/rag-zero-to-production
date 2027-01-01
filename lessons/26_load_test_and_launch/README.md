@@ -156,7 +156,7 @@ It prints one line with the results, for 20 people. [Here](../../docs/CAPACITY.m
 
 - **Everything was measured on one old laptop,** and the invented people were on the same one. A server gives other numbers, probably better ones. Measure yours.
 - **Invented people are too regular.** Real ones all come after the same e-mail, open ten tabs, and leave in the middle of an answer.
-- **Invented people are simpler than the real page.** They wait for the whole answer, and the page shows it word by word. And they never ask a second question in the same conversation, which needs the model twice.
+- **Invented people are simpler than the real page.** They wait for the whole answer. Real people already see the closest pages of the handbook before it. And they never ask a second question in the same conversation, which needs the model twice.
 - **We measured questions.** What happens when many people upload large files at the same moment, we have not measured.
 - **The pieces of the large handbook are invented.** So we know how fast the search is there, but not how good. With many similar pages, it is harder to find the right one.
 - **We do not know where more servers would help.** The assistant runs as one server. The places and some limits are counted in its memory, so two of them would each count for themselves.

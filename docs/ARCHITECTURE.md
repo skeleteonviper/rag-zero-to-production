@@ -135,6 +135,7 @@ prepare   runs before each start: new tables, then "handbook accounts". The only
 | `monitoring/` | Prometheus, Grafana and Jaeger: how to start them, their settings, the rules for alerts, and the tests of these rules. The application never uses this folder |
 | `deploy/` | Everything to run the assistant on a server, a trial of the same on your own computer (`compose.try.yaml`), what our own images of the proxy and the database are made of (`proxy/`, `database/`), the scan of the images (`scan.sh`), and the test of the whole installation. [Deployment](DEPLOYMENT.md) says how to use it |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
+| `film/` | The page that plays the film of the whole course, its captions and its text. The videos are files of the release `film-1`. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, the original of the travel policy PDF, and the measurement of the search (`load/`) |
 | `docs/` | Documents about the whole project |
 

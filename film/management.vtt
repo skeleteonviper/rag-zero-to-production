@@ -1,0 +1,232 @@
+WEBVTT
+
+00:00:00.250 --> 00:00:01.224
+This is Ben.
+
+00:00:01.224 --> 00:00:03.333
+Ben has a simple question.
+
+00:00:03.333 --> 00:00:05.605
+How much vacation do I have?
+
+00:00:05.605 --> 00:00:09.500
+The answer is somewhere in the company handbook.
+
+00:00:09.500 --> 00:00:10.311
+But where?
+
+00:00:10.911 --> 00:00:15.504
+Every day, people search for such answers, or they ask a colleague.
+
+00:00:15.504 --> 00:00:18.109
+We built an assistant that finds them.
+
+00:00:18.109 --> 00:00:23.251
+This short film shows what it can do, what it costs, and what it cannot do.
+
+00:00:24.101 --> 00:00:25.771
+This is the real page.
+
+00:00:25.771 --> 00:00:30.249
+Somebody asks for the days of annual leave, as in any chat.
+
+00:00:30.249 --> 00:00:33.589
+And the assistant answers: twenty-four days.
+
+00:00:34.189 --> 00:00:39.553
+And below it, you see the page of the handbook, where the answer comes from.
+
+00:00:39.553 --> 00:00:41.530
+So nobody has to believe it.
+
+00:00:41.530 --> 00:00:43.153
+Everybody can check it.
+
+00:00:44.003 --> 00:00:45.331
+How does it work?
+
+00:00:45.331 --> 00:00:48.065
+Think of an exam with an open book.
+
+00:00:48.065 --> 00:00:51.346
+The assistant does not answer from memory.
+
+00:00:51.346 --> 00:00:54.158
+First, it looks for the right pages.
+
+00:00:54.158 --> 00:00:55.720
+Then, it reads them.
+
+00:00:55.720 --> 00:00:58.142
+And then, it writes the answer.
+
+00:00:58.742 --> 00:01:04.014
+If the handbook says nothing, it should say: I could not find that in the handbook.
+
+00:01:04.014 --> 00:01:06.999
+An honest no is better than an invented answer.
+
+00:01:07.849 --> 00:01:08.965
+How good is it?
+
+00:01:08.965 --> 00:01:10.155
+We do not guess.
+
+00:01:10.155 --> 00:01:14.320
+We ask it questions, for which we know the right answer.
+
+00:01:14.320 --> 00:01:16.997
+It is the same as an exam at school.
+
+00:01:17.597 --> 00:01:19.997
+In our exam, with a small handbook,
+
+00:01:19.997 --> 00:01:24.935
+the right page was always among the first three: fifty-one of fifty-one.
+
+00:01:24.935 --> 00:01:29.941
+And fifty-nine of sixty-six answers were right, with a small, free model.
+
+00:01:30.541 --> 00:01:34.570
+With a stronger model, we expect fewer mistakes.
+
+00:01:34.570 --> 00:01:37.004
+But we say: measure it first.
+
+00:01:37.854 --> 00:01:38.691
+Is it safe?
+
+00:01:38.691 --> 00:01:40.137
+Everybody signs in.
+
+00:01:40.137 --> 00:01:45.161
+And everybody gets answers only from documents that they may read.
+
+00:01:45.161 --> 00:01:48.281
+Ben cannot ask his way into the salaries.
+
+00:01:48.881 --> 00:01:52.290
+Questions and answers are deleted after a fixed time.
+
+00:01:52.290 --> 00:01:57.308
+And everybody can see what is kept about them, and delete their conversations.
+
+00:01:57.908 --> 00:02:01.314
+There is one risk that nobody has fully solved yet.
+
+00:02:01.314 --> 00:02:05.322
+Somebody can hide an order in a document, to fool the model.
+
+00:02:05.322 --> 00:02:09.396
+We tried nineteen such attacks, and eight of them still work.
+
+00:02:09.396 --> 00:02:14.472
+So only chosen people may add documents, and the model can do nothing alone.
+
+00:02:15.322 --> 00:02:18.271
+The assistant also helps with real work.
+
+00:02:18.271 --> 00:02:22.769
+It prepares a ticket for the IT desk, or a request for leave.
+
+00:02:23.369 --> 00:02:25.551
+But it only fills in the form.
+
+00:02:25.551 --> 00:02:28.605
+A person reads it, and presses the button.
+
+00:02:28.605 --> 00:02:31.222
+And for leave, a manager must agree.
+
+00:02:31.222 --> 00:02:33.913
+Nobody can approve their own request.
+
+00:02:34.763 --> 00:02:36.015
+And in daily use?
+
+00:02:36.015 --> 00:02:40.434
+One page shows problems early, but somebody must look at it.
+
+00:02:40.434 --> 00:02:45.221
+And if the model fails, people still get the pages that fit best.
+
+00:02:45.821 --> 00:02:49.578
+Every new version is checked for known security problems.
+
+00:02:49.578 --> 00:02:53.204
+Going back to the old version took forty-eight seconds.
+
+00:02:53.204 --> 00:02:58.411
+And when we deleted our small test database, it was back in forty-four seconds.
+
+00:02:58.411 --> 00:03:00.059
+A large one takes longer.
+
+00:03:00.059 --> 00:03:04.805
+And you can lose the work of one day, because there is one backup a day.
+
+00:03:05.655 --> 00:03:06.916
+What does it cost?
+
+00:03:06.916 --> 00:03:09.437
+The programs on the server are free.
+
+00:03:09.437 --> 00:03:12.659
+You pay for a computer, or for a hosted model.
+
+00:03:12.659 --> 00:03:16.512
+And you need people who run it, and keep it up to date.
+
+00:03:16.512 --> 00:03:19.103
+And you are not tied to one provider.
+
+00:03:19.103 --> 00:03:21.695
+Changing the model is only a setting.
+
+00:03:22.295 --> 00:03:27.298
+One thing to plan: on our old laptop, one answer takes more than a minute.
+
+00:03:27.298 --> 00:03:31.827
+For a whole company, you need a strong computer, or a hosted model.
+
+00:03:31.827 --> 00:03:36.897
+But then its provider receives the questions, and pieces of your documents.
+
+00:03:37.747 --> 00:03:39.007
+So, is it ready?
+
+00:03:39.007 --> 00:03:41.213
+To learn and to try it: yes.
+
+00:03:41.213 --> 00:03:46.490
+For a trial with a small group, and without confidential documents:
+
+00:03:46.490 --> 00:03:50.507
+yes, after a short list, which names who does what.
+
+00:03:51.107 --> 00:03:55.300
+For the whole company, with confidential documents: not yet.
+
+00:03:55.300 --> 00:03:59.632
+First, for example, security people from outside must test it,
+
+00:03:59.632 --> 00:04:02.147
+and data protection must look at it.
+
+00:04:02.147 --> 00:04:05.711
+We have written down every open point that we know.
+
+00:04:06.561 --> 00:04:08.146
+Our advice is simple.
+
+00:04:08.146 --> 00:04:11.542
+Start with one small group, and one handbook.
+
+00:04:11.542 --> 00:04:14.862
+Measure the answers with your own questions.
+
+00:04:14.862 --> 00:04:18.635
+And then, decide with numbers, and not with hopes.
+
+00:04:18.635 --> 00:04:20.371
+Thank you for watching.

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG from zero to production: the film</title>
+<!--
+  The page that plays the film. GitHub itself has no player for videos, so GitHub Pages serves this
+  page. The videos are files of a release, because they are too large for the repository.
+-->
+<style>
+  body { margin: 0; background: #f6f4ee; color: #1b2435; font: 18px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 16px; }
+  h2 { font-size: 24px; margin: 40px 0 12px; }
+  video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #1b2435; }
+  a { color: #0b7a63; }
+  ol { list-style: none; margin: 0; padding: 0; columns: 2 380px; column-gap: 24px; }
+  li { break-inside: avoid; }
+  button { display: flex; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  button:hover { background: #e4efe9; }
+  button[aria-current] { background: #d2eadf; }
+  button:focus-visible { outline: 3px solid #0b7a63; }
+  button span { flex: 0 0 4.2em; color: #5b6475; font-variant-numeric: tabular-nums; }
+  .big { margin-top: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RAG from zero to production: the film</h1>
+  <!-- "metadata" loads only the length until someone presses play, which saves mobile data. -->
+  <video id="film" aria-label="The film" controls playsinline preload="metadata" poster="poster.png" width="1920" height="1080">
+    <source src="https://github.com/skeleteonviper/rag-zero-to-production/releases/download/film-1/film.webm" type="video/webm">
+    <track kind="captions" src="film.vtt" srclang="en" label="English" default>
+    Your browser cannot play this video. <a href="https://github.com/skeleteonviper/rag-zero-to-production/releases/download/film-1/film.webm">Download it</a> instead.
+  </video>
+  <p>54 minutes, with voice and captions. It starts with an empty computer and explains all 26 lessons. Nobody has to know how to code.</p>
+  <h2>Go to a lesson</h2>
+  <ol>
+    <li class="big"><button type="button" data-at="0.0"><span>0:00</span>Opening: one simple question</button></li>
+    <li class="big"><button type="button" data-at="17.1"><span>0:17</span>Setup: prepare your computer</button></li>
+    <li class="big"><button type="button" data-at="285.4"><span>4:45</span>Chapter 1: the first assistant</button></li>
+    <li><button type="button" data-at="295.0"><span>4:55</span>Lesson 1: Ask the handbook</button></li>
+    <li><button type="button" data-at="491.1"><span>8:11</span>Lesson 2: A proper project</button></li>
+    <li><button type="button" data-at="661.6"><span>11:02</span>Lesson 3: Measure it</button></li>
+    <li class="big"><button type="button" data-at="831.6"><span>13:52</span>Chapter 2: good answers</button></li>
+    <li><button type="button" data-at="844.8"><span>14:05</span>Lesson 4: Search by meaning</button></li>
+    <li><button type="button" data-at="959.1"><span>15:59</span>Lesson 5: A real database</button></li>
+    <li><button type="button" data-at="1064.9"><span>17:45</span>Lesson 6: Real documents</button></li>
+    <li><button type="button" data-at="1173.4"><span>19:33</span>Lesson 7: Keep it up to date</button></li>
+    <li><button type="button" data-at="1269.3"><span>21:09</span>Lesson 8: Words and meaning together</button></li>
+    <li><button type="button" data-at="1373.2"><span>22:53</span>Lesson 9: The best one first</button></li>
+    <li><button type="button" data-at="1458.3"><span>24:18</span>Lesson 10: Answers you can trust</button></li>
+    <li class="big"><button type="button" data-at="1576.2"><span>26:16</span>Chapter 3: an app for people</button></li>
+    <li><button type="button" data-at="1590.9"><span>26:31</span>Lesson 11: An address for other programs</button></li>
+    <li><button type="button" data-at="1679.4"><span>27:59</span>Lesson 12: The chat page</button></li>
+    <li><button type="button" data-at="1761.8"><span>29:22</span>Lesson 13: A conversation with a memory</button></li>
+    <li><button type="button" data-at="1840.5"><span>30:40</span>Lesson 14: Work in the background</button></li>
+    <li class="big"><button type="button" data-at="1938.0"><span>32:18</span>Chapter 4: make it safe</button></li>
+    <li><button type="button" data-at="1951.7"><span>32:32</span>Lesson 15: Who is asking?</button></li>
+    <li><button type="button" data-at="2045.2"><span>34:05</span>Lesson 16: Everybody sees only what they may see</button></li>
+    <li><button type="button" data-at="2136.7"><span>35:37</span>Lesson 17: Attacks in documents</button></li>
+    <li><button type="button" data-at="2269.6"><span>37:50</span>Lesson 18: Personal data</button></li>
+    <li class="big"><button type="button" data-at="2371.5"><span>39:32</span>Chapter 5: the assistant helps to work</button></li>
+    <li><button type="button" data-at="2388.1"><span>39:48</span>Lesson 19: The assistant prepares a ticket</button></li>
+    <li><button type="button" data-at="2516.2"><span>41:56</span>Lesson 20: Two people decide</button></li>
+    <li class="big"><button type="button" data-at="2642.6"><span>44:03</span>Chapter 6: in real use</button></li>
+    <li><button type="button" data-at="2658.1"><span>44:18</span>Lesson 21: See what happens</button></li>
+    <li><button type="button" data-at="2741.2"><span>45:41</span>Lesson 22: Stay useful when a part fails</button></li>
+    <li><button type="button" data-at="2812.7"><span>46:53</span>Lesson 23: On a server</button></li>
+    <li><button type="button" data-at="2870.3"><span>47:50</span>Lesson 24: Safe releases</button></li>
+    <li><button type="button" data-at="2939.6"><span>49:00</span>Lesson 25: Backups that work</button></li>
+    <li><button type="button" data-at="3005.4"><span>50:05</span>Lesson 26: Many people, and the launch</button></li>
+    <li class="big"><button type="button" data-at="3113.0"><span>51:53</span>The ending: one question through everything</button></li>
+  </ol>
+  <h2>The short version for management</h2>
+  <video aria-label="The short version for management" controls playsinline preload="metadata" poster="management.png" width="1920" height="1080">
+    <source src="https://github.com/skeleteonviper/rag-zero-to-production/releases/download/film-1/management.webm" type="video/webm">
+    <track kind="captions" src="management.vtt" srclang="en" label="English" default>
+    Your browser cannot play this video. <a href="https://github.com/skeleteonviper/rag-zero-to-production/releases/download/film-1/management.webm">Download it</a> instead.
+  </video>
+  <p>4 minutes, without code: what it can do, what it costs, and what it cannot do. We have not tested full answers with a paid provider: measure them with your own questions first.</p>
+  <p>
+    <a href="https://github.com/skeleteonviper/rag-zero-to-production/blob/main/film/README.md">Read it as text</a> ·
+    <a href="https://github.com/skeleteonviper/rag-zero-to-production/releases/tag/film-1">Download the videos</a> ·
+    <a href="https://github.com/skeleteonviper/rag-zero-to-production">Go to the lessons and the code</a>
+  </p>
+</main>
+<script>
+  // A button goes to its lesson. The button of the lesson that is playing is marked.
+  const film = document.getElementById("film");
+  const buttons = [...document.querySelectorAll("button[data-at]")];
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      if (film.error) film.load(); // the connection was broken, and may be back now
+      film.currentTime = Number(button.dataset.at);
+      film.play().catch(() => {}); // the player itself shows what is wrong
+      film.scrollIntoView({ block: "nearest" });
+    });
+  }
+  film.addEventListener("timeupdate", () => {
+    const current = buttons.findLast((button) => Number(button.dataset.at) <= film.currentTime + 0.1);
+    for (const button of buttons) button === current ? button.setAttribute("aria-current", "true") : button.removeAttribute("aria-current");
+  });
+
+  for (const video of document.querySelectorAll("video")) {
+    // Two voices at once help nobody: one player stops the other.
+    video.addEventListener("play", () => {
+      for (const other of document.querySelectorAll("video")) if (other !== video) other.pause();
+    });
+    // GitHub gives out an address for the video that ends after about an hour. After a long break,
+    // the player needs a new one. We load the video again and go back to the same place. If that
+    // fails too, we stop, so that a broken connection does not make the page load forever.
+    let place = 0, tried = false;
+    video.addEventListener("timeupdate", () => { if (!video.error && video.currentTime > 0) place = video.currentTime; });
+    video.addEventListener("playing", () => { tried = false; });
+    video.addEventListener("seeking", () => { if (!video.error && video.currentTime > 0) place = video.currentTime; });
+    video.addEventListener("error", () => {
+      if (tried || !video.error) return;
+      tried = true;
+      const from = place;
+      video.load();
+      video.addEventListener("loadedmetadata", () => { video.currentTime = from; video.play().catch(() => {}); }, { once: true });
+    });
+  }
+</script>
+</body>
+</html>

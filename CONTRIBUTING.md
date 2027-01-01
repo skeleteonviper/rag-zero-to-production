@@ -79,6 +79,8 @@ git push origin v0.24.0
 
 `release.yml` runs all checks, builds the images once, uses and attacks the whole installation, scans them, and only then publishes and signs them. If something fails before that, nothing is published. If it stops in the middle of publishing, choose **Re-run failed jobs** on the page of the run, within seven days. Never move a tag, and never use a number twice: whoever has installed a version must be able to trust its name. Repair the problem, and take the next number.
 
+The release `film-1` holds only videos. It is marked as a trial (a pre-release) on purpose: otherwise the nightly scan would look for its images.
+
 To try a rehearsal, write its three images into `deploy/.env`, for example `ASSISTANT_IMAGE=ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.24.0-rc.1`. Otherwise Docker looks for the real release. Never use a rehearsal with a real database. Its tables may be different from those of the release.
 
 In your own copy of the project, the very first publication may stop with "denied" while GitHub creates a new package. Then choose **Re-run failed jobs**, as above. Ours did, and the second try worked. Also look at **Packages**, if everybody can see the images: ours were public at once, like the project.
