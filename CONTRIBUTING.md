@@ -81,7 +81,7 @@ git push origin v0.24.0
 
 Never use a rehearsal with a real database. Its tables may be different from those of the release.
 
-The first time, GitHub keeps new images private. The owner of the project opens all three under **Packages** and makes them public. This cannot be undone.
+In your own copy of the project, the very first publication may stop with "denied" while GitHub creates a new package. Then choose **Re-run failed jobs**, as above. Ours did, and the second try worked. Also look at **Packages**, if everybody can see the images: ours were public at once, like the project.
 
 ## What we expect
 

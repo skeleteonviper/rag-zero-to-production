@@ -92,8 +92,9 @@ A box is ticked only when the feature exists and is tested.
 - [x] Our containers run without administrator rights, cannot change themselves, and have limits (23). The three programs for monitoring have limits too, but they can write into their own container
 - [x] The whole installation is started and used in a test on every change, with https (23)
 - [ ] Installed on a real server on the internet, with a certificate from Let's Encrypt. So far: on our own computers and on GitHub (when we have a server)
-- [ ] Packages and containers scanned for known problems (24)
-- [ ] Releases can be rolled back, and we have practised it (24)
+- [x] Every change and every night, our packages and the images of a server are searched for known problems. A serious one that can be repaired stops a change and a release (24). The images for monitoring are not scanned
+- [x] A release is built once, tested as a whole, scanned, signed, and never changed afterwards (24)
+- [x] Releases can be rolled back without losing data, and we have practised it with published images (24)
 - [ ] Backups restored successfully in a test (25)
 - [ ] Written steps for common failures (25)
 - [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (26)
