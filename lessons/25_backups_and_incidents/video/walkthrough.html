@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 25 walkthrough: Backups and incident guide</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 25: Backups and incident guide</b><div id="steps"><span>1 Problem</span><span>2 Backup</span><span>3 Restore</span><span>4 Guide</span></div></div>
+
+<!-- 1. The data is gone -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">We can go back to an older program</div><div class="sub">but that does not bring back lost data</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">The disk breaks, or somebody breaks in</div><div class="sub">the database is gone</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">"We have backups"</div><div class="sub">empty, too old, or nobody has the password</div></div>
+</div>
+
+<!-- 2. Written is not the same as readable -->
+<div class="scene" id="hope">
+  <table><tr><th>We damaged the stored files</th><th>What we learned</th></tr>
+    <tr class=""><td>make the next backup</td><td>it says that all is well</td></tr>
+    <tr class="on" data-in="1:0"><td>build a database from it</td><td>it fails, and we know it today</td></tr>
+  </table>
+</div>
+
+<!-- 3. It counts only after the test -->
+<div class="scene" id="picture">
+  <img src="../backup.svg" alt="Database and handbook are stored encrypted. The backup is read back, a whole database is built from it, and the number of rows is compared. Another computer should fetch a copy" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 4. It reads everything, so it may do very little -->
+<div class="scene" id="rights">
+  <table><tr><th>The program for backups</th><th></th></tr>
+    <tr class="on"><td>reads every table</td><td>cannot change one</td></tr>
+    <tr class="on" data-in="1:0"><td>stores everything</td><td>only encrypted</td></tr>
+    <tr class="on" data-in="2:0"><td>no way to the internet</td><td>cannot send it away</td></tr>
+  </table>
+</div>
+
+<!-- 5. Everything is lost, and comes back -->
+<div class="scene" id="restore">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; docker compose run --rm restore
+
+</span><span data-in="1:0">The database is back.
+The one before is still there,
+as handbook_before_20270101_093000.
+</span></div>
+</div>
+
+<!-- 6. What a backup does not know -->
+<div class="scene" id="again">
+  <div class="box mid badbox" style="left:20px;top:5px;width:1160px;height:142px"><div class="big bad">Somebody was blocked yesterday</div><div class="sub">block them again</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">Somebody asked us to delete everything</div><div class="sub">delete it again</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">Your data</div><div class="sub">the page says how long backups keep it</div></div>
+</div>
+
+<!-- 7. What now, at three in the night? -->
+<div class="scene" id="guide">
+  <div>
+    <div class="label" style="left:20px;top:70px">Each alert leads to its own steps</div>
+    <div class="box mid badbox" style="left:20px;top:114px;width:344px;height:220px"><div class="big bad" style="font-size:36px">alert</div><div class="sub">the disk is nearly full</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">guide</div><div class="sub">look here, then do this</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">done when</div><div class="sub">a question gets an answer</div></div>
+  </div>
+</div>
+
+<!-- 8. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:101px"><div class="big good">Test the backup, every day</div><div class="sub">a hope is not a backup</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:128px;width:1160px;height:101px"><div class="big good">Keep a copy somewhere else</div><div class="sub">and the password too</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:251px;width:1160px;height:101px"><div class="big good">Write down what to do</div><div class="sub">before you need it</div></div>
+  <div class="box mid" data-in="3:0" style="left:20px;top:374px;width:1160px;height:101px"><div class="big ">Lesson 26: how much can it take?</div><div class="sub">and is it ready?</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 25", title: "Backups and incident guide", line: "A backup that works, and a page that helps" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "An old program has no data.", say: "Since the last lesson, we can always go back to an older program. But that does not bring back data that is gone.", seconds: 8.5 },
+    { show: "Then the disk breaks.", say: "A disk breaks. Somebody deletes the wrong folder. Or somebody breaks in.", seconds: 7 },
+    { show: "Backups can fail too.", say: "Many teams find out on exactly that day that their backup is empty, or too old, or that nobody has the password.", seconds: 8.25 }] },
+  { id: "hope", step: 2, captions: [
+    { show: "The program says: all is well.", say: "We tried something. We damaged the files of a backup on the disk, and then made the next one. The program said that all is well.", seconds: 9.75 },
+    { show: "Only a restore tells the truth.", say: "Only when we built a database from it, the damage came out. Better today than on the worst day.", seconds: 7.25 }] },
+  { id: "picture", step: 2, captions: [
+    { show: "Once a day, encrypted.", say: "So this happens once a day. The database and the handbook are stored in a folder, encrypted, for thirty days.", seconds: 8.75 },
+    { show: "Then the test.", say: "Then we read the backup back, build a whole new database from it, and compare how many rows each table has. Only then it counts. Otherwise, there is an alert.", seconds: 12.25 },
+    { show: "And a copy somewhere else.", say: "And let another computer fetch a copy. Otherwise, the backup burns together with the server.", seconds: 7.5 }] },
+  { id: "rights", step: 2, captions: [
+    { show: "It cannot change anything.", say: "This program may read everything, so it is a good target. It cannot change a single table.", seconds: 7.25 },
+    { show: "The folder is encrypted.", say: "What it stores is encrypted.", seconds: 3.25 },
+    { show: "And it cannot send it away.", say: "And it has no way to the internet. So nobody can use it to send our data away.", seconds: 6.5 }] },
+  { id: "restore", step: 3, captions: [
+    { show: "One command.", say: "Now we delete the whole database, and bring it back with one command.", seconds: 5.75 },
+    { show: "The old one stays.", say: "It builds the restored database next to the old one, and changes the names only at the end. So a mistake here destroys nothing.", seconds: 9.25 }] },
+  { id: "again", step: 3, captions: [
+    { show: "Who was blocked is back.", say: "But be careful. The backup does not know what happened after it. Somebody who was blocked yesterday can get in again.", seconds: 8.75 },
+    { show: "Who was deleted is back too.", say: "And people whose data was deleted are back too. So both must be done again, before we open the door.", seconds: 7.75 },
+    { show: "And we say it openly.", say: "And the page with your data says how long the backups keep it.", seconds: 4.75 }] },
+  { id: "guide", step: 4, captions: [
+    { show: "An alert is only half the help.", say: "At three in the night, an alert alone is only half the help. So each one leads to its own steps in our incident guide.", seconds: 8.5 },
+    { show: "Write it down before.", say: "It also says what to do about a stolen password, or a document in the wrong hands. And afterwards we ask what made the mistake possible, and not who made it.", seconds: 11 }] },
+  { id: "takeaway", captions: [
+    { show: "Test every backup.", say: "Remember: a backup counts only when you have brought it back.", seconds: 5.25 },
+    { show: "Keep a copy elsewhere.", say: "Keep a copy somewhere else, and the password too.", seconds: 4.75 },
+    { show: "Write down what to do.", say: "And write down what to do, before you need it.", seconds: 4.25 },
+    { show: "Next, lesson 26: the last one.", say: "Next, in lesson twenty-six, the last one, we find out how many people the assistant can help at once, and if it is ready.", seconds: 9.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

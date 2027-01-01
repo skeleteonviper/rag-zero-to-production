@@ -521,18 +521,19 @@ def test_the_command_for_administrators(installation: Installation) -> None:
 
 
 def test_the_first_backup_comes_by_itself(installation: Installation) -> None:
+    """We ask for the measurement, because the alert uses it too."""
+
     def is_made() -> bool:
-        return "Backup made and tested: 14 tables" in installation.compose("logs", "backup")
+        page = installation.python(
+            "server",
+            "from urllib.request import urlopen; "
+            "print(urlopen('http://127.0.0.1:9464/metrics').read().decode())",
+        )
+        made_at = re.search(r"^handbook_last_backup_timestamp_seconds (\S+)", page, re.MULTILINE)
+        assert made_at
+        return time.time() - float(made_at[1]) < 3600
 
     wait_until(is_made)
-    page = installation.python(
-        "server",
-        "from urllib.request import urlopen; "
-        "print(urlopen('http://127.0.0.1:9464/metrics').read().decode())",
-    )
-    made_at = re.search(r"^handbook_last_backup_timestamp_seconds (\S+)", page, re.MULTILINE)
-    assert made_at
-    assert time.time() - float(made_at[1]) < 3600
 
 
 def test_somebody_who_has_broken_into_the_backups_cannot_do_much(
@@ -614,7 +615,11 @@ def test_two_backups_at_once_wait_for_each_other(installation: Installation) -> 
     command = "backup now & backup now; code=$?; wait $! && exit $code"
     result = installation.compose("exec", "-T", "backup", "bash", "-c", command)
     assert "Another backup is running. Waiting for it" in result
-    assert result.count("Backup made and tested") == 2
+    tables = installation.compose(
+        *("exec", "-T", "database", "psql", "--username", "handbook", "--tuples-only"),
+        *("--command", "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"),
+    )
+    assert result.count(f"Backup made and tested: {int(tables)} tables") == 2
     # Nothing that everybody could read stays behind.
     assert installation.compose("exec", "-T", "backup", "ls", "/work").split() == [
         *("cache", "changed", "last", "lock", "rows", "rows-again"),
