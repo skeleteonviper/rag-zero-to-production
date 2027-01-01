@@ -15,7 +15,7 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml up
 docker compose --env-file try/env --file compose.yaml --file compose.try.yaml run --rm admin ingest
 ```
 
-The first start takes a few minutes. Then open https://handbook.localhost. Your browser warns you, because nobody has checked this certificate: Caddy has made it itself, for your computer only. Here you know why, so you can continue. **On the real server, a warning means that something is wrong.** Sign in as `anna@example.com` with the password `try-the-handbook`.
+The first start takes a few minutes, and on an old computer up to a quarter of an hour, because it also compiles the proxy. Then open https://handbook.localhost. Your browser warns you, because nobody has checked this certificate: Caddy has made it itself, for your computer only. Here you know why, so you can continue. **On the real server, a warning means that something is wrong.** Sign in as `anna@example.com` with the password `try-the-handbook`.
 
 On Linux, uploads fail in this trial, because the folder `data/handbook` belongs to you and not to the account in the container.
 
@@ -249,9 +249,9 @@ As long as it is open, Grafana is at http://127.0.0.1:3000, Prometheus at http:/
 - **You have changed the code?** Build your own images, with their own names. Then remove the `#` before the three names with `_IMAGE` in `.env`, and start as usual. Build them again after each update, and after going back:
 
   ```
-  docker build --tag handbook-assistant ..
-  docker build --tag handbook-proxy proxy
-  docker build --tag handbook-database database
+  docker build --no-cache --tag handbook-assistant ..
+  docker build --no-cache --tag handbook-proxy proxy
+  docker build --no-cache --tag handbook-database database
   ```
 
 - **Docker opens its ports past the firewall `ufw`.** Here this concerns only 80 and 443, because nothing else has a port to the outside.

@@ -37,7 +37,7 @@ The tests create their own database and remove it, so they never touch your stor
 
 **A new table?** The server and the worker cannot use it on a server until it has a line in `database_accounts.py`. Also run each new command on it in `tests/test_database_accounts.py`, with these accounts.
 
-**Changing `Dockerfile` or something in `deploy/`?** Run `uv run pytest deploy --no-cov`. It starts the whole installation, takes about five minutes, and needs the ports 80 and 443. GitHub does it too.
+**Changing `Dockerfile` or something in `deploy/`?** Run `uv run pytest deploy --no-cov`. It starts the whole installation, takes five to ten minutes (the first time longer, because it compiles the proxy), and needs the ports 80 and 443. GitHub does it too.
 
 **The scan has found something?** Take the newer version of the package or image. In our proxy, a package is changed in `deploy/proxy/go.mod`. Programs of Linux in the proxy and in the database are renewed with each new build, so there you only build again. If there is no repair for a Python package, and the problem does not concern us, add it with the reason to `ignore-until-fixed` in `pyproject.toml`. As soon as there is a repair, the check fails again. You can scan the images on your own computer too:
 
@@ -47,6 +47,8 @@ docker build --no-cache --tag handbook-proxy deploy/proxy
 docker build --no-cache --tag handbook-database deploy/database
 sh deploy/scan.sh handbook-assistant handbook-proxy handbook-database
 ```
+
+**A new version of PostgreSQL or pgvector?** It stands in `compose.yaml` and in `deploy/database/Dockerfile`. Dependabot suggests them separately, so bring both into one change. A test checks that they are the same.
 
 **Changing an alert?** Test the rules with invented numbers, like GitHub does. The command is in [lesson 21](lessons/21_monitoring_and_feedback/README.md#alerts).
 
