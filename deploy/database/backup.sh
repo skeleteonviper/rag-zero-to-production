@@ -34,7 +34,10 @@ begin() {
     PGPASSWORD=$(cat /run/secrets/database_password)
     export PGPASSWORD
     exec 9> /work/lock
-    flock --nonblock 9 || { say "Another backup is running. Waiting for it"; flock 9; }
+    flock --nonblock 9 || {
+        say "Another backup is running. Waiting for it"
+        flock --timeout 7200 9 || stop "The other backup does not end. docker compose restart backup"
+    }
     # At the end, also after a problem, no readable copy of anything stays behind.
     trap clean_up EXIT
     clean_up
@@ -67,14 +70,15 @@ count_rows="
         format('SELECT count(*) AS n FROM %I', tablename), false, true, '')))[1]
     FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
 
-# The test needs room for the copy, the handbook and a second database. The real database is often on
-# the same disk, and it stops when nothing is left. So better no backup today, and an alert.
+# The test needs room for the copy, the handbook and a second database. The copy can be three times as
+# large as the database, because numbers are written as text in it. The real database is often on the
+# same disk, and it stops when nothing is left. So better no backup today, and an alert.
 check_room() {
     local database handbook free
     database=$(ask --command "SELECT pg_database_size('handbook')")
     handbook=$(du --summarize --bytes /handbook | cut -f 1)
     free=$(df --output=avail --block-size 1 /work | tail -n 1)
-    [ "$free" -gt $((2 * database + 2 * handbook + 1000000000)) ] ||
+    [ "$free" -gt $((4 * database + 2 * handbook + 2000000000)) ] ||
         stop "Not enough room for the test on the disk of the volume backup-work"
 }
 
@@ -132,9 +136,9 @@ test_backup() {
 
     initdb --pgdata /work/test/data --username handbook --auth trust > /dev/null
     # It is reachable only inside this container. Nothing in it must last, so it need not wait for
-    # the disk.
+    # the disk. "9>&-": it must not hold the lock from above, if this script is stopped hard.
     pg_ctl --pgdata /work/test/data --log /work/test/log --wait start --options \
-        "-c listen_addresses='' -c unix_socket_directories=/work/test -c fsync=off" > /dev/null
+        "-c listen_addresses='' -c unix_socket_directories=/work/test -c fsync=off" > /dev/null 9>&-
     for account in $accounts; do ask_test --dbname postgres --command "CREATE ROLE $account"; done
     createdb --host /work/test --username handbook handbook
     pg_restore --host /work/test --username handbook --dbname handbook --exit-on-error \
@@ -178,8 +182,15 @@ every_day() {
     done
 }
 
+# A restore has failed. Nothing half finished stays, because it has personal data in it.
+undo_restore() {
+    clean_up
+    rm -rf "/restored/${old:?}"
+    ask --dbname postgres --command "DROP DATABASE IF EXISTS handbook_restored" || true
+}
+
 restore() {
-    local busy old number=${1:-latest}
+    local busy number=${1:-latest}
     begin
     busy=$(ask --dbname postgres --command "SELECT count(*) FROM pg_stat_activity WHERE datname = 'handbook'")
     [ "$busy" = 0 ] || stop "Somebody still uses the database. First: docker compose stop server worker backup"
@@ -192,6 +203,7 @@ restore() {
 
     # Build everything beside the old one. If something goes wrong here, nothing has changed.
     old=handbook_before_$(date --utc +%Y%m%d_%H%M%S)
+    trap undo_restore EXIT
     cp --recursive --no-target-directory /work/restore/handbook "/restored/$old"
     for account in $accounts; do
         ask --dbname postgres --command \
@@ -205,6 +217,7 @@ restore() {
     # The last step: both names at once, or none.
     ask --dbname postgres --single-transaction --command "ALTER DATABASE handbook RENAME TO $old" \
         --command "ALTER DATABASE handbook_restored RENAME TO handbook"
+    trap clean_up EXIT
 
     say "The database is back. The one before is still there, as $old."
     say "The handbook of that time is in the folder restored/$old. Go on with docs/INCIDENTS.md"
@@ -215,8 +228,10 @@ case "${1:-}" in
     now) make_backup ;;
     every-day) every_day ;;
     list) check_folder; restic snapshots --host handbook ;;
-    # Without this option, restic would first need more room to put the rest together in a new way.
-    clean) check_folder; clean --max-repack-size 0 ;;
+    # "tags": count the days for those that work on their own. Otherwise newer ones that have failed
+    # their test would push out the last good one. And without the last option, restic would first
+    # need more room to put the rest together in a new way.
+    clean) check_folder; restic unlock --quiet; clean --group-by host,tags --max-repack-size 0 ;;
     restore) restore "${2:-}" ;;
     *) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0" ;;
 esac

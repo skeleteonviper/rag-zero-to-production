@@ -96,7 +96,7 @@ docker compose up --detach --wait
 docker compose run --rm admin ingest
 ```
 
-The first command prepares the folder for the backups. You need it only once. Together, the first two download the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The third command prepares your documents. Later, the worker does this by itself with everything that people upload.
+The first command prepares the folder for the backups. You need it only once. Together, the first two download the images of this release, create the database, its tables and its accounts, and wait until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The third command prepares your documents. Later, the worker does this by itself with everything that people upload.
 
 **6. Check it.** `https://handbook.example.com/health/ready` must say `"status":"ready"`. Then sign in, ask a question whose answer you know, and sign in as somebody who may **not** read a certain document. Is it missing from their list? Last, `docker compose logs backup` must say `Backup made and tested`.
 
@@ -188,7 +188,7 @@ Once a day, at 02:30 UTC, the program `backup` stores the database and the folde
 
 **A backup on the same disk is not enough.** If the disk breaks, both are gone. And whoever breaks into the server can delete both. So do one of these, better both:
 
-- Set `BACKUP_FOLDER` in `.env` to a folder on another disk or a network drive. If it is missing one day, nothing is written, and you get the alert.
+- Set `BACKUP_FOLDER` in `.env` to a folder on another disk or a network drive. First create and prepare it, with the commands in [BackupMissing](INCIDENTS.md#backupmissing). If it is missing one day, nothing is written, and you get the alert.
 - Let **another computer fetch** the folder every day, for example with `rsync` or the backup program of your company. It is encrypted, so this computer learns nothing. Only the account 10001 and the administrator can read the folder, so the copy needs `sudo` here. Do not let it run at the same time as the backup. And it must keep older copies for a few days, otherwise it fetches the damage too. Not for longer, because each day adds to the time that deleted data stays somewhere. Somebody who breaks into this server cannot reach those copies.
 
 The program itself cannot send anything away. It may read everything, so it has no way to the internet.
@@ -209,7 +209,7 @@ docker compose exec backup backup now
 
 `v0.24.0` could not do this yet, so an update from there has [two more steps](#from-v0240).
 
-**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.25.0` is the version that you have, and `v0.26.0` the new one. Do you still have `lesson-23`? Then write `lesson-23` and `v0.25.0`.
+**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.25.0` is the version that you have, and `v0.26.0` the new one. Do you still have `lesson-23`? Then first update to `v0.24.0`, with the instructions of that version.
 
 ```
 git fetch --tags
@@ -280,6 +280,8 @@ git switch --detach v0.24.0
 docker compose run --rm admin ingest
 docker compose up --detach --wait --force-recreate
 ```
+
+After this, there are no backups until you update again.
 
 ## Watch it
 

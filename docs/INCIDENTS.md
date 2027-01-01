@@ -224,7 +224,7 @@ You lose what has happened since the backup, at most about a day. So do this onl
 docker compose stop server worker backup
 ```
 
-**2. Choose one.** The newest is the last line. Take only one with the tag `tested`. Was the data damaged some days ago? Then take one from before.
+**2. Choose one.** The newest is the last one in the table. Take only one with the tag `tested`. Was the data damaged some days ago? Then take one from before.
 
 ```
 docker compose run --rm restore list
@@ -242,7 +242,7 @@ Or **instead** this, with a number from the list:
 docker compose run --rm restore restore 1a2b3c4d
 ```
 
-It builds a second database next to the old one, and changes their names only when everything is there. So if it fails, nothing has changed. The old one stays, with a name that begins with `handbook_before_`. The last lines tell you the whole name. Here it is `handbook_before_20270101_093000`.
+It builds a second database next to the old one, and changes their names only when everything is there. So if it fails, nothing has changed. It needs much room on the disk for a short time, about five times the size of the database. The old one stays, with a name that begins with `handbook_before_`. The last lines tell you the whole name. Here it is `handbook_before_20270101_093000`.
 
 **4. The documents.** The handbook of that time is in `restored/`, under the same name. Yours in `handbook/` is not touched. Compare them, and if yours is damaged, copy what you need, as the account of the programs:
 
@@ -292,7 +292,7 @@ sudo rm -r restored/handbook_before_20270101_093000
 
 You need three things from outside: a copy of the folder with the backups, the backup password, and your settings (`.env`, `settings.env` and the secrets).
 
-1. Follow [Deployment](DEPLOYMENT.md#install-it) on the new server, with **the same version or a newer one**, and only steps 1 to 3. Use your own `.env` and `settings.env`, not the examples. The passwords can be new, but not `secrets/backup_password`: this must be the old one.
+1. Follow [Deployment](DEPLOYMENT.md#install-it) on the new server, with **the same version or a newer one**, and only steps 1 to 3. Use your own `.env` and `settings.env`, not the examples. For now, write `BACKUP_FOLDER=./backups` into `.env`. If you have your own certificate, put it into `certificates` again. The passwords can be new, but not `secrets/backup_password`: this must be the old one.
 2. Create the three folders, and put your copy of the backups into `backups`. Do **not** run `backup create`, because there are backups already:
 
    ```
@@ -313,7 +313,7 @@ You need three things from outside: a copy of the folder with the backups, the b
    sudo cp --recursive restored/handbook_before_20270101_093000/. handbook/
    ```
 
-5. Go on with [step 5 above](#bring-a-backup-back).
+5. Go on with [step 5 above](#bring-a-backup-back). Before you open the door, let the address lead to the new server.
 
 ## After it
 

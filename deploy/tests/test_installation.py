@@ -546,12 +546,11 @@ def test_somebody_who_has_broken_into_the_backups_cannot_do_much(
     installation: Installation,
 ) -> None:
     """This program may read everything. So it must not be able to send it away or to change it."""
-    out = installation.compose(
-        *("exec", "-T", "backup", "bash", "-c"),
-        "echo > /dev/tcp/1.1.1.1/443 && echo reached",
-        may_fail=True,
-    )
-    assert "reached" not in out
+    for service, may_get_out in (("worker", True), ("backup", False)):
+        # The worker shows that this computer has the internet. Otherwise the test says nothing.
+        send = "timeout 10 bash -c 'echo > /dev/tcp/1.1.1.1/443' && echo reached"
+        out = installation.compose("exec", "-T", service, "bash", "-c", send, may_fail=True)
+        assert ("reached" in out.split()) == may_get_out, service
     change = (
         "PGPASSWORD=$(cat /run/secrets/database_password) "
         "psql --host database --username handbook_backup handbook --command 'DELETE FROM users'"
@@ -569,6 +568,21 @@ def test_the_folder_for_backups_is_missing(installation: Installation) -> None:
     empty = ("run", "--rm", "--volume", "/backups", "backup", "now")
     result = installation.compose(*empty, may_fail=True)
     assert "No backups in this folder yet. Is the right disk connected?" in result
+
+
+def test_cleaning_up_keeps_the_last_one_that_works(installation: Installation) -> None:
+    """The newer ones have all failed their test. Then an old one is all we have."""
+    command = (
+        f"{RESTIC} backup create; "
+        "old='restic backup --quiet --host handbook --time'; "
+        "$old '2020-01-01 00:00:00' --tag tested /etc/hosts; "
+        "$old '2020-01-02 00:00:00' /etc/hosts; "
+        "restic backup --quiet --host handbook /etc/hosts; backup clean; restic snapshots"
+    )
+    empty = ("run", "--rm", "--volume", "/backups", "--entrypoint", "bash", "backup")
+    left = installation.compose(*empty, "-c", command)
+    assert "2020-01-01" in left
+    assert "2020-01-02" not in left
 
 
 def test_a_backup_without_the_handbook_does_not_count(installation: Installation) -> None:
