@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 24 walkthrough: Safe releases</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 24: Safe releases</b><div id="steps"><span>1 Problem</span><span>2 Look</span><span>3 Release</span><span>4 Way back</span></div></div>
+
+<!-- 1. Yesterday safe, today not -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">Most of what runs is not our code</div><div class="sub">Python packages, Linux, Caddy, PostgreSQL</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">Somebody finds a problem in it</div><div class="sub">our code has not changed, and all tests are green</div></div>
+  <div class="box mid badbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big bad">An update goes wrong</div><div class="sub">the only way back lost the work of the day</div></div>
+</div>
+
+<!-- 2. Look for known problems -->
+<div class="scene" id="scan">
+  <div>
+    <div class="label" style="left:20px;top:70px">On every change, and every night</div>
+    <div class="box mid" style="left:20px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">collect</div><div class="sub">what is in our images</div></div>
+    <div class="arrow" style="left:364px;top:190px;width:64px">→</div>
+    <div class="box mid" style="left:428px;top:114px;width:344px;height:220px"><div class="big " style="font-size:36px">compare</div><div class="sub">with the list of known problems</div></div>
+    <div class="arrow" style="left:772px;top:190px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:114px;width:344px;height:220px"><div class="big good" style="font-size:36px">stop</div><div class="sub">if there is a repair</div></div>
+  </div>
+</div>
+
+<!-- 3. What should stop us? -->
+<div class="scene" id="rule">
+  <table><tr><th>A serious problem</th><th>What we do</th></tr>
+    <tr class="on"><td>with a repair</td><td>stop, and take the repair</td></tr>
+    <tr class="" data-in="1:0"><td>without a repair</td><td>leave it out, and look again tomorrow</td></tr>
+  </table>
+</div>
+
+<!-- 4. Ready images are not always new -->
+<div class="scene" id="caddy">
+  <table><tr><th>Serious problems with a repair</th><th>Ready image</th><th>Our own</th></tr>
+    <tr class="on"><td>the proxy</td><td>21</td><td>0</td></tr>
+    <tr class="on" data-in="1:0"><td>the database</td><td>3</td><td>0</td></tr>
+  </table>
+</div>
+
+<!-- 5. Build once, and never again -->
+<div class="scene" id="once">
+  <img src="../releases.svg" alt="A tag starts the release. The images are built once, tested, scanned, published and signed. The server downloads them. The way back goes to the version before, and the database stays" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 6. The database is the difficult part -->
+<div class="scene" id="tables">
+  <table><tr><th>A new version</th><th>The program before</th></tr>
+    <tr class="on"><td>adds a column</td><td>does not notice it</td></tr>
+    <tr class="" data-in="1:0"><td>removes a column</td><td>stops working</td></tr>
+  </table>
+</div>
+
+<!-- 7. Back in a minute, with all data -->
+<div class="scene" id="back">
+  <div class="screen" style="top:10px;height:470px;font-size:26px"><span>&gt; git switch --detach v0.24.0
+&gt; docker compose up --detach --wait --force-recreate
+
+</span><span data-in="1:0">The database is newer than this program:
+it does not know the change 0013.
+Nothing was changed.
+</span></div>
+</div>
+
+<!-- 8. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:101px"><div class="big good">Look every night</div><div class="sub">problems come without a change of ours</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:128px;width:1160px;height:101px"><div class="big good">Publish exactly what was tested</div><div class="sub">build once, and sign it</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:251px;width:1160px;height:101px"><div class="big good">Practise the way back</div><div class="sub">before you need it</div></div>
+  <div class="box mid" data-in="3:0" style="left:20px;top:374px;width:1160px;height:101px"><div class="big ">Lesson 25: backups</div><div class="sub">when no older version can help</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 24", title: "Safe releases", line: "Check before, and always have a way back" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "Most of what runs is not our code.", say: "Most of what runs on our server was written by other people.", seconds: 4.75 },
+    { show: "Every day, somebody finds a problem.", say: "Every day, somebody finds a problem in such a program. Our own code has not changed, all tests are green, and still we are less safe than yesterday.", seconds: 11 },
+    { show: "And updates can go wrong.", say: "And when an update went wrong, the only way back was the copy of the database. Everything since then was lost.", seconds: 8.5 }] },
+  { id: "scan", step: 2, captions: [
+    { show: "A scanner compares.", say: "Known problems are collected in public lists. A scanner compares them with everything in our images.", seconds: 7.5 },
+    { show: "It looks every night.", say: "It does this on every change, and every night, because the list grows while our code stays the same.", seconds: 7.25 }] },
+  { id: "rule", step: 2, captions: [
+    { show: "With a repair, we stop.", say: "Our rule is simple. If a serious problem can be repaired, the check stops us.", seconds: 6.75 },
+    { show: "Without a repair, we wait.", say: "If there is no repair yet, we can only wait. A check that is red every day is soon ignored.", seconds: 7.25 }] },
+  { id: "caddy", step: 2, captions: [
+    { show: "The proxy had twenty-one.", say: "The first scan surprised us. Our proxy is the only door to the internet, and its newest ready image had twenty-one serious problems with a repair. So now we build it ourselves, with newer packages below the same Caddy.", seconds: 15 },
+    { show: "The database had some too.", say: "The image of the database had old programs around it too. So we build a fresh one. Now the scan finds no serious problem with a repair.", seconds: 10.25 }] },
+  { id: "once", step: 3, captions: [
+    { show: "The same images go through everything.", say: "This is how a version reaches the server. The images are built only once. Exactly these are tested, scanned and published.", seconds: 9.5 },
+    { show: "And each one is signed.", say: "Then they are signed. So everybody can check that an image comes from our code, and was not changed.", seconds: 7.75 }] },
+  { id: "tables", step: 4, captions: [
+    { show: "A new column does no harm.", say: "Going back to the old program is easy. But the new version may have changed the tables. If it only adds something, the old program does not notice.", seconds: 11 },
+    { show: "A missing one does.", say: "If it removes something, the old program breaks. So we only add. What nobody needs is removed one version later, and a test watches over this rule.", seconds: 11.5 }] },
+  { id: "back", step: 4, captions: [
+    { show: "Two commands.", say: "The way back is two commands: take the version before, and start it.", seconds: 5.75 },
+    { show: "The data stays.", say: "The older program sees that the database is newer, leaves it alone, and starts. Nobody loses a conversation.", seconds: 8.75 }] },
+  { id: "takeaway", captions: [
+    { show: "Look every night.", say: "Remember: look for known problems every night, and not only when you change something.", seconds: 6.5 },
+    { show: "Publish what was tested.", say: "Publish exactly what was tested.", seconds: 3.75 },
+    { show: "Practise the way back.", say: "And practise the way back before you need it.", seconds: 4 },
+    { show: "Next, lesson 25: backups.", say: "Next, in lesson twenty-five, something breaks that no older version can repair. Then we need backups.", seconds: 8.5 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>

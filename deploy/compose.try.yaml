@@ -8,6 +8,7 @@ name: handbook-try
 
 services:
   proxy:
+    build: proxy # from the code that you have. try/env gives it another name than a release
     ports: !override
       - 127.0.0.1:80:80
       - 127.0.0.1:443:443
@@ -19,6 +20,7 @@ services:
         aliases: [login.localhost] # so that the server finds the login service too
 
   server:
+    build: ..
     env_file: !override try/settings.env
     environment:
       # The server must trust the certificate of the login service, which comes from Caddy too.
@@ -28,9 +30,12 @@ services:
     depends_on:
       proxy: { condition: service_healthy }
 
-  prepare: { env_file: !override try/settings.env }
-  worker: { env_file: !override try/settings.env }
-  admin: { env_file: !override try/settings.env }
+  database:
+    build: database
+
+  prepare: { build: .., env_file: !override try/settings.env }
+  worker: { build: .., env_file: !override try/settings.env }
+  admin: { build: .., env_file: !override try/settings.env }
 
   login:
     # The same version as in ../compose.yaml.

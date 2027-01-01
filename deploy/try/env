@@ -2,3 +2,6 @@
 HANDBOOK_ADDRESS=handbook.localhost
 HANDBOOK_FILES=../data/handbook
 SECRETS=./try/secrets
+ASSISTANT_IMAGE=handbook-assistant
+PROXY_IMAGE=handbook-proxy
+DATABASE_IMAGE=handbook-database

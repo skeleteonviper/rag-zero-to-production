@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # before a release, see release.yml
 
 # The checks may only read the code. They cannot change anything in the repository.
 permissions:
