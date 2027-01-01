@@ -57,9 +57,9 @@ Known problems are collected in public lists, each with a number, the version th
 
 **What should stop us?** Our first scan of the program's image listed many problems of the Linux below it. Most of them have no repair, and many are in programs that we never start. If the check were red because of them, it would be red every day, and after a week nobody would look. So our rule is: **a serious problem that can be repaired stops us.** One without a repair does not, because nobody could do anything except wait. As soon as there is a repair, the check turns red by itself.
 
-And **what** do we search at night? At first, we built the images from the newest code and searched those. That was a mistake, which a reviewer found: people use the release, and it gets older while our code stays fresh. So now both are searched. If the release turns red, it is time for the next one.
-
 An exception works in the same way. Pillow, a package for pictures, has a known problem in a function that we do not use, and there is no repair yet. It stands in [pyproject.toml](../../pyproject.toml) with the reason, as `ignore-until-fixed`.
+
+And **what** do we search at night? At first, we built the images from the newest code and searched those. That was a mistake, which a reviewer found: people use the release, and it gets older while our code stays fresh. So now both are searched. If the release turns red, it is time for the next one.
 
 **The scanner can be attacked too.** In March 2026, [attackers changed the releases of Trivy](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23), a well-known scanner. Whoever used it by name alone got the harmful version. We have chosen another one, but that is not the point, because it could happen to any. So ours has a checksum, like everything else. And it gets only the file with the image, and no access to Docker.
 

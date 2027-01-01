@@ -184,7 +184,7 @@ git fetch --tags
 git diff v0.24.0 v0.25.0 -- ../.env.example .env.example settings.env.example compose.yaml
 ```
 
-**3. Check who has made the images.** Each one has a signature, which GitHub calls an attestation. It says that our release workflow has built this image, and from which version of the code. You need the [command of GitHub](https://cli.github.com), on this server or on your own computer:
+**3. Check who has made the images.** Each one has a signature, which GitHub calls an attestation. It says that our release workflow has built this image, and from which version of the code. You need the [command of GitHub](https://cli.github.com), on this server or on your own computer, and a free account there. Sign in first with `gh auth login`, otherwise it refuses every image:
 
 ```
 for name in assistant proxy database; do

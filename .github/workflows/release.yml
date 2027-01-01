@@ -40,7 +40,7 @@ jobs:
         run: |
           version="${TAG#v}"
           test "${version%-rc.*}" = "$(uv version --short)"
-          # A real release comes from main, where the reviewed code is. "v0.24.0-rc.1" is a
+          # A real release comes from main, where the finished code is. "v0.24.0-rc.1" is a
           # rehearsal, and may come from anywhere.
           case "$version" in
             *-rc.*) ;;

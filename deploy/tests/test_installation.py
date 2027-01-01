@@ -527,6 +527,10 @@ def test_the_trial_uses_the_same_versions_as_development() -> None:
     project = tomllib.loads((DEPLOY.parent / "pyproject.toml").read_text(encoding="utf-8"))
     for name in ("assistant", "proxy", "database"):
         assert versions[f"{RELEASES}/{name}"] == {project["project"]["version"]}
+    # And the instructions install this release, not an older one.
+    instructions = (DEPLOY.parent / "docs" / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    installed = re.search(r"git switch --detach v(\S+)", instructions)
+    assert installed and installed[1] == project["project"]["version"]
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker")
