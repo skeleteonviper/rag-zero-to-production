@@ -100,6 +100,12 @@ def test_every_table_has_a_decision(owner: psycopg.Connection) -> None:
 def test_the_account_for_backups_reads_everything_and_changes_nothing(
     owner: psycopg.Connection, settings: Settings
 ) -> None:
+    # An account belongs to the whole PostgreSQL, so it remembers what an earlier test gave it.
+    name = sql.Identifier(BACKUP)
+    owner.execute(sql.SQL("ALTER ROLE {} NOBYPASSRLS").format(name))
+    owner.execute(sql.SQL("REVOKE pg_read_all_data FROM {}").format(name))
+    set_accounts(owner, settings.model_copy(update=PASSWORDS))
+
     store_pieces(owner)
     owner.execute("INSERT INTO audit_events (action, about) VALUES ('test', '{}')")
     owner.execute("CREATE TABLE new_one (id int)")
@@ -113,13 +119,14 @@ def test_the_account_for_backups_reads_everything_and_changes_nothing(
             counted = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
             # Also rows that the server sees only for somebody. And a table that nobody thought of.
             assert connection.execute(counted).fetchone() == owner.execute(counted).fetchone()
-            if table != "backups":
-                with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                    connection.execute(sql.SQL("DELETE FROM {}").format(sql.Identifier(table)))
-                with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                    connection.execute(
-                        sql.SQL("INSERT INTO {} DEFAULT VALUES").format(sql.Identifier(table))
-                    )
+            # PostgreSQL itself says what this account may change: nothing, also no single column.
+            row = connection.execute(
+                "SELECT has_any_column_privilege(%(table)s, 'INSERT'),"
+                " has_any_column_privilege(%(table)s, 'UPDATE'),"
+                " has_table_privilege(%(table)s, 'DELETE, TRUNCATE, TRIGGER')",
+                {"table": table},
+            ).fetchone()
+            assert row == (table == "backups", False, False), table
         connection.execute("INSERT INTO backups DEFAULT VALUES")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             connection.execute("DELETE FROM backups")
@@ -320,6 +327,8 @@ FORBIDDEN = {
         "UPDATE access_rules SET readers = '{everyone}'",
         "UPDATE users SET is_blocked = false",
         "DELETE FROM users",
+        # A backup that nobody has made.
+        "INSERT INTO backups DEFAULT VALUES",
         # The handbook without the worker.
         "INSERT INTO chunks (document_id, source, text) VALUES (1, 'a', 'b')",
         "UPDATE chunks SET text = 'b'",

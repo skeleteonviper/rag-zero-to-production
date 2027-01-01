@@ -517,7 +517,13 @@ def test_the_command_for_administrators(installation: Installation) -> None:
     assert "ben@example.com" in installation.compose("run", "--rm", "admin", "users")
 
 
-# --- Backups. The last two damage the installation, so nothing comes after them ---
+# --- Backups. The last one damages them, so nothing comes after it ---
+
+# To use the program below our own "backup" directly, in the container for backups.
+RESTIC = (
+    "export RESTIC_REPOSITORY=/backups RESTIC_PASSWORD_FILE=/run/secrets/backup_password "
+    "RESTIC_CACHE_DIR=/work/cache;"
+)
 
 
 def test_the_first_backup_comes_by_itself(installation: Installation) -> None:
@@ -565,12 +571,21 @@ def test_the_folder_for_backups_is_missing(installation: Installation) -> None:
     assert "No backups in this folder yet. Is the right disk connected?" in result
 
 
+def test_a_backup_without_the_handbook_does_not_count(installation: Installation) -> None:
+    empty = ("run", "--rm", "--volume", "/handbook", "backup", "now")
+    result = installation.compose(*empty, may_fail=True)
+    assert "The handbook in the backup has no access.toml" in result
+
+
 def test_everything_is_lost_and_comes_back(installation: Installation, browser: Browser) -> None:
     ben = browser("ben")
     conversation = ben.post("/api/v1/conversations").json()["id"]
     body = {"question": "May dogs come?", "conversation_id": conversation}
     assert ben.post("/api/v1/answers", json=body).status_code == 200
     installation.compose("exec", "-T", "backup", "backup", "now")
+    # A newer one has not passed its test. The restore must not take it.
+    untested = f"{RESTIC} restic backup --quiet --host handbook /etc/hostname"
+    installation.compose("exec", "-T", "backup", "bash", "-c", untested)
 
     # While people use the assistant, a restore must not start.
     refused = installation.compose("run", "--rm", "restore", may_fail=True)
@@ -602,9 +617,16 @@ def test_the_new_backup_works_but_an_old_one_is_damaged(installation: Installati
     """This must not count, or nobody would get an alert, and the disk would go on breaking."""
     count = ("exec", "-T", "database", "psql", "--username", "handbook", "--tuples-only")
     before = installation.compose(*count, "--command", "SELECT count(*) FROM backups")
-    old = f"/backups/snapshots/{'0' * 64}"
-    command = f"echo damaged > {old}; backup now; code=$?; rm {old}; exit $code"
+    # An old backup has a file that no other has, and the disk loses it. Afterwards, it is back.
+    command = (
+        f"{RESTIC} touch /work/now; head -c 1000000 /dev/urandom > /work/old; "
+        "restic backup --quiet --host handbook /work/old; "
+        "lost=$(find /backups/data -type f -newer /work/now -size +500k); "
+        "mv $lost /work/lost; backup now; code=$?; mv /work/lost $lost; "
+        "rm /work/now /work/old; exit $code"
+    )
     result = installation.compose("exec", "-T", "backup", "bash", "-c", command, may_fail=True)
+    assert "does not exist" in result
     assert "Backup made and tested" not in result
     after = installation.compose(*count, "--command", "SELECT count(*) FROM backups")
     assert after == before

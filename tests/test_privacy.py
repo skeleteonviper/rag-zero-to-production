@@ -144,10 +144,12 @@ def test_the_page_names_every_other_computer_that_gets_the_question() -> None:
         reranker_name="b",
         reranker_url="https://rank.example.com/v1",
         keep_conversations_days=7,
+        keep_backups_days=30,
     )
     kept = PrivacyOut.from_settings(settings, 0, False, False)
     assert kept.sent_to == ["api.openai.com", "rank.example.com"]
     assert kept.conversation_days == 7
+    assert kept.backup_days == 31  # the newest is from today, the oldest is 30 days older
 
 
 def test_the_computer_around_a_container_is_no_other_computer() -> None:
