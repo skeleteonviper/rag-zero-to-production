@@ -1,9 +1,11 @@
 """The web API, with fake models and a fake store. The last tests use a real web server."""
 
 import logging
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -571,3 +573,9 @@ def test_serve_in_a_container_listens_to_the_proxy(
         monkeypatch.setenv(name, value)
     assert cli.main(["serve"]) == 0
     assert (started["host"], started["forwarded_allow_ips"]) == ("0.0.0.0", "*")  # noqa: S104
+    # The proxy must close an unused connection first. Otherwise a question can get lost on one that
+    # we close in the same moment.
+    proxy = (Path(__file__).parents[1] / "deploy" / "proxy" / "Caddyfile").read_text("utf-8")
+    seconds = re.search(r"^\s*keepalive (\d+)s$", proxy, re.MULTILINE)
+    assert seconds
+    assert started["timeout_keep_alive"] > int(seconds[1])

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 408" role="img" aria-labelledby="title desc">
+  <title id="title">Where people wait</title>
+  <desc id="desc">
+    Many people ask. Our server has up to 32 places, and whoever finds none is asked to try again.
+    Behind the places are the search, which is fast, and the model, which is slow. The slowest part
+    decides how many people can be helped.
+  </desc>
+  <style>
+    text   { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+             font-size: 21px; font-weight: 600; fill: #1f2937; text-anchor: middle; }
+    .small { font-size: 16px; font-weight: 400; }
+    .panel { fill: #e8ecfb; stroke: #3949ab; stroke-width: 2; }
+    .box   { fill: #ffffff; stroke: #3949ab; stroke-width: 2; }
+    .out   { fill: #f3f4f6; stroke: #6b7280; stroke-width: 2; }
+    .good  { fill: #d9f0e9; stroke: #0b7a5c; stroke-width: 2.5; }
+    .slow  { fill: #ffe9b8; stroke: #a85a08; stroke-width: 2.5; }
+    .arrow { fill: none; stroke: #3949ab; stroke-width: 3.5; marker-end: url(#head); }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path fill="#3949ab" d="M0 0 L12 6 L0 12 Z"/>
+    </marker>
+  </defs>
+  <rect width="850" height="408" fill="#ffffff"/>
+
+  <rect class="out" x="15" y="96" width="150" height="92" rx="14"/>
+  <text x="90" y="136">People</text>
+  <text class="small" x="90" y="163">all at once</text>
+  <path class="arrow" d="M167 142 L227 142"/>
+
+  <rect class="panel" x="230" y="15" width="605" height="254" rx="14"/>
+  <text x="532" y="46">The assistant</text>
+
+  <rect class="box" x="255" y="96" width="150" height="92" rx="10"/>
+  <text x="330" y="136">Places</text>
+  <text class="small" x="330" y="163">up to 32</text>
+  <path class="arrow" d="M407 142 L447 142"/>
+
+  <rect class="good" x="450" y="96" width="150" height="92" rx="10"/>
+  <text x="525" y="136">Search</text>
+  <text class="small" x="525" y="163">fast</text>
+  <path class="arrow" d="M602 142 L642 142"/>
+
+  <rect class="slow" x="645" y="96" width="165" height="92" rx="10"/>
+  <text x="727" y="136">Model</text>
+  <text class="small" x="727" y="163">slow: the real limit</text>
+  <text class="small" x="590" y="234">The slowest part decides how many people can be helped.</text>
+
+  <path class="arrow" d="M330 190 L330 317"/>
+  <rect class="out" x="205" y="320" width="250" height="57" rx="10"/>
+  <text class="small" x="330" y="354">No place? "Please try again"</text>
+</svg>

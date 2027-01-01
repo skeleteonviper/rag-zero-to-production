@@ -99,7 +99,8 @@ A box is ticked only when the feature exists and is tested.
 - [x] The loss of the whole database is a test on every change: everything comes back from the backup (25). Not yet practised on a second computer
 - [x] [Written steps](INCIDENTS.md) for common failures, and each alert leads to its own (25)
 - [ ] A copy of the backups on another computer. This is the work of each company, and we describe it
-- [ ] Speed and capacity measured under load, with limits written down, including search with many pieces (26)
+- [x] [Speed and capacity](CAPACITY.md) measured under load, with limits written down, including search with many pieces (26). So far: on one laptop
+- [x] A [launch review](LAUNCH_REVIEW.md) says what it is ready for, what not, and which risks stay (26)
 
 ## What we cannot promise
 

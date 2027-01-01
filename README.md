@@ -2,7 +2,7 @@
 
 [![Checks](https://github.com/skeleteonviper/rag-zero-to-production/actions/workflows/checks.yml/badge.svg)](https://github.com/skeleteonviper/rag-zero-to-production/actions/workflows/checks.yml)
 
-We are building a company handbook assistant: employees ask a question and get an answer from their own company's documents, with the source. It starts as one small Python file and becomes a production-grade application, one lesson at a time.
+This is a company handbook assistant: employees ask a question and get an answer from their own company's documents, with the source. It starts as one small Python file and becomes a production-grade application, one lesson at a time.
 
 Each lesson adds one thing, because the previous version failed in a way you can see for yourself.
 
@@ -15,15 +15,15 @@ A language model does not know your private documents. RAG (retrieval-augmented 
 - **Search** finds the right pieces.
 - **The model** reads those pieces and writes the answer.
 
-## How the finished application will work
+## How it works
 
 ![Two flows. Adding documents: read and clean, split into pieces, turn meaning into numbers, store in the database. Answering a question: check login, search only the documents this person may see, put the best pieces first, the model writes the answer, check the sources, then show the answer with its sources.](docs/flow.svg)
 
-This is the destination. The Status column below shows what exists today.
+Each part was added in a lesson of its own. **Is it ready for your company?** For a trial with a small group: yes, after a short list. For everybody: not yet. The [launch review](docs/LAUNCH_REVIEW.md) says why.
 
 ## Use the application
 
-This is the real application, as far as we have built it. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database and a login service, and [Ollama](https://ollama.com) with two free models.
+This is the real application. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free tool that installs Python and everything else, [Docker](https://docs.docker.com/get-started/get-docker/), which runs the database and a login service, and [Ollama](https://ollama.com) with two free models.
 
 **On a Mac?** With an Apple chip, you need macOS 14 or newer. With an Intel chip, set `RERANKER_PROVIDER=none` and `SEARCH_LIMIT=5` in `.env` (see below), or use a hosted reranker.
 
@@ -132,6 +132,8 @@ The application grows with every lesson, so the newest code is not the code of l
 | See what a lesson changed | Open **Every changed line** in the guide |
 | Return to the newest code | `git switch main` |
 
+The guides name every file of the application and its tests. Documents about the whole project change too, such as this page and the architecture: you see those under **Every changed line**.
+
 Save your own changes with `git commit` before you switch. Always read the guides on GitHub or on `main`, because the guides inside a snapshot may be older. **The commands in a guide belong to the snapshot of that lesson.** For example, from lesson 5 on the application also needs its database.
 
 Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](https://docs.astral.sh/uv/getting-started/installation/), from lesson 4 on an embedding model, and from lesson 5 on [Docker](https://docs.docker.com/get-started/get-docker/).
@@ -171,11 +173,11 @@ Lesson 1 needs only Python and a model. From lesson 2 on, you also need [uv](htt
 | 23 | [Docker and deployment](lessons/23_docker_and_deployment/README.md) | It only runs on your machine | Done |
 | 24 | [Safe releases](lessons/24_safe_releases/README.md) | A bad change or unsafe package reaches users | Done |
 | 25 | [Backups and incident guide](lessons/25_backups_and_incidents/README.md) | Something breaks and nobody knows what to do | Done |
-| 26 | Load test and launch review | You do not know its limits | |
+| 26 | [Load test and launch review](lessons/26_load_test_and_launch/README.md) | You do not know its limits | Done |
 
 Lesson 1 is kept as the simplest explanation of the idea. The real application starts in lesson 2 and grows from there. Its code is in [src/handbook_assistant](src/handbook_assistant).
 
-[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, [Deployment](docs/DEPLOYMENT.md) how to run it on a server, [When something breaks](docs/INCIDENTS.md) what to do in an emergency, and [Contributing](CONTRIBUTING.md) how to change it.
+[Architecture](docs/ARCHITECTURE.md) explains how the code is organised, [Deployment](docs/DEPLOYMENT.md) how to run it on a server, [How many people can it help?](docs/CAPACITY.md) what its limits are, [When something breaks](docs/INCIDENTS.md) what to do in an emergency, and [Contributing](CONTRIBUTING.md) how to change it.
 
 Every lesson must meet our [production standard](docs/PRODUCTION_STANDARD.md), which also tracks everything needed before launch.
 
