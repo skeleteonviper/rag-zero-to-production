@@ -43,11 +43,11 @@
   </table>
 </div>
 
-<!-- 4. The door had 41 of them -->
+<!-- 4. Ready images are not always new -->
 <div class="scene" id="caddy">
-  <table><tr><th>Our proxy</th><th>Serious problems with a repair</th></tr>
-    <tr class=""><td>the ready image</td><td>41</td></tr>
-    <tr class="on" data-in="1:0"><td>built by ourselves</td><td>0</td></tr>
+  <table><tr><th>Serious problems with a repair</th><th>Ready image</th><th>Our own</th></tr>
+    <tr class="on"><td>the proxy</td><td>21</td><td>0</td></tr>
+    <tr class="on" data-in="1:0"><td>the database</td><td>3</td><td>0</td></tr>
   </table>
 </div>
 
@@ -99,8 +99,8 @@ const SCENES = [
     { show: "With a repair, we stop.", say: "Our rule is simple. If a serious problem can be repaired, the check stops us.", seconds: 6.75 },
     { show: "Without a repair, we wait.", say: "If there is no repair yet, we can only wait. A check that is red every day is soon ignored.", seconds: 7.25 }] },
   { id: "caddy", step: 2, captions: [
-    { show: "The ready image had forty-one.", say: "The first scan surprised us. Our proxy is the only door to the internet, and its newest ready image had forty-one serious problems with a repair.", seconds: 10.5 },
-    { show: "Our own build has none.", say: "So now we build it ourselves: the same version of Caddy, with newer packages below it. The scan finds none of them any more.", seconds: 9.25 }] },
+    { show: "The proxy had twenty-one.", say: "The first scan surprised us. Our proxy is the only door to the internet, and its newest ready image had twenty-one serious problems with a repair. So now we build it ourselves, with newer packages below the same Caddy.", seconds: 15 },
+    { show: "The database had some too.", say: "The image of the database had old programs around it too. So we build a fresh one. Now the scan finds no serious problem with a repair.", seconds: 10.25 }] },
   { id: "once", step: 3, captions: [
     { show: "The same images go through everything.", say: "This is how a version reaches the server. The images are built only once. Exactly these are tested, scanned and published.", seconds: 9.5 },
     { show: "And each one is signed.", say: "Then they are signed. So everybody can check that an image comes from our code, and was not changed.", seconds: 7.75 }] },

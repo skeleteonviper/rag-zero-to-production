@@ -1,6 +1,6 @@
 # Lesson 24 walkthrough in words
 
-Everything the video [lesson 24 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/24_safe_releases/video/) says and shows, as text. It lasts 2 minutes 30 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
+Everything the video [lesson 24 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/24_safe_releases/video/) says and shows, as text. It lasts 2 minutes 35 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
 
 ## Yesterday safe, today not
 
@@ -49,43 +49,43 @@ Voice: If there is no repair yet, we can only wait. A check that is red every da
 
 - without a repair | leave it out, and look again tomorrow
 
-## The door had 41 of them
+## Ready images are not always new
 
-**0:53 The ready image had forty-one.**
+**0:53 The proxy had twenty-one.**
 
-Voice: The first scan surprised us. Our proxy is the only door to the internet, and its newest ready image had forty-one serious problems with a repair.
+Voice: The first scan surprised us. Our proxy is the only door to the internet, and its newest ready image had twenty-one serious problems with a repair. So now we build it ourselves, with newer packages below the same Caddy.
 
-A table with Our proxy, Serious problems with a repair.
-- the ready image | 41
+A table with Serious problems with a repair, Ready image, Our own.
+- the proxy | 21 | 0
 
-**1:03 Our own build has none.**
+**1:08 The database had some too.**
 
-Voice: So now we build it ourselves: the same version of Caddy, with newer packages below it. The scan finds none of them any more.
+Voice: The image of the database had old programs around it too. So we build a fresh one. Now the scan finds no serious problem with a repair.
 
-- built by ourselves | 0
+- the database | 3 | 0
 
 ## Build once, and never again
 
-**1:12 The same images go through everything.**
+**1:18 The same images go through everything.**
 
 Voice: This is how a version reaches the server. The images are built only once. Exactly these are tested, scanned and published.
 
 A tag starts the release. The images are built once, tested, scanned, published and signed. The server downloads them. The way back goes to the version before, and the database stays.
 
-**1:22 And each one is signed.**
+**1:27 And each one is signed.**
 
 Voice: Then they are signed. So everybody can check that an image comes from our code, and was not changed.
 
 ## The database is the difficult part
 
-**1:30 A new column does no harm.**
+**1:35 A new column does no harm.**
 
 Voice: Going back to the old program is easy. But the new version may have changed the tables. If it only adds something, the old program does not notice.
 
 A table with A new version, The program before.
 - adds a column | does not notice it
 
-**1:41 A missing one does.**
+**1:46 A missing one does.**
 
 Voice: If it removes something, the old program breaks. So we only add. What nobody needs is removed one version later, and a test watches over this rule.
 
@@ -93,7 +93,7 @@ Voice: If it removes something, the old program breaks. So we only add. What nob
 
 ## Back in a minute, with all data
 
-**1:52 Two commands.**
+**1:58 Two commands.**
 
 Voice: The way back is two commands: take the version before, and start it.
 
@@ -104,7 +104,7 @@ On the screen:
 > docker compose up --detach --wait --force-recreate
 ```
 
-**1:58 The data stays.**
+**2:03 The data stays.**
 
 Voice: The older program sees that the database is newer, leaves it alone, and starts. Nobody loses a conversation.
 
@@ -118,25 +118,25 @@ Nothing was changed.
 
 ## What to remember
 
-**2:07 Look every night.**
+**2:12 Look every night.**
 
 Voice: Remember: look for known problems every night, and not only when you change something.
 
 "Look every night: problems come without a change of ours"
 
-**2:13 Publish what was tested.**
+**2:19 Publish what was tested.**
 
 Voice: Publish exactly what was tested.
 
 "Publish exactly what was tested: build once, and sign it"
 
-**2:17 Practise the way back.**
+**2:22 Practise the way back.**
 
 Voice: And practise the way back before you need it.
 
 "Practise the way back: before you need it"
 
-**2:21 Next, lesson 25: backups.**
+**2:26 Next, lesson 25: backups.**
 
 Voice: Next, in lesson twenty-five, something breaks that no older version can repair. Then we need backups.
 

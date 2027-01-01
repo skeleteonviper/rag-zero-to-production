@@ -60,7 +60,7 @@ If you changed the search, the prompt or a model, also measure the answers, and 
 
 Only for people who may push tags to this project. The number has three parts: raise the last one for a repair, and the middle one for something new.
 
-1. Write the new number into `pyproject.toml` and three times into `deploy/compose.yaml`, run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that they are all the same.
+1. Write the new number into `pyproject.toml` and three times into `deploy/compose.yaml`, and the new numbers into the instructions in `docs/DEPLOYMENT.md`. Run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that they are all the same.
 2. **Rehearse it.** A tag with `-rc.1` does everything, but GitHub marks the result as a trial:
 
 ```
@@ -79,7 +79,7 @@ git push origin v0.24.0
 
 `release.yml` runs all checks, builds the images once, uses and attacks the whole installation, scans them, and only then publishes and signs them. If something fails before that, nothing is published. If it stops in the middle of publishing, choose **Re-run failed jobs** on the page of the run, within seven days. Never move a tag, and never use a number twice: whoever has installed a version must be able to trust its name. Repair the problem, and take the next number.
 
-Never use a rehearsal with a real database. Its tables may be different from those of the release.
+To try a rehearsal, write its three images into `deploy/.env`, for example `ASSISTANT_IMAGE=ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.24.0-rc.1`. Otherwise Docker looks for the real release. Never use a rehearsal with a real database. Its tables may be different from those of the release.
 
 In your own copy of the project, the very first publication may stop with "denied" while GitHub creates a new package. Then choose **Re-run failed jobs**, as above. Ours did, and the second try worked. Also look at **Packages**, if everybody can see the images: ours were public at once, like the project.
 

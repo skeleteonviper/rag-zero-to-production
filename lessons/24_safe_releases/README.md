@@ -30,7 +30,7 @@ The links open each file as it was in this lesson. [How to follow the course](..
 | 5. The installation uses a release | | [compose.yaml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/deploy/compose.yaml), [compose.try.yaml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/deploy/compose.try.yaml), [env](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/deploy/try/env), [.env.example](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/deploy/.env.example), [test_installation.py](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/deploy/tests/test_installation.py), and the instructions [DEPLOYMENT.md](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/docs/DEPLOYMENT.md) | `uv run pytest deploy --no-cov` shows `18 passed`. It takes five to ten minutes, and the first time longer |
 | 6. Let GitHub do it | [scan.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/.github/workflows/scan.yml), [release.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/.github/workflows/release.yml) | [checks.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/.github/workflows/checks.yml), [dependabot.yml](https://github.com/skeleteonviper/rag-zero-to-production/blob/lesson-24/.github/dependabot.yml) | After a push to your own copy of the project, open **Actions**. A release needs a tag: see [Make a release](../../CONTRIBUTING.md#make-a-release) |
 
-At the end, `uv run pytest` shows `1402 passed`. On Windows, 2 of them are skipped.
+At the end, `uv run pytest` shows `1402 passed`. On Windows, it shows `1400 passed, 2 skipped`.
 
 ## The problem
 
@@ -44,8 +44,8 @@ The second problem is the update itself. Until now, the server built its own ima
 
 | | When | What happens |
 |---|---|---|
-| **Scan** | On every change, and every night | Packages and images are compared with the lists of known problems |
-| **Release** | When somebody pushes a tag such as `v0.24.0` | The images are built once, tested, scanned, published and signed |
+| **Scan** | On every change. And every night, also for the newest release | Packages and images are compared with the lists of known problems |
+| **Release** | When somebody pushes a tag such as `v0.24.0`. A tag is a name for one exact state of the code, like our snapshots | The images are built once, tested, scanned, published and signed |
 | **Way back** | When a new version is bad | The version before starts again, with all data |
 
 ## Look for known problems
@@ -56,6 +56,8 @@ Known problems are collected in public lists, each with a number, the version th
 - **[Grype](https://github.com/anchore/grype)** looks into the finished images, where there is much more than Python. [scan.sh](../../deploy/scan.sh) runs it in the same way on your computer, every night on GitHub, and before each release.
 
 **What should stop us?** Our first scan of the program's image listed many problems of the Linux below it. Most of them have no repair, and many are in programs that we never start. If the check were red because of them, it would be red every day, and after a week nobody would look. So our rule is: **a serious problem that can be repaired stops us.** One without a repair does not, because nobody could do anything except wait. As soon as there is a repair, the check turns red by itself.
+
+And **what** do we search at night? At first, we built the images from the newest code and searched those. That was a mistake, which a reviewer found: people use the release, and it gets older while our code stays fresh. So now both are searched. If the release turns red, it is time for the next one.
 
 An exception works in the same way. Pillow, a package for pictures, has a known problem in a function that we do not use, and there is no repair yet. It stands in [pyproject.toml](../../pyproject.toml) with the reason, as `ignore-until-fixed`.
 
@@ -77,17 +79,17 @@ This has a price: now it is our job to keep these packages new. Dependabot sugge
 
 ## Build once
 
-[release.yml](../../.github/workflows/release.yml) has two jobs, and there is a reason for it.
+[release.yml](../../.github/workflows/release.yml) has three jobs, and there is a reason for it.
 
-First, the normal checks run once more. Then come the two jobs.
+The normal checks and the test of the images run at the same time. Only if both are green, the third job publishes.
 
-**The first one tests, and may do nothing else.** It builds the images, starts the whole installation with them, attacks it, and scans it. It runs a lot of code of other people, so it has no right to publish anything.
+**The test job may do nothing else.** It builds the images, starts the whole installation with them, attacks it, and scans it. It runs a lot of code of other people, so it has no right to publish anything.
 
-**The second one publishes, and runs almost nothing.** It gets exactly the images from the first job, as a file. It does not build them again: a second build could take something newer in, and then we would publish what nobody has tested.
+**The publishing job runs almost nothing else.** It gets exactly the images from the test job, as a file. It does not build them again: a second build could take something newer in, and then we would publish what nobody has tested.
 
 Then it **signs** them. The signature says: this image was made by this workflow, from this code. Nobody has to keep a secret key for it, which somebody could steal. And anybody can check it, as [Deployment](../../docs/DEPLOYMENT.md#update) shows.
 
-Two more rules protect whoever trusts a number. A published version is never changed: the workflow refuses a number that exists already with other content. And a release comes only from `main`, where every change needs our checks. Only a **rehearsal**, such as `v0.24.0-rc.1`, may come from anywhere. It does the same work, and GitHub shows it as a trial.
+Two more rules protect whoever trusts a number. The workflow never changes a published version: it refuses a number that exists already with other content. And a release comes only from `main`. Only a **rehearsal**, such as `v0.24.0-rc.1` (`rc` means release candidate), may come from anywhere. It does the same work, and GitHub shows it as a trial.
 
 The installation names its release in [compose.yaml](../../deploy/compose.yaml). So the program and the file that starts it always fit together. If the images cannot be downloaded, the start fails with a message. Our first version built them from the code then, and gave them the name of the release. That was comfortable, and wrong: the server would have run something that nobody had tested, under the name of something tested.
 
@@ -151,13 +153,13 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml do
 
 **Without the images.** If a release does not exist, Docker says `not found`, and nothing starts.
 
-**The scans.** On 1 January 2027, the scan on GitHub found no serious problem with a repair in our three images. Before our repairs, it had stopped the change: 3 in the proxy, 3 in the database.
+**The scans.** On 1 January 2027, the scan on GitHub found no serious problem with a repair in our three images. Before our last repairs, it was red: 3 in the proxy (the Linux programs, after we had repaired the packages of Caddy), and 3 in the database.
 
 **The publication stopped in the middle.** That was not planned. GitHub accepted two images and refused the third with `denied`, while it was creating the new package. We repeated only this job, and it worked. So the part for repeating was tested for real, on the first day.
 
 **We broke 17 protections, one at a time.** At first, the tests did not notice three of them, so they got more examples. Now they notice all.
 
-**AI agents read the changes before we published,** and found mistakes that no test had shown. The scan at night would have failed always, before it looked at anything. Tables from a trial could pass as a newer version. And the server would have built untested code under the name of a release.
+**AI agents read the changes before we published,** and found mistakes that no test had shown. At night, we searched only the newest code, and not the version that people use. The scan at night would have failed always, before it looked at anything. Tables from a trial could pass as a newer version. And the server would have built untested code under the name of a release.
 
 **Did something get worse?** No. The search test on GitHub still passes, and nothing in the search, the instructions for the model or the models has changed.
 
@@ -169,6 +171,7 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml do
 - **GitHub stops the scan at night** when nothing has changed in a public project for 60 days. Somebody must then switch it on again.
 - **The test for the tables reads only the SQL.** That an old program cannot live with a new *value* in an old column, only a person notices.
 - **The way back is for one version.** Two versions back, something may already have been removed.
+- **The rules are in our workflow, not in a lock.** Somebody with the rights of the owner can still replace an image, move a tag, or accept a change with a red check.
 - **The signature says where an image comes from, and not that it is good.** And nobody checks it automatically during the installation.
 - **The models have no signature.** [Deployment](../../docs/DEPLOYMENT.md#ollama-on-the-same-server) shows the checksums of the two that we tested, so that you can compare them.
 
@@ -176,6 +179,6 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml do
 
 1. Write `ALTER TABLE users DROP COLUMN name` into a new change of the database. Which test fails, and what would happen on the server after going back?
 2. Delete the exception for Pillow in `pyproject.toml`, and run the audit again. Would you have made this exception?
-3. Somebody pushes the tag `v0.30.0` on a branch that nobody has reviewed. Read [release.yml](../../.github/workflows/release.yml): where does it stop, and why is `v0.30.0-rc.1` allowed?
+3. Somebody writes the number `0.30.0` everywhere it belongs, on a branch that nobody has reviewed, and pushes the tag `v0.30.0`. Read [release.yml](../../.github/workflows/release.yml): where does it stop, and why is `v0.30.0-rc.1` allowed?
 
 **Next:** in lesson 25, something breaks that no older version can repair. We make regular copies, prove that they work, and write down what to do.

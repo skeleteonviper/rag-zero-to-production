@@ -78,7 +78,7 @@ sudo chmod 1775 handbook
 
 The programs have the account number 10001. They may store what people upload, but the rules belong to the administrator. The `1` in `1775` is important: without it, whoever may write into a folder may also replace the files of others in it.
 
-**5. Start it:**
+**5. Start it.** You can first check who has made the images, as [below](#update), with the number of your version:
 
 ```
 docker compose up --detach --wait
@@ -184,7 +184,18 @@ git fetch --tags
 git diff v0.24.0 v0.25.0 -- ../.env.example .env.example settings.env.example compose.yaml
 ```
 
-**3. Update.** Docker does not notice a changed file by itself, so `--force-recreate` starts everything anew:
+**3. Check who has made the images.** Each one has a signature, which GitHub calls an attestation. It says that our release workflow has built this image, and from which version of the code. You need the [command of GitHub](https://cli.github.com), on this server or on your own computer:
+
+```
+for name in assistant proxy database; do
+  gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/$name:0.25.0 \
+    --repo skeleteonviper/rag-zero-to-production \
+    --signer-workflow skeleteonviper/rag-zero-to-production/.github/workflows/release.yml \
+    --source-ref refs/tags/v0.25.0 || echo "STOP: do not use $name"
+done
+```
+
+**4. Update.** Docker does not notice a changed file by itself, so `--force-recreate` starts everything anew:
 
 ```
 git switch --detach v0.25.0
@@ -193,12 +204,6 @@ docker compose run --rm admin ingest
 ```
 
 The tables are updated before the new program starts. People see a short message for some seconds, and stay signed in. `ingest` does something only if the new version prepares documents in another way.
-
-**Who has made this image?** Each image has a signature that says from which code our release workflow has built it. With the [command of GitHub](https://cli.github.com), you can check it before you update. Do the same with `proxy` and `database`:
-
-```
-gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.25.0 --repo skeleteonviper/rag-zero-to-production
-```
 
 ### The way back
 
@@ -210,7 +215,7 @@ docker compose up --detach --wait --force-recreate
 docker compose run --rm admin ingest
 ```
 
-If the new version has changed the tables, `docker compose logs prepare` says "The database is newer than this program". That is right. An update only adds something to the tables, so the program before works with them too. **Go back only one version.** What is no longer needed may be removed one version later.
+`ingest` does something only if the two versions prepare documents in different ways. If the new version has changed the tables, `docker compose logs prepare` says "The database is newer than this program". That is right. An update only adds something to the tables, so the program before works with them too. **Go back only one version.** What is no longer needed may be removed one version later.
 
 Back to `lesson-23` is a little different. There are no images of it to download, so build it: add `--build` to the second command. This works from `v0.24.0`, which has the same tables. `lesson-23` does not start with newer tables, so from a later version you would need the copy.
 

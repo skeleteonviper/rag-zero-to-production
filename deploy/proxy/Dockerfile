@@ -1,6 +1,6 @@
-# Caddy, the program at the door, with two changes: it runs without the rights of an administrator,
-# and we build it ourselves. The ready image had serious known problems in the packages that Caddy
-# uses, and they were repaired long before there was a new version of Caddy. Dependabot watches go.mod.
+# Caddy, the program at the door, but without the rights of an administrator, and built by ourselves.
+# The ready image had serious known problems in the packages that Caddy uses, and they were repaired
+# long before there was a new version of Caddy. Dependabot watches go.mod.
 
 FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /build

@@ -36,11 +36,11 @@ jobs:
         with:
           version: "0.14.0"
 
-      - name: Does the tag fit to the code?
+      - name: Does the tag fit the code?
         run: |
           version="${TAG#v}"
           test "${version%-rc.*}" = "$(uv version --short)"
-          # A real release comes from main, where a change needs all checks. "v0.24.0-rc.1" is a
+          # A real release comes from main, where the reviewed code is. "v0.24.0-rc.1" is a
           # rehearsal, and may come from anywhere.
           case "$version" in
             *-rc.*) ;;
@@ -144,7 +144,8 @@ jobs:
           } > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi # this job runs again
           case "$TAG" in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac
-          # List what has changed since the last real release, not since a rehearsal.
+          # List what has changed since the last real release, not since a rehearsal. Before the
+          # first release, there was only the snapshot of lesson 23.
           last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 \
             --json tagName --jq '.[].tagName')
           gh release create "$TAG" --verify-tag "$kind" --generate-notes \

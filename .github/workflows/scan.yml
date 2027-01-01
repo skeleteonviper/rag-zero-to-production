@@ -36,3 +36,28 @@ jobs:
       # These three are what runs on a server. The others are only for monitoring and trying.
       - name: Does a program in the images have a known problem?
         run: sh deploy/scan.sh handbook-assistant handbook-proxy handbook-database
+
+  # What people have installed is older than the code above. So look at the newest release too. When
+  # this fails, it is time for a new one.
+  release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Does a program in the newest release have a known problem?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[].tagName')
+          if [ -z "$tag" ]; then echo "There is no release yet."; exit 0; fi
+          images=""
+          for name in assistant proxy database; do
+            image="ghcr.io/$GITHUB_REPOSITORY/$name:${tag#v}"
+            docker pull --quiet "$image"
+            images="$images $image"
+          done
+          sh deploy/scan.sh $images
