@@ -9,6 +9,8 @@ COPY go.mod go.sum main.go ./
 RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags "-s -w" -o caddy .
 
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+# Repaired programs of Linux reach us here before there is a new image of it.
+RUN apk upgrade --no-cache
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /build/caddy /usr/bin/caddy
 # Here Caddy keeps the certificate.

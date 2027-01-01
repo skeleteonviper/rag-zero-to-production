@@ -130,7 +130,7 @@ prepare   runs before each start: new tables, then "handbook accounts". The only
 | `data/handbook/` | The company documents, and `access.toml`, which says who may read them |
 | `data/evaluation/` | Questions with known answers, attacks, messages that ask for a ticket or for leave, and the saved search score |
 | `monitoring/` | Prometheus, Grafana and Jaeger: how to start them, their settings, the rules for alerts, and the tests of these rules. The application never uses this folder |
-| `deploy/` | Everything to run the assistant on a server, a trial of the same on your own computer (`compose.try.yaml`), our own build of the proxy (`proxy/`), the scan of the images (`scan.sh`), and the test of the whole installation. [Deployment](DEPLOYMENT.md) says how to use it |
+| `deploy/` | Everything to run the assistant on a server, a trial of the same on your own computer (`compose.try.yaml`), what our own images of the proxy and the database are made of (`proxy/`, `database/`), the scan of the images (`scan.sh`), and the test of the whole installation. [Deployment](DEPLOYMENT.md) says how to use it |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
 | `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
 | `docs/` | Documents about the whole project |

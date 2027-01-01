@@ -27,7 +27,7 @@ updates:
 
   # What our own images are built on
   - package-ecosystem: docker
-    directories: [/, /deploy/proxy]
+    directories: [/, /deploy/proxy, /deploy/database]
     schedule:
       interval: weekly
     cooldown:

@@ -53,9 +53,9 @@ jobs:
       - name: Build the images, and use and attack the whole installation
         run: uv run pytest deploy --no-cov
       - name: Does a program in the images have a known problem?
-        run: sh deploy/scan.sh handbook-assistant handbook-proxy
+        run: sh deploy/scan.sh handbook-assistant handbook-proxy handbook-database
       - name: Keep these images for the next job
-        run: docker save handbook-assistant handbook-proxy | gzip > images.tar.gz
+        run: docker save handbook-assistant handbook-proxy handbook-database | gzip > images.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: images
@@ -85,7 +85,7 @@ jobs:
         run: |
           docker load --input images.tar.gz
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for name in assistant proxy; do
+          for name in assistant proxy database; do
             image="$IMAGES/$name:${TAG#v}"
             # Never change a release that somebody may use already. Only if this job stopped in the
             # middle and runs again, the same image may be there.
@@ -119,12 +119,19 @@ jobs:
           subject-name: ${{ env.IMAGES }}/proxy
           subject-digest: ${{ steps.push.outputs.proxy }}
           push-to-registry: true
+      - name: Sign the database
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGES }}/database
+          subject-digest: ${{ steps.push.outputs.database }}
+          push-to-registry: true
       - name: Write the page of the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ASSISTANT: ${{ steps.push.outputs.assistant }}
           PROXY: ${{ steps.push.outputs.proxy }}
+          DATABASE: ${{ steps.push.outputs.database }}
         run: |
           {
             echo "How to install or update: [Deployment](https://github.com/$GH_REPO/blob/$TAG/docs/DEPLOYMENT.md)"
@@ -133,6 +140,7 @@ jobs:
             echo "|---|---|"
             echo "| \`$IMAGES/assistant:${TAG#v}\` | \`$ASSISTANT\` |"
             echo "| \`$IMAGES/proxy:${TAG#v}\` | \`$PROXY\` |"
+            echo "| \`$IMAGES/database:${TAG#v}\` | \`$DATABASE\` |"
           } > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi # this job runs again
           case "$TAG" in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac

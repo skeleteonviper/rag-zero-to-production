@@ -39,12 +39,13 @@ The tests create their own database and remove it, so they never touch your stor
 
 **Changing `Dockerfile` or something in `deploy/`?** Run `uv run pytest deploy --no-cov`. It starts the whole installation, takes about five minutes, and needs the ports 80 and 443. GitHub does it too.
 
-**The scan has found something?** Take the newer version of the package or image. In our proxy, a package is changed in `deploy/proxy/go.mod`. If there is no repair for a Python package, and the problem does not concern us, add it with the reason to `ignore-until-fixed` in `pyproject.toml`. As soon as there is a repair, the check fails again. You can scan the images on your own computer too:
+**The scan has found something?** Take the newer version of the package or image. In our proxy, a package is changed in `deploy/proxy/go.mod`. Programs of Linux in the proxy and in the database are renewed with each new build, so there you only build again. If there is no repair for a Python package, and the problem does not concern us, add it with the reason to `ignore-until-fixed` in `pyproject.toml`. As soon as there is a repair, the check fails again. You can scan the images on your own computer too:
 
 ```
-docker build --tag handbook-assistant .
-docker build --tag handbook-proxy deploy/proxy
-sh deploy/scan.sh handbook-assistant handbook-proxy
+docker build --no-cache --tag handbook-assistant .
+docker build --no-cache --tag handbook-proxy deploy/proxy
+docker build --no-cache --tag handbook-database deploy/database
+sh deploy/scan.sh handbook-assistant handbook-proxy handbook-database
 ```
 
 **Changing an alert?** Test the rules with invented numbers, like GitHub does. The command is in [lesson 21](lessons/21_monitoring_and_feedback/README.md#alerts).
@@ -57,7 +58,7 @@ If you changed the search, the prompt or a model, also measure the answers, and 
 
 Only for people who may push tags to this project. The number has three parts: raise the last one for a repair, and the middle one for something new.
 
-1. Write the new number into `pyproject.toml` and twice into `deploy/compose.yaml`, run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that the three numbers are the same.
+1. Write the new number into `pyproject.toml` and three times into `deploy/compose.yaml`, run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that they are all the same.
 2. **Rehearse it.** A tag with `-rc.1` does everything, but GitHub marks the result as a trial:
 
 ```
@@ -78,7 +79,7 @@ git push origin v0.24.0
 
 Never use a rehearsal with a real database. Its tables may be different from those of the release.
 
-The first time, GitHub keeps new images private. The owner of the project opens both under **Packages** and makes them public. This cannot be undone.
+The first time, GitHub keeps new images private. The owner of the project opens all three under **Packages** and makes them public. This cannot be undone.
 
 ## What we expect
 

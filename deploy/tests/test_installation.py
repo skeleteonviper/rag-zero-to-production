@@ -511,20 +511,22 @@ def test_the_command_for_administrators(installation: Installation) -> None:
 def test_the_trial_uses_the_same_versions_as_development() -> None:
     """The same images are named in several files. Otherwise we would test something else."""
     versions: dict[str, set[str]] = {}
-    for file in ("compose.yaml", "deploy/compose.yaml", "deploy/compose.try.yaml"):
+    files = ("compose.yaml", "deploy/compose.yaml", "deploy/compose.try.yaml")
+    for file in (*files, "deploy/database/Dockerfile"):
         text = (DEPLOY.parent / file).read_text(encoding="utf-8")
-        for name, version in re.findall(r"image: (?:\$\{\w+:-)?([^\s:]+):([^\s}]+)", text):
+        for name, version in re.findall(r"(?:image:|FROM) (?:\$\{\w+:-)?([^\s:]+):([^\s}]+)", text):
             versions.setdefault(name, set()).add(version)
     assert {name: len(found) for name, found in versions.items()} == {
         "ghcr.io/dexidp/dex": 1,
         "pgvector/pgvector": 1,
         f"{RELEASES}/assistant": 1,
         f"{RELEASES}/proxy": 1,
+        f"{RELEASES}/database": 1,
     }
     # The installation uses the release that it belongs to.
     project = tomllib.loads((DEPLOY.parent / "pyproject.toml").read_text(encoding="utf-8"))
-    ours = versions[f"{RELEASES}/assistant"] | versions[f"{RELEASES}/proxy"]
-    assert ours == {project["project"]["version"]}
+    for name in ("assistant", "proxy", "database"):
+        assert versions[f"{RELEASES}/{name}"] == {project["project"]["version"]}
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker")

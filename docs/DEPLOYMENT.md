@@ -194,7 +194,7 @@ docker compose run --rm admin ingest
 
 The tables are updated before the new program starts. People see a short message for some seconds, and stay signed in. `ingest` does something only if the new version prepares documents in another way.
 
-**Who has made this image?** Each image has a signature that says from which code our release workflow has built it. With the [command of GitHub](https://cli.github.com), you can check it before you update. Do the same with `proxy`:
+**Who has made this image?** Each image has a signature that says from which code our release workflow has built it. With the [command of GitHub](https://cli.github.com), you can check it before you update. Do the same with `proxy` and `database`:
 
 ```
 gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.25.0 --repo skeleteonviper/rag-zero-to-production
@@ -246,11 +246,12 @@ As long as it is open, Grafana is at http://127.0.0.1:3000, Prometheus at http:/
 
 ## Good to know
 
-- **You have changed the code?** Build your own images, with their own names. Then remove the `#` before `ASSISTANT_IMAGE` and `PROXY_IMAGE` in `.env`, and start as usual. Build them again after each update, and after going back:
+- **You have changed the code?** Build your own images, with their own names. Then remove the `#` before the three names with `_IMAGE` in `.env`, and start as usual. Build them again after each update, and after going back:
 
   ```
   docker build --tag handbook-assistant ..
   docker build --tag handbook-proxy proxy
+  docker build --tag handbook-database database
   ```
 
 - **Docker opens its ports past the firewall `ufw`.** Here this concerns only 80 and 443, because nothing else has a port to the outside.
