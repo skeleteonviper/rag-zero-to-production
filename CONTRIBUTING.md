@@ -60,7 +60,7 @@ If you changed the search, the prompt or a model, also measure the answers, and 
 
 Only for people who may push tags to this project. The number has three parts: raise the last one for a repair, and the middle one for something new.
 
-1. Write the new number into `pyproject.toml` and three times into `deploy/compose.yaml`, and the new numbers into the instructions in `docs/DEPLOYMENT.md`. Run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that the files and the installation in the instructions name the same version. The examples for an update and the way back are yours to check.
+1. Write the new number into `pyproject.toml` and everywhere into `deploy/compose.yaml`, and the new numbers into the instructions in `docs/DEPLOYMENT.md`. Run `uv lock`, and bring this to `main` with a pull request, like every change. A test checks that the files and the installation in the instructions name the same version. The examples for an update and the way back are yours to check.
 2. **Rehearse it.** A tag with `-rc.1` does everything, but GitHub marks the result as a trial:
 
 ```

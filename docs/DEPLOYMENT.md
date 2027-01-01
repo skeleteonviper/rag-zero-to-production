@@ -4,7 +4,7 @@ This page is for the person who runs the server. [Lesson 23](../lessons/23_docke
 
 At the end, your colleagues open `https://handbook.example.com`, sign in with their normal account, and ask. Everything runs on one server, in containers.
 
-> **Is it ready?** Not quite. Regular backups ([lesson 25](../README.md#lessons)) and measured limits (lesson 26) are still missing. The [production standard](PRODUCTION_STANDARD.md) shows the rest. Use it to try the installation, with documents that are not confidential.
+> **Is it ready?** Not quite. Measured limits ([lesson 26](../README.md#lessons)) are still missing. The [production standard](PRODUCTION_STANDARD.md) shows the rest. Use it to try the installation, with documents that are not confidential.
 
 ## Try it on your own computer first
 
@@ -15,9 +15,11 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml up
 docker compose --env-file try/env --file compose.yaml --file compose.try.yaml run --rm admin ingest
 ```
 
-The first start takes a few minutes, and on an old computer up to a quarter of an hour, because it also compiles the proxy. Then open https://handbook.localhost. Your browser warns you, because nobody has checked this certificate: Caddy has made it itself, for your computer only. Here you know why, so you can continue. **On the real server, a warning means that something is wrong.** Sign in as `anna@example.com` with the password `try-the-handbook`.
+The first start takes a few minutes, and on an old computer up to a quarter of an hour, because it also compiles the proxy and the program for the backups. Then open https://handbook.localhost. Your browser warns you, because nobody has checked this certificate: Caddy has made it itself, for your computer only. Here you know why, so you can continue. **On the real server, a warning means that something is wrong.** Sign in as `anna@example.com` with the password `try-the-handbook`.
 
 On Linux, uploads fail in this trial, because the folder `data/handbook` belongs to you and not to the account in the container.
+
+The trial makes no backups by itself. To see one, begin with the same words as above, and end with `run --rm backup create`, and then with `run --rm backup now`.
 
 To remove it, with everything it has stored:
 
@@ -41,11 +43,11 @@ Do all of this in the folder `deploy` of the project.
 ```
 git clone https://github.com/skeleteonviper/rag-zero-to-production
 cd rag-zero-to-production
-git switch --detach v0.24.0
+git switch --detach v0.25.0
 cd deploy
 ```
 
-`v0.24.0` is a release. The [list of releases](https://github.com/skeleteonviper/rag-zero-to-production/releases) shows if there is a newer one.
+`v0.25.0` is a release. The [list of releases](https://github.com/skeleteonviper/rag-zero-to-production/releases) shows if there is a newer one.
 
 **2. Write the settings.** Open both files and follow their comments:
 
@@ -58,7 +60,7 @@ cp settings.env.example settings.env
 
 ```
 mkdir -m 700 secrets
-for name in database_password database_server_password database_worker_password; do
+for name in database_password database_server_password database_worker_password database_backup_password backup_password; do
   openssl rand -hex 32 > secrets/$name
 done
 touch secrets/login_client_secret secrets/model_api_key secrets/embedding_model_api_key secrets/reranker_api_key
@@ -66,6 +68,8 @@ chmod 644 secrets/*
 ```
 
 Then open `secrets/login_client_secret` in an editor, and write the secret from your login service into it. Do the same with the keys, if you use a hosted model. The others stay empty, but they must exist. The folder is closed for everybody but you, so nobody else on this server gets to the files. The programs in the containers run with another account, and that is why the files themselves can be read.
+
+**Copy `secrets/backup_password` to a safe place outside this server now,** for example into the password manager of your company. Without it, nobody can ever open your backups, also not we. Keep `.env`, `settings.env` and the other secrets there too, because they are not in a backup.
 
 **4. Create the folder `handbook`,** and put your documents into it. Write the rules about who may read them into `handbook/access.toml` ([how to write them](../lessons/16_document_permissions/README.md#the-rules)). Then set who may change what:
 
@@ -78,16 +82,23 @@ sudo chmod 1775 handbook
 
 The programs have the account number 10001. They may store what people upload, but the rules belong to the administrator. The `1` in `1775` is important: without it, whoever may write into a folder may also replace the files of others in it.
 
+Create the two folders for the [backups](#backups) as well. Nobody but the programs may open them:
+
+```
+sudo install --directory --owner 10001 --group 10001 --mode 700 backups restored
+```
+
 **5. Start it.** You can first check who has made the images, as [below](#update), with the number of your version:
 
 ```
+docker compose run --rm backup create
 docker compose up --detach --wait
 docker compose run --rm admin ingest
 ```
 
-The first command downloads the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The second command prepares your documents. Later, the worker does this by itself with everything that people upload.
+The first command prepares the folder for the backups. You need it only once. The second one downloads the images of this release, creates the database, its tables and its accounts, and waits until the programs run. If Docker cannot download our images, it stops. It never builds something else in their place without telling you. The certificate can take a minute more. The third command prepares your documents. Later, the worker does this by itself with everything that people upload.
 
-**6. Check it.** `https://handbook.example.com/health/ready` must say `"status":"ready"`. Then sign in, ask a question whose answer you know, and sign in as somebody who may **not** read a certain document. Is it missing from their list?
+**6. Check it.** `https://handbook.example.com/health/ready` must say `"status":"ready"`. Then sign in, ask a question whose answer you know, and sign in as somebody who may **not** read a certain document. Is it missing from their list? Last, `docker compose logs backup` must say `Backup made and tested`.
 
 Does the browser show a warning or an error instead? `docker compose logs proxy` says why there is no certificate. Most often, the address does not lead to this server yet, or the port 80 or 443 is closed.
 
@@ -155,13 +166,15 @@ This file replaces the usual list. So if you also use a hosted model, the public
 | See the users | `docker compose run --rm admin users` |
 | Shut somebody out at once | `docker compose run --rm admin block USER-ID` |
 | See who has seen or changed what | `docker compose run --rm admin audit` |
+| Make a backup now | `docker compose exec backup backup now` |
 | Change who may read what | Edit `handbook/access.toml` with `sudo`. The worker notices it within seconds. The log says so, or what is wrong |
 | Change a setting | Edit `settings.env`, then `docker compose up --detach --wait` |
 | Stop | `docker compose down`. **Never add `--volumes`:** this deletes the database |
+| Something is broken | [When something breaks](INCIDENTS.md) |
 
 The other commands of `handbook` work in the same way, for example `ask`, `search`, `ratings` and `unblock`. Four do not belong here: `serve` and `work` are running already, `accounts` runs in the step `prepare`, and `evaluate` needs the questions of the project.
 
-**Change a password or a key.** Write the new one into its file, then run `docker compose up --detach --wait --force-recreate`. Docker does not notice a changed file by itself. The accounts of the server and the worker get their new passwords in the step `prepare`. Only `database_password` needs one step more, because it belongs to the owner of the database. Tell the database before the restart:
+**Change a password or a key.** Write the new one into its file, then run `docker compose up --detach --wait --force-recreate`. Docker does not notice a changed file by itself. The accounts of the server, the worker and the backups get their new passwords in the step `prepare`. `backup_password` is different: [read this first](INCIDENTS.md#a-stolen-password-or-key). And `database_password` needs one step more, because it belongs to the owner of the database. Tell the database before the restart:
 
 ```
 openssl rand -hex 32 > secrets/database_password
@@ -169,36 +182,55 @@ echo "ALTER ROLE handbook PASSWORD '$(cat secrets/database_password)'" | docker 
 docker compose up --detach --wait --force-recreate
 ```
 
+## Backups
+
+Once a day, at 02:30 UTC, the program `backup` stores the database and the folder with the handbook in `backups`. They are encrypted. And it does not only hope that they work: each time, it reads the new backup back, builds a whole database from it, and compares how many rows each table has. Only then it says `Backup made and tested`. If it does not work, the container becomes "unhealthy", and the [alert](INCIDENTS.md#backupmissing) `BackupMissing` comes.
+
+**A backup on the same disk is not enough.** If the disk breaks, both are gone. And whoever breaks into the server can delete both. So do one of these, better both:
+
+- Set `BACKUP_FOLDER` in `.env` to a folder on another disk or a network drive. If it is missing one day, nothing is written, and you get the alert.
+- Let **another computer fetch** the folder every day, for example with `rsync` or the backup program of your company. It is encrypted, so this computer learns nothing. And it must keep older copies: otherwise it fetches the damage too. Somebody who breaks into this server cannot reach those.
+
+The program itself cannot send anything away. It may read everything, so it has no way to the internet.
+
+**How much can you lose?** What happened since the last backup, so at most about one day, and 30 days of backups are kept. `BACKUP_TIME` and `KEEP_BACKUPS_DAYS` in `.env` change this. What people delete stays in the backups until then, and the page "Your data" tells them so. If a day is too much for you, PostgreSQL can also store every single change, with a tool such as [pgBackRest](https://pgbackrest.org). We have not built this.
+
+**Not in a backup:** the settings, the secrets, the certificate (Caddy gets a new one), and the numbers of the monitoring.
+
+`docker compose run --rm backup list` shows which ones there are. [Bring a backup back](INCIDENTS.md#bring-a-backup-back) says how to use one. Practise it before you need it.
+
 ## Update
 
-**1. Make a copy of the database.** This file has everything in it, also conversations. So nobody else on this server may read it (`umask 077`), and you delete it when the update works:
+**1. Make a backup:**
 
 ```
-(umask 077; docker compose exec -T database pg_dump --username handbook --format custom handbook > before-update.dump)
+docker compose exec backup backup now
 ```
 
-**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.24.0` is the version that you have, and `v0.25.0` the new one. Do you still have `lesson-23`? Then write `lesson-23` and `v0.24.0`.
+`v0.24.0` could not do this yet, so an update from there has [two more steps](#from-v0240).
+
+**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.25.0` is the version that you have, and `v0.26.0` the new one. Do you still have `lesson-23`? Then write `lesson-23` and `v0.25.0`.
 
 ```
 git fetch --tags
-git diff v0.24.0 v0.25.0 -- ../.env.example .env.example settings.env.example compose.yaml
+git diff v0.25.0 v0.26.0 -- ../.env.example .env.example settings.env.example compose.yaml
 ```
 
 **3. Check who has made the images.** Each one has a signature, which GitHub calls an attestation. It says that our release workflow has built this image, and from which version of the code. You need the [command of GitHub](https://cli.github.com), on this server or on your own computer, and a free account there. Sign in first with `gh auth login`, otherwise it refuses every image:
 
 ```
 for name in assistant proxy database; do
-  gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/$name:0.25.0 \
+  gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/$name:0.26.0 \
     --repo skeleteonviper/rag-zero-to-production \
     --signer-workflow skeleteonviper/rag-zero-to-production/.github/workflows/release.yml \
-    --source-ref refs/tags/v0.25.0 || echo "STOP: do not use $name"
+    --source-ref refs/tags/v0.26.0 || echo "STOP: do not use $name"
 done
 ```
 
 **4. Update.** Docker does not notice a changed file by itself, so `--force-recreate` starts everything anew:
 
 ```
-git switch --detach v0.25.0
+git switch --detach v0.26.0
 docker compose up --detach --wait --force-recreate
 docker compose run --rm admin ingest
 ```
@@ -210,28 +242,32 @@ The tables are updated before the new program starts. People see a short message
 **The new version does not work well.** Go back to the version before. Nothing is lost: conversations, documents, blocked people and everything since the update stay.
 
 ```
-git switch --detach v0.24.0
+git switch --detach v0.25.0
 docker compose up --detach --wait --force-recreate
 docker compose run --rm admin ingest
 ```
 
 `ingest` does something only if the two versions prepare documents in different ways. If the new version has changed the tables, `docker compose logs prepare` says "The database is newer than this program". That is right. An update only adds something to the tables, so the program before works with them too. **Go back only one version.** What is no longer needed may be removed one version later.
 
-Back to `lesson-23` is a little different. There are no images of it to download, so build it: add `--build` to the second command. This works from `v0.24.0`, which has the same tables. `lesson-23` does not start with newer tables, so from a later version you would need the copy.
+Back to `v0.24.0`, the program `backup` goes on by itself, although that version does not know it. This is fine.
 
-**The data itself is damaged.** Only then take the copy from step 1. The database is then as it was at that time. Everything since then is lost, also what you did yourself: whoever you have blocked since then can get in again, so block them once more before the last command, with `docker compose run --rm admin block USER-ID`. Conversations that were deleted since then are back too.
+**The data itself is damaged.** Only then [bring a backup back](INCIDENTS.md#bring-a-backup-back). Everything since that backup is lost.
+
+### From v0.24.0
+
+This version had no backups of its own. So make a simple copy first. It is not encrypted and has everything in it, also conversations. Nobody else on this server may read it (`umask 077`), and you delete it when the update works:
 
 ```
-docker compose stop server worker
-docker compose exec -T database dropdb --username handbook --force handbook
-docker compose exec -T database createdb --username handbook handbook
-docker compose exec -T database pg_restore --username handbook --dbname handbook --exit-on-error < before-update.dump
-git switch --detach v0.24.0
-docker compose run --rm admin ingest
-docker compose up --detach --wait --force-recreate
+(umask 077; docker compose exec -T database pg_dump --username handbook --format custom handbook > before-update.dump)
 ```
 
-`ingest` runs before the server starts, because the copy does not know which documents and rules have changed since then.
+Then follow the update as described. Only before you start the new version, after `git switch`, create what it needs:
+
+```
+for name in database_backup_password backup_password; do openssl rand -hex 32 > secrets/$name; chmod 644 secrets/$name; done
+sudo install --directory --owner 10001 --group 10001 --mode 700 backups restored
+docker compose run --rm backup create
+```
 
 ## Watch it
 

@@ -102,10 +102,11 @@ class Settings(BaseSettings):
     # How strictly to protect the connection. Empty chooses a safe value for the host.
     database_sslmode: Literal["", "disable", "prefer", "require", "verify-ca", "verify-full"] = ""
 
-    # Only for "handbook accounts": the passwords of the limited accounts of the server and the
-    # worker. The programs themselves use DATABASE_USER and DATABASE_PASSWORD.
+    # Only for "handbook accounts": the passwords of the limited accounts of the server, the worker
+    # and the backups. The programs themselves use DATABASE_USER and DATABASE_PASSWORD.
     database_server_password: SecretStr = SecretStr("")
     database_worker_password: SecretStr = SecretStr("")
+    database_backup_password: SecretStr = SecretStr("")
 
     # Longest piece of a document, in letters. Above 4000, embedding models may ignore the end.
     # The small local reranker already does so above about 2000.
@@ -142,6 +143,9 @@ class Settings(BaseSettings):
     keep_audit_days: int = Field(default=365, ge=1, le=3650)
     keep_tickets_days: int = Field(default=365, ge=1, le=3650)  # after somebody has closed it
     keep_leave_days: int = Field(default=365, ge=1, le=3650)  # after the last day of the leave
+    # How long backups are kept. What was deleted stays in them until then, and people can read that
+    # on the page "Your data". 0 means that there are none, and then nobody is warned about it.
+    keep_backups_days: int = Field(default=0, ge=0, le=3650)
 
     # The largest document that people can upload.
     upload_megabytes: int = Field(default=50, ge=1, le=2000)

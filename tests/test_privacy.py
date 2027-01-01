@@ -128,6 +128,7 @@ def test_the_page_tells_the_real_times_and_places(chunks: list[Chunk]) -> None:
         "record_days": 365,
         "ticket_days": 365,
         "leave_days": 365,
+        "backup_days": None,
         "answer_minutes": 60,
         "sent_to": [],
     }

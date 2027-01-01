@@ -482,6 +482,10 @@ class PrivacyOut(BaseModel):
     leave_days: int | None = Field(
         description="A request for leave goes so long after its last day. Empty when there are none"
     )
+    backup_days: int | None = Field(
+        description="What was deleted stays in backups for at most so long. Empty when there are "
+        "no backups"
+    )
     answer_minutes: int = Field(
         description="The server remembers answers, and what a question means as numbers, for so "
         "long. It does not remember who has asked. 0 means: never"
@@ -511,6 +515,8 @@ class PrivacyOut(BaseModel):
             record_days=settings.keep_audit_days,
             ticket_days=settings.keep_tickets_days if tickets else None,
             leave_days=settings.keep_leave_days if leave else None,
+            # There is one backup a day, and the oldest one goes when a new one is there.
+            backup_days=settings.keep_backups_days + 1 if settings.keep_backups_days else None,
             answer_minutes=settings.answer_cache_minutes,
             sent_to=sorted(computers - {*THIS_COMPUTER, AROUND_THE_CONTAINER}),
         )

@@ -6,6 +6,8 @@
 /deploy/compose.override.yaml
 /deploy/secrets/
 /deploy/handbook/
+/deploy/backups/
+/deploy/restored/
 /deploy/certificates/*
 !/deploy/certificates/.gitkeep
 *.dump

@@ -84,6 +84,13 @@ async function show() {
               "they are no longer used. This is also true for the answers in a conversation that you delete.",
           ]
         : []),
+      ...(kept.backup_days
+        ? [
+            "Backups, in case something breaks: they are encrypted, and only used to bring the " +
+              "assistant back. What was deleted stays in them for at most " +
+              `${days(kept.backup_days)}.`,
+          ]
+        : []),
       "How often you ask in an hour and in a day, because there are limits.",
     ].map((text) => element("li", "", text)),
   );

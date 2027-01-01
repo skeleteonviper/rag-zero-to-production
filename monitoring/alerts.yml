@@ -1,4 +1,5 @@
 # When a person must do something. Each alert says what is wrong for people, and what to do first.
+# "runbook_url" leads to the part of docs/INCIDENTS.md with the next steps.
 #
 # "for" is how long it must be true. A short problem that is over by itself should wake up nobody.
 # "last_over_time(...[5m])" is the last number that we know, not older than 5 minutes. A busy computer
@@ -12,6 +13,7 @@ groups:
         for: 2m
         labels: { severity: urgent }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#serverdown
           summary: The server does not answer. Nobody can ask anything.
           action: Is "handbook serve" running? Its last lines in the log say why it stopped.
 
@@ -20,6 +22,7 @@ groups:
         for: 5m
         labels: { severity: urgent }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#notready
           summary: The server runs, but people cannot ask questions.
           action: Open /health/ready. The log says what is missing, most often the database.
 
@@ -28,6 +31,7 @@ groups:
         expr: sum(increase(handbook_problems_total{kind=~"model|storage|mistake"}[15m])) >= 5
         labels: { severity: urgent }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#manyfailures
           summary: Again and again, something fails on our side.
           action: >-
             See "Problems" on the dashboard. "model" is one of the three models, and the log says
@@ -39,6 +43,7 @@ groups:
         for: 3m
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#modelpaused
           summary: >-
             The {{ $labels.model }} has failed three times in a row, and has not worked since.
           action: >-
@@ -50,6 +55,7 @@ groups:
         expr: sum(increase(handbook_problems_total{kind="busy"}[15m])) >= 10
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#toobusy
           summary: The server refuses questions, because all places are taken.
           action: If the model can do more at the same time, raise QUESTIONS_AT_ONCE.
 
@@ -64,6 +70,7 @@ groups:
         for: 10m
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#slowanswers
           summary: One of ten answers takes the model longer than a minute.
           action: Look at some slow requests in Jaeger. Which step takes the time?
 
@@ -71,6 +78,7 @@ groups:
         expr: sum(increase(handbook_sign_ins_total{result=~"failed|unavailable"}[15m])) >= 10
         labels: { severity: urgent }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#signinsfail
           summary: Many people cannot sign in, or somebody tries to get in.
           action: Does the login service work? The log names the kind of each failure.
 
@@ -79,6 +87,7 @@ groups:
         for: 10m
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#workerdown
           summary: No worker runs. New documents wait, and old personal data is not deleted.
           action: Start "handbook work". Its last lines in the log say why it stopped.
 
@@ -87,6 +96,7 @@ groups:
         for: 5m
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#documentswait
           summary: A document has been waiting for more than an hour. Answers use the old one.
           action: What does the worker do? A very large document can take this long.
 
@@ -95,6 +105,7 @@ groups:
         for: 1h
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#documentsfailed
           summary: The worker has given up on a document.
           action: The page with the documents says which one, and the log of the worker says why.
 
@@ -105,8 +116,20 @@ groups:
         for: 15m
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#disknearlyfull
           summary: Less than a tenth of the disk with the documents is free.
           action: Make room, before uploads fail. The database may be on the same disk.
+
+      - alert: BackupMissing
+        # One a day, and two hours more for a large one. Without backups there is no measurement, and
+        # so no alert: on your own computer, for example.
+        expr: time() - last_over_time(handbook_last_backup_timestamp_seconds[5m]) > 26 * 3600
+        for: 1h
+        labels: { severity: soon }
+        annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#backupmissing
+          summary: For more than a day, there was no backup that works.
+          action: The log of "backup" says why. Repair it today, because tomorrow you may need one.
 
       - alert: UnhelpfulAnswers
         # Only with enough ratings: one bad one of two says nothing.
@@ -117,5 +140,6 @@ groups:
         for: 1h
         labels: { severity: soon }
         annotations:
+          runbook_url: https://github.com/skeleteonviper/rag-zero-to-production/blob/main/docs/INCIDENTS.md#unhelpfulanswers
           summary: More than three of ten rated answers of this week did not help.
           action: 'Read them: uv run handbook ratings'

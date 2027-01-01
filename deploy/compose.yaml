@@ -4,7 +4,7 @@
 #
 # On your own computer, try it first with compose.try.yaml.
 #
-#   browser --> proxy --> server --> database
+#   browser --> proxy --> server --> database --> backup
 #                           |           |
 #                         models <-- worker
 name: handbook
@@ -13,7 +13,7 @@ name: handbook
 x-ours: &ours
   # A release that has been tested and scanned. Its number belongs to this file, so the program and
   # its installation always fit together. Nothing is built here: what runs on a server has been tested.
-  image: ${ASSISTANT_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.24.0}
+  image: ${ASSISTANT_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.25.0}
   # Everything else is in this file, or in the folder "secrets".
   env_file: settings.env
   # The database and the program are on the same computer, in a network that nobody else is in. So
@@ -51,7 +51,7 @@ services:
   # connections that are far too slow.
   proxy:
     <<: *careful
-    image: ${PROXY_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/proxy:0.24.0}
+    image: ${PROXY_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/proxy:0.25.0}
     environment:
       HANDBOOK_ADDRESS: ${HANDBOOK_ADDRESS:?Write the address of your assistant into deploy/.env}
       CERTIFICATE: ${CERTIFICATE:-}
@@ -74,7 +74,7 @@ services:
 
   # --- The assistant ---
 
-  # Brings the tables up to date and sets what the two accounts may do. Then it stops.
+  # Brings the tables up to date and sets what the three accounts may do. Then it stops.
   prepare:
     <<: *ours
     command: ["sh", "-c", "alembic upgrade head && handbook accounts"]
@@ -83,6 +83,7 @@ services:
       - database_password
       - database_server_password
       - database_worker_password
+      - database_backup_password
     networks: [data]
     mem_limit: 512m
     depends_on:
@@ -94,6 +95,8 @@ services:
     environment:
       <<: *environment
       DATABASE_USER: handbook_server
+      # Only to tell people and the monitoring about the backups.
+      KEEP_BACKUPS_DAYS: &keep "${KEEP_BACKUPS_DAYS:-30}"
       SERVER_HOST: 0.0.0.0 # no port to the outside, so only our own containers get here
       METRICS_HOST: 0.0.0.0 # the same
       # Believe everybody who gets here when they say where a person comes from. This is safe only
@@ -178,7 +181,7 @@ services:
   # --- The database ---
 
   database:
-    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.24.0}
+    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.25.0}
     <<: *careful
     user: postgres
     init: true
@@ -200,6 +203,67 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+  # --- Backups ---
+
+  # Makes one each day and tests it. database/backup.sh explains how, and docs/INCIDENTS.md how to
+  # bring one back. It may read everything, so it has no way to the internet. Take the folder with the
+  # backups to another computer yourself.
+  backup: &backup
+    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.25.0}
+    <<: *careful
+    user: "10001:10001" # like the assistant, so that it can read the handbook
+    init: true
+    entrypoint: [backup]
+    command: [every-day]
+    environment: &backups
+      DATABASE_USER: handbook_backup
+      BACKUP_TIME: ${BACKUP_TIME:-02:30} # in UTC
+      KEEP_BACKUPS_DAYS: *keep
+    secrets:
+      - { source: database_backup_password, target: database_password }
+      - backup_password
+    volumes:
+      - <<: *handbook
+        read_only: true
+      - &places
+        type: bind
+        source: ${BACKUP_FOLDER:-./backups}
+        target: /backups
+        bind: { create_host_path: false } # if the other disk is missing, do not use this one
+      - backup-work:/work # for the test. It is empty again afterwards
+    networks: [data]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "test", "!", "-e", "/work/failed"] # did the last one work?
+      interval: 60s
+      start_interval: 2s
+      start_period: 10s
+      retries: 1
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # Only in an emergency: docker compose run --rm restore
+  restore:
+    <<: *backup
+    profiles: [admin]
+    command: [restore]
+    restart: "no"
+    environment:
+      <<: *backups
+      DATABASE_USER: handbook # the owner, because it creates a database
+    secrets: [database_password, backup_password]
+    volumes:
+      - *places
+      - backup-work:/work
+      - type: bind
+        source: ${RESTORE_FOLDER:-./restored}
+        target: /restored # here you find the handbook of that time
+        bind: { create_host_path: false }
+    healthcheck: { disable: true }
+    # Not "prepare": it could fail because of the damage that we want to repair.
+    depends_on: !override
+      database: { condition: service_healthy }
 
   # --- Monitoring ---
   #
@@ -241,12 +305,15 @@ networks:
 volumes:
   database-data:
   proxy-data:
+  backup-work:
 
 # One file for each, in the folder "secrets". Docker shows a container only those that it needs.
 secrets:
   database_password: { file: "${SECRETS:-./secrets}/database_password" }
   database_server_password: { file: "${SECRETS:-./secrets}/database_server_password" }
   database_worker_password: { file: "${SECRETS:-./secrets}/database_worker_password" }
+  database_backup_password: { file: "${SECRETS:-./secrets}/database_backup_password" }
+  backup_password: { file: "${SECRETS:-./secrets}/backup_password" }
   login_client_secret: { file: "${SECRETS:-./secrets}/login_client_secret" }
   model_api_key: { file: "${SECRETS:-./secrets}/model_api_key" }
   embedding_model_api_key: { file: "${SECRETS:-./secrets}/embedding_model_api_key" }

@@ -97,7 +97,10 @@ class Installation:
             *("docker", "compose", "--project-name", NAME, "--env-file", "try/env"),
             *("--file", "compose.yaml", "--file", "compose.try.yaml", "--file", str(more)),
         ]
-        self._environment = os.environ | {"HANDBOOK_FILES": str(self.handbook)}
+        self._environment = os.environ | {
+            "HANDBOOK_FILES": str(self.handbook),
+            "KEEP_BACKUPS_DAYS": "30",
+        }
 
     def compose(self, *arguments: str, may_fail: bool = False) -> str:
         """Run a command, and return what it prints."""
@@ -147,7 +150,9 @@ def installation(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Installat
         for path in (installation.handbook, *installation.handbook.rglob("*")):
             path.chmod(0o777 if path.is_dir() else 0o666)
     try:
-        installation.compose("up", "--detach", "--build", "--wait", "--wait-timeout", "300")
+        installation.compose("build")
+        installation.compose("run", "--rm", "backup", "create")
+        installation.compose("up", "--detach", "--wait", "--wait-timeout", "300")
         installation.compose("run", "--rm", "admin", "ingest")
         yield installation
         print(installation.compose("logs", "--no-color", may_fail=True)[-20_000:])
@@ -196,17 +201,21 @@ def browser(trusted: ssl.SSLContext) -> Iterator[Browser]:
         )
         open_ones[name] = client
         if name:
-            page = client.get("/login/start", params={"page": "/"}, follow_redirects=True)
-            form = re.search(r'<form[^>]*action="([^"]+)"', page.text)
-            assert form, page.text
-            address = page.url.join(form.group(1).replace("&amp;", "&"))
-            typed = {"login": f"{name}@example.com", "password": "try-the-handbook"}
-            assert client.post(address, data=typed, follow_redirects=True).status_code == 200
+            sign_in(client, name)
         return client
 
     yield open_it
     for client in open_ones.values():
         client.close()
+
+
+def sign_in(client: httpx.Client, name: str) -> None:
+    page = client.get("/login/start", params={"page": "/"}, follow_redirects=True)
+    form = re.search(r'<form[^>]*action="([^"]+)"', page.text)
+    assert form, page.text
+    address = page.url.join(form.group(1).replace("&amp;", "&"))
+    typed = {"login": f"{name}@example.com", "password": "try-the-handbook"}
+    assert client.post(address, data=typed, follow_redirects=True).status_code == 200
 
 
 def ask(client: httpx.Client, question: str = "May dogs come?") -> dict[str, Any]:
@@ -258,7 +267,7 @@ def test_an_upload_goes_through_all_programs(installation: Installation, browser
 
 
 def test_the_programs_have_no_special_rights(installation: Installation) -> None:
-    for service in ("server", "worker", "proxy", "database"):
+    for service in ("server", "worker", "proxy", "database", "backup"):
         description = installation.describe(service)
         assert "only-for-a-trial" not in json.dumps(description)  # no password in there
         host = description["HostConfig"]
@@ -508,17 +517,111 @@ def test_the_command_for_administrators(installation: Installation) -> None:
     assert "ben@example.com" in installation.compose("run", "--rm", "admin", "users")
 
 
+# --- Backups. The last two damage the installation, so nothing comes after them ---
+
+
+def test_the_first_backup_comes_by_itself(installation: Installation) -> None:
+    def is_made() -> bool:
+        return "Backup made and tested: 14 tables" in installation.compose("logs", "backup")
+
+    wait_until(is_made)
+    page = installation.python(
+        "server",
+        "from urllib.request import urlopen; "
+        "print(urlopen('http://127.0.0.1:9464/metrics').read().decode())",
+    )
+    made_at = re.search(r"^handbook_last_backup_timestamp_seconds (\S+)", page, re.MULTILINE)
+    assert made_at
+    assert time.time() - float(made_at[1]) < 3600
+
+
+def test_somebody_who_has_broken_into_the_backups_cannot_do_much(
+    installation: Installation,
+) -> None:
+    """This program may read everything. So it must not be able to send it away or to change it."""
+    out = installation.compose(
+        *("exec", "-T", "backup", "bash", "-c"),
+        "echo > /dev/tcp/1.1.1.1/443 && echo reached",
+        may_fail=True,
+    )
+    assert "reached" not in out
+    change = (
+        "PGPASSWORD=$(cat /run/secrets/database_password) "
+        "psql --host database --username handbook_backup handbook --command 'DELETE FROM users'"
+    )
+    result = installation.compose("exec", "-T", "backup", "bash", "-c", change, may_fail=True)
+    assert "permission denied for table users" in result
+    # Nobody can read a backup without the password, and the folder has nothing readable in it.
+    search = "grep --recursive --files-with-matches B-7000 /handbook /backups"
+    found = installation.compose("exec", "-T", "backup", "bash", "-c", search).split()
+    assert found == ["/handbook/bosses/pay.md"]
+
+
+def test_the_folder_for_backups_is_missing(installation: Installation) -> None:
+    """A disk is not connected. We must not quietly begin a new folder on the wrong one."""
+    empty = ("run", "--rm", "--volume", "/backups", "backup", "now")
+    result = installation.compose(*empty, may_fail=True)
+    assert "No backups in this folder yet. Is the right disk connected?" in result
+
+
+def test_everything_is_lost_and_comes_back(installation: Installation, browser: Browser) -> None:
+    ben = browser("ben")
+    conversation = ben.post("/api/v1/conversations").json()["id"]
+    body = {"question": "May dogs come?", "conversation_id": conversation}
+    assert ben.post("/api/v1/answers", json=body).status_code == 200
+    installation.compose("exec", "-T", "backup", "backup", "now")
+
+    # While people use the assistant, a restore must not start.
+    refused = installation.compose("run", "--rm", "restore", may_fail=True)
+    assert "Somebody still uses the database" in refused
+
+    # The disk with the database breaks. We have only the folder with the backups.
+    installation.compose("rm", "--stop", "--force", "server", "worker", "backup", "database")
+    subprocess.run(  # noqa: S603
+        ["docker", "volume", "rm", f"{NAME}_database-data"],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
+    result = installation.compose("run", "--rm", "restore")
+    assert "The database is back" in result
+    installation.compose("up", "--detach", "--wait")
+
+    # Whoever was signed in must do it again. Then everything is there.
+    assert ben.get("/api/v1/me").status_code == 401
+    sign_in(ben, "ben")
+    kept = ben.get(f"/api/v1/conversations/{conversation}").json()
+    assert "May dogs come?" in json.dumps(kept)
+    assert ask(ben)["outcome"] == "answered"
+    # The handbook of that time is there too, beside the real one.
+    look = ("run", "--rm", "--entrypoint", "find", "restore", "/restored", "-name", "*.md")
+    assert "/bosses/pay.md" in installation.compose(*look)
+
+
+def test_a_damaged_backup_is_noticed(installation: Installation) -> None:
+    """Some bytes change on the disk. Without the test, we would find out in an emergency."""
+    damage = (
+        "for file in $(find /backups/data -type f); do "
+        "chmod u+w $file; printf 'damage' | dd of=$file bs=1 seek=100 conv=notrunc 2>/dev/null; "
+        "done; backup now"
+    )
+    result = installation.compose("exec", "-T", "backup", "bash", "-c", damage, may_fail=True)
+    assert "ciphertext verification failed" in result
+    assert "Backup made and tested" not in result
+
+
 def test_the_trial_uses_the_same_versions_as_development() -> None:
     """The same images are named in several files. Otherwise we would test something else."""
     versions: dict[str, set[str]] = {}
     files = ("compose.yaml", "deploy/compose.yaml", "deploy/compose.try.yaml")
-    for file in (*files, "deploy/database/Dockerfile"):
+    for file in (*files, "deploy/database/Dockerfile", "deploy/proxy/Dockerfile"):
         text = (DEPLOY.parent / file).read_text(encoding="utf-8")
         for name, version in re.findall(r"(?:image:|FROM) (?:\$\{\w+:-)?([^\s:]+):([^\s}]+)", text):
             versions.setdefault(name, set()).add(version)
     assert {name: len(found) for name, found in versions.items()} == {
         "ghcr.io/dexidp/dex": 1,
         "pgvector/pgvector": 1,
+        "golang": 1,
+        "alpine": 1,
         f"{RELEASES}/assistant": 1,
         f"{RELEASES}/proxy": 1,
         f"{RELEASES}/database": 1,

@@ -1,13 +1,14 @@
-"""Give the server and the worker an account in the database that can do only what they need.
+"""Give each program an account in the database that can do only what it needs.
 
 On your own computer, the application uses the account that owns the tables, and may do everything.
 In a real installation, this one is only for commands and for changes of the tables. The server gets
-"handbook_server" and the worker "handbook_worker". So a mistake in our code, or somebody who has
-broken in, can do less harm: the server cannot change what is written in the record, and cannot
-read a piece of the handbook without saying for whom.
+"handbook_server", the worker "handbook_worker", and the backups "handbook_backup". So a mistake in
+our code, or somebody who has broken in, can do less harm: the server cannot change what is written
+in the record, and cannot read a piece of the handbook without saying for whom. The backups must
+read everything, but can change nothing.
 
 "handbook accounts" sets all of this. Run it after each change of the tables: a new table is closed
-for both accounts until it has a line here.
+for the server and the worker until it has a line here.
 """
 
 from collections.abc import Mapping
@@ -21,6 +22,7 @@ from handbook_assistant.settings import Settings
 
 SERVER = "handbook_server"
 WORKER = "handbook_worker"
+BACKUP = "handbook_backup"
 
 # What each account may do with each table, in the words of the database. Names in brackets are the
 # only columns that it may use in this way.
@@ -44,6 +46,7 @@ RIGHTS: Mapping[str, Mapping[str, str]] = {
         "leave_requests": "SELECT, INSERT, UPDATE (state, decided_by, decided_at, reason)",
         # It can add a line, but not choose its time. And it can never change or delete one.
         "audit_events": "SELECT, INSERT (user_id, action, about)",
+        "backups": "SELECT",
     },
     WORKER: {
         "access_rules": "SELECT, INSERT, DELETE",
@@ -58,6 +61,10 @@ RIGHTS: Mapping[str, Mapping[str, str]] = {
         "tickets": "SELECT (id, closed_at), UPDATE (closed_at), DELETE",
         "leave_requests": "SELECT (id, last_day), UPDATE (last_day), DELETE",
         "audit_events": "SELECT (id, happened_at), INSERT (user_id, action, about), DELETE",
+    },
+    # It also reads everything: see set_accounts.
+    BACKUP: {
+        "backups": "INSERT",
     },
 }
 
@@ -96,19 +103,25 @@ POLICIES: Mapping[str, Mapping[str, tuple[str, str, str]]] = {
 
 
 def set_accounts(connection: psycopg.Connection, settings: Settings) -> None:
-    """Create both accounts, or bring them up to date. All of it happens, or nothing."""
+    """Create the accounts, or bring them up to date. All of it happens, or nothing."""
     passwords = {
         SERVER: settings.database_server_password.get_secret_value(),
         WORKER: settings.database_worker_password.get_secret_value(),
+        BACKUP: settings.database_backup_password.get_secret_value(),
     }
     if not all(passwords.values()):
         raise SettingsError(
-            "Choose DATABASE_SERVER_PASSWORD and DATABASE_WORKER_PASSWORD, the passwords of the "
-            "two accounts."
+            "Choose DATABASE_SERVER_PASSWORD, DATABASE_WORKER_PASSWORD and "
+            "DATABASE_BACKUP_PASSWORD, the passwords of the three accounts."
         )
     with explain_problems(), connection.transaction():
         for account, password in passwords.items():
             _set_account(connection, account, password)
+        # A backup with holes would be worse than none. So this account may read every table, also
+        # a new one, and no lock on single rows hides something from it.
+        reader = sql.Identifier(BACKUP)
+        connection.execute(sql.SQL("GRANT pg_read_all_data TO {}").format(reader))
+        connection.execute(sql.SQL("ALTER ROLE {} BYPASSRLS").format(reader))
         for table, policies in POLICIES.items():
             _set_policies(connection, table, policies)
 

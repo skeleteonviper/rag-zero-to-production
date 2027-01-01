@@ -365,6 +365,7 @@ def make_service(
     audit: FakeAuditStore | None = None,
     tickets: FakeTicketStore | None = None,
     leave: FakeLeaveStore | None = None,
+    last_backup: datetime | None = None,
     **settings: Any,
 ) -> QuestionService:
     """A service with fake parts. Only the settings are real."""
@@ -388,6 +389,7 @@ def make_service(
         lambda: nullcontext(open_audit),
         lambda: nullcontext(open_tickets),
         lambda: nullcontext(open_leave),
+        lambda: last_backup,
         FakeEmbeddingModel(),
         None,
         model,

@@ -74,7 +74,7 @@ def _read_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
 
     commands.add_parser(
         "accounts",
-        help="give the server and the worker their own limited accounts in the database",
+        help="give the server, the worker and the backups their own accounts in the database",
     )
 
     commands.add_parser(
@@ -175,7 +175,7 @@ def _run(options: argparse.Namespace) -> None:
     if options.command == "accounts":
         with closing(connect(settings)) as connection:
             set_accounts(connection, settings)
-        print("The accounts of the server and the worker are up to date.")
+        print("The accounts of the server, the worker and the backups are up to date.")
         return
     if options.command == "audit":
         _print_audit(settings, options)

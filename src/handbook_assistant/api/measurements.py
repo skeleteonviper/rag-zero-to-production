@@ -39,6 +39,7 @@ class State(Collector):
     def __init__(self, service: QuestionService, settings: Settings) -> None:
         self._service = service
         self._folder = settings.handbook_folder
+        self._expects_backups = settings.keep_backups_days > 0
         self._turn = threading.Lock()
 
     def describe(self) -> list[Metric]:
@@ -79,6 +80,7 @@ class State(Collector):
         try:
             backlog = self._service.library.backlog()
             ratings = self._service.count_ratings()
+            last_backup = self._service.find_last_backup()
         except DatabaseError as error:
             log.warning("Some measurements are missing: %s", error)
             return
@@ -100,6 +102,12 @@ class State(Collector):
         for rating, count in ratings.items():
             rated.add_metric([rating], count)
         yield rated
+        if self._expects_backups:
+            yield GaugeMetricFamily(
+                "handbook_last_backup_timestamp_seconds",
+                "When the last backup was made and tested, or 0 when there is none yet",
+                last_backup.timestamp() if last_backup else 0,
+            )
 
     def _from_disk(self) -> Iterator[Metric]:
         try:

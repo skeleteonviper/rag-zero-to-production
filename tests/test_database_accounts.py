@@ -1,4 +1,4 @@
-"""The limited accounts of the server and the worker, in the real database.
+"""The limited accounts of the server, the worker and the backups, in the real database.
 
 What an account may do is only a list of words until somebody tries it. So here, the real parts of
 the application do their whole work with these accounts, and then we try what is forbidden.
@@ -7,13 +7,14 @@ the application do their whole work with these accounts, and then we try what is
 import time
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg import sql
 from pydantic import SecretStr
 
 from api_support import visit
@@ -33,7 +34,7 @@ from handbook_assistant.api.service import open_service
 from handbook_assistant.chunk_store import PostgresChunkStore
 from handbook_assistant.conversation_store import PostgresConversationStore, Rating, Reason
 from handbook_assistant.database import borrow_connection, connect, explain_problems, open_pool
-from handbook_assistant.database_accounts import RIGHTS, SERVER, WORKER, set_accounts
+from handbook_assistant.database_accounts import BACKUP, RIGHTS, SERVER, WORKER, set_accounts
 from handbook_assistant.errors import (
     BlockedUserError,
     DatabaseError,
@@ -56,6 +57,7 @@ pytestmark = pytest.mark.database
 PASSWORDS = {
     "database_server_password": SecretStr("for the server"),
     "database_worker_password": SecretStr("for the worker"),
+    "database_backup_password": SecretStr("for the backups"),
 }
 
 
@@ -93,6 +95,43 @@ def test_every_table_has_a_decision(owner: psycopg.Connection) -> None:
     rows = owner.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     tables = {name for (name,) in rows} - {"alembic_version"}
     assert tables == RIGHTS[SERVER].keys() | RIGHTS[WORKER].keys()
+
+
+def test_the_account_for_backups_reads_everything_and_changes_nothing(
+    owner: psycopg.Connection, settings: Settings
+) -> None:
+    store_pieces(owner)
+    owner.execute("INSERT INTO audit_events (action, about) VALUES ('test', '{}')")
+    owner.execute("CREATE TABLE new_one (id int)")
+    owner.execute("INSERT INTO new_one VALUES (1)")
+    owner.commit()
+    tables = owner.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+    with closing(connect(as_account(settings, BACKUP))) as connection:
+        connection.rollback()
+        connection.autocommit = True  # so that we can go on after each refusal
+        for (table,) in tables:
+            counted = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
+            # Also rows that the server sees only for somebody. And a table that nobody thought of.
+            assert connection.execute(counted).fetchone() == owner.execute(counted).fetchone()
+            if table != "backups":
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    connection.execute(sql.SQL("DELETE FROM {}").format(sql.Identifier(table)))
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    connection.execute(
+                        sql.SQL("INSERT INTO {} DEFAULT VALUES").format(sql.Identifier(table))
+                    )
+        connection.execute("INSERT INTO backups DEFAULT VALUES")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            connection.execute("DELETE FROM backups")
+
+
+def test_the_server_knows_the_last_backup(owner: psycopg.Connection, settings: Settings) -> None:
+    store_pieces(owner)
+    with open_service(as_account(settings, SERVER)) as service:
+        assert service.find_last_backup() is None
+        owner.execute("INSERT INTO backups VALUES ('2027-01-02Z'), ('2027-01-01Z')")
+        owner.commit()
+        assert service.find_last_backup() == datetime(2027, 1, 2, tzinfo=UTC)
 
 
 def test_people_can_do_everything_with_the_account_of_the_server(

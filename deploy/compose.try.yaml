@@ -33,6 +33,18 @@ services:
   database:
     build: database
 
+  # Here, the backups are in a place of Docker, and disappear with the trial.
+  backup:
+    build: database
+    volumes:
+      - backups:/backups
+
+  restore:
+    build: database
+    volumes:
+      - backups:/backups
+      - restored:/restored
+
   prepare: { build: .., env_file: !override try/settings.env }
   worker: { build: .., env_file: !override try/settings.env }
   admin: { build: .., env_file: !override try/settings.env }
@@ -46,3 +58,7 @@ services:
     volumes:
       - ../dex.yaml:/etc/dex/dex.yaml:ro
     networks: [front]
+
+volumes:
+  backups:
+  restored:
