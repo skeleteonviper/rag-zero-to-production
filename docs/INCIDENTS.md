@@ -101,7 +101,7 @@ A model does not answer, so we leave it alone for a while. People still get help
 All places are taken, so the server refuses questions.
 
 - One person with very many questions? `docker compose run --rm admin audit` shows who did what. `admin block USER-ID` shuts somebody out.
-- Many people? If the model can do more at once, raise `QUESTIONS_AT_ONCE`. Otherwise it needs a faster computer, or a hosted model.
+- Many people? [Calculate](CAPACITY.md#calculate-it-for-your-company) how many places you need. If the model can do more at once, raise `QUESTIONS_AT_ONCE` in `settings.env`. Otherwise it needs a faster computer, or a hosted model.
 
 ### SlowAnswers
 

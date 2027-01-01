@@ -17,6 +17,11 @@ log = logging.getLogger(__name__)
 # When we stop the server, people who are waiting for an answer still get it, up to this long.
 FINISH_SECONDS = 30
 
+# How long an unused connection stays open. This must be longer than in the proxy (keepalive in
+# deploy/proxy/Caddyfile). Otherwise we close one in the same moment in which the proxy sends the
+# next question on it, and the person sees an error although everything works.
+KEEP_OPEN_SECONDS = 75
+
 
 def serve(settings: Settings, port: int) -> None:
     """Open what the requests share, then answer them."""
@@ -47,4 +52,5 @@ def serve(settings: Settings, port: int) -> None:
             log_config=None,  # use our own format
             server_header=False,
             timeout_graceful_shutdown=FINISH_SECONDS,
+            timeout_keep_alive=KEEP_OPEN_SECONDS,
         )

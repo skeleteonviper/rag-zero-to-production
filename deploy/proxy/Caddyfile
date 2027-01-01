@@ -30,7 +30,12 @@
 
 	# Tells the server the address of the person, and throws away what they have written there
 	# themselves. The size of a request is not limited here: the server does this, and explains it.
-	reverse_proxy server:8000
+	reverse_proxy server:8000 {
+		transport http {
+			# Close an unused connection before the server does it (KEEP_OPEN_SECONDS in server.py).
+			keepalive 60s
+		}
+	}
 
 	# While the server restarts.
 	handle_errors 502 503 504 {

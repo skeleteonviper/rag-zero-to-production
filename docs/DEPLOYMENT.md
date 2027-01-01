@@ -4,7 +4,7 @@ This page is for the person who runs the server. [Lesson 23](../lessons/23_docke
 
 At the end, your colleagues open `https://handbook.example.com`, sign in with their normal account, and ask. Everything runs on one server, in containers.
 
-> **Is it ready?** Not quite. Measured limits ([lesson 26](../README.md#lessons)) are still missing. The [production standard](PRODUCTION_STANDARD.md) shows the rest. Use it to try the installation, with documents that are not confidential.
+> **Is it ready?** For a trial with a small group, and documents that are not confidential: yes, after a short list. For the whole company: not yet. The [launch review](LAUNCH_REVIEW.md) says what is open, and who must do it.
 
 ## Try it on your own computer first
 
@@ -29,7 +29,7 @@ docker compose --env-file try/env --file compose.yaml --file compose.try.yaml --
 
 ## What you need
 
-- **A server with Linux,** with Docker Engine 28 and Compose 2.30, or newer. It needs the internet while you install and update. Without the models, 4 GB of memory and 2 processors are enough to begin. With Ollama on the same server, plan the memory for the model too.
+- **A server with Linux,** with Docker Engine 28 and Compose 2.30, or newer. It needs the internet while you install and update. Without the models, 4 GB of memory and 2 processors are enough to begin. With Ollama on the same server, plan the memory for the model too. [How many people can it help?](CAPACITY.md) has our measurements, and a calculation for your company.
 - **An address** such as `handbook.example.com` that leads to this server.
 - **A login service** that speaks OpenID Connect: Microsoft, Okta, Google, Keycloak and others ([how to connect them](../lessons/15_login/README.md#use-the-login-of-your-company)).
 - **A model:** Ollama, or a provider with a key.
@@ -43,11 +43,11 @@ Do all of this in the folder `deploy` of the project.
 ```
 git clone https://github.com/skeleteonviper/rag-zero-to-production
 cd rag-zero-to-production
-git switch --detach v0.25.0
+git switch --detach v0.26.0
 cd deploy
 ```
 
-`v0.25.0` is a release. The [list of releases](https://github.com/skeleteonviper/rag-zero-to-production/releases) shows if there is a newer one.
+`v0.26.0` is a release. The [list of releases](https://github.com/skeleteonviper/rag-zero-to-production/releases) shows if there is a newer one.
 
 **2. Write the settings.** Open both files and follow their comments:
 
@@ -184,7 +184,7 @@ docker compose up --detach --wait --force-recreate
 
 ## Backups
 
-Once a day, at 02:30 UTC, the program `backup` stores the database and the folder with the handbook in `backups`. They are encrypted. And it does not only hope that they work: each time, it reads the new backup back, builds a whole database from it, and compares how many rows each table has. Only then it says `Backup made and tested`. If it does not work, the container becomes "unhealthy", and after 26 hours without a good backup there is the [alert](INCIDENTS.md#backupmissing) `BackupMissing`. **You see alerts only with the [monitoring](#watch-it), and nobody sends you a message until you connect a program such as Alertmanager.** Until then, look at `docker compose ps` every day.
+Once a day, at 02:30 UTC, the program `backup` stores the database and the folder with the handbook in `backups`. They are encrypted. And it does not only hope that they work: each time, it reads the new backup back, builds a whole database from it, and compares how many rows each table has. Only then it says `Backup made and tested`. If it does not work, the container becomes "unhealthy", and after about 27 hours without a good backup there is the [alert](INCIDENTS.md#backupmissing) `BackupMissing`. **You see alerts only with the [monitoring](#watch-it), and nobody sends you a message until you connect a program such as Alertmanager.** Until then, look at `docker compose ps` every day.
 
 **A backup on the same disk is not enough.** If the disk breaks, both are gone. And whoever breaks into the server can delete both. So do one of these, better both:
 
@@ -201,36 +201,39 @@ The program itself cannot send anything away. It may read everything, so it has 
 
 ## Update
 
+In the commands below, `v0.26.0` is the version that you have, and `v0.27.0` the new one. Write your own numbers there, and always update one version after the other.
+
+- **You have `v0.25.0`:** write `v0.25.0` and `v0.26.0`. There are no new settings, secrets or tables.
+- **You have `v0.24.0`:** first update to `v0.25.0`, with [the instructions of that version](https://github.com/skeleteonviper/rag-zero-to-production/blob/v0.25.0/docs/DEPLOYMENT.md#from-v0240). It brings the backups, so it needs more steps, and step 1 here does not work yet.
+
 **1. Make a backup:**
 
 ```
 docker compose exec backup backup now
 ```
 
-`v0.24.0` could not do this yet, so an update from there has [two more steps](#from-v0240).
-
-**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now. Here, `v0.25.0` is the version that you have, and `v0.26.0` the new one. Do you still have `lesson-23`? Then first update to `v0.24.0`, with the instructions of that version.
+**2. Read what has changed:** the page of the [release](https://github.com/skeleteonviper/rag-zero-to-production/releases), and the differences in the settings. If there is a new setting or a new secret, add it now.
 
 ```
 git fetch --tags
-git diff v0.25.0 v0.26.0 -- ../.env.example .env.example settings.env.example compose.yaml
+git diff v0.26.0 v0.27.0 -- ../.env.example .env.example settings.env.example compose.yaml
 ```
 
 **3. Check who has made the images.** Each one has a signature, which GitHub calls an attestation. It says that our release workflow has built this image, and from which version of the code. You need the [command of GitHub](https://cli.github.com), on this server or on your own computer, and a free account there. Sign in first with `gh auth login`, otherwise it refuses every image:
 
 ```
 for name in assistant proxy database; do
-  gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/$name:0.26.0 \
+  gh attestation verify oci://ghcr.io/skeleteonviper/rag-zero-to-production/$name:0.27.0 \
     --repo skeleteonviper/rag-zero-to-production \
     --signer-workflow skeleteonviper/rag-zero-to-production/.github/workflows/release.yml \
-    --source-ref refs/tags/v0.26.0 || echo "STOP: do not use $name"
+    --source-ref refs/tags/v0.27.0 || echo "STOP: do not use $name"
 done
 ```
 
 **4. Update.** Docker does not notice a changed file by itself, so `--force-recreate` starts everything anew:
 
 ```
-git switch --detach v0.26.0
+git switch --detach v0.27.0
 docker compose up --detach --wait --force-recreate
 docker compose run --rm admin ingest
 ```
@@ -242,46 +245,14 @@ The tables are updated before the new program starts. People see a short message
 **The new version does not work well.** Go back to the version before. Nothing is lost: conversations, documents, blocked people and everything since the update stay.
 
 ```
-git switch --detach v0.25.0
+git switch --detach v0.26.0
 docker compose up --detach --wait --force-recreate
 docker compose run --rm admin ingest
 ```
 
 `ingest` does something only if the two versions prepare documents in different ways. If the new version has changed the tables, `docker compose logs prepare` says "The database is newer than this program". That is right. An update only adds something to the tables, so the program before works with them too. **Go back only one version.** What is no longer needed may be removed one version later.
 
-Back to `v0.24.0`, the program `backup` goes on by itself, although that version does not know it. This is fine.
-
 **The data itself is damaged.** Only then [bring a backup back](INCIDENTS.md#bring-a-backup-back). Everything since that backup is lost.
-
-### From v0.24.0
-
-This version had no backups of its own. So make a simple copy first. It is not encrypted and has everything in it, also conversations. Nobody else on this server may read it (`umask 077`), and you delete it when the update works:
-
-```
-(umask 077; docker compose exec -T database pg_dump --username handbook --format custom handbook > before-update.dump)
-```
-
-Then follow the update as described, but write `v0.24.0` and `v0.25.0` wherever it says `v0.25.0` and `v0.26.0`. Only before you start the new version, after `git switch`, create what it needs:
-
-```
-for name in database_backup_password backup_password; do openssl rand -hex 32 > secrets/$name; chmod 644 secrets/$name; done
-sudo install --directory --owner 10001 --group 10001 --mode 700 backups restored
-docker compose run --rm backup create
-```
-
-Going back works as [above](#the-way-back), and needs no copy. Only if the data itself was damaged, use the copy. Everything since then is lost, and [step 5 of a restore](INCIDENTS.md#bring-a-backup-back) is necessary here too, before the last command:
-
-```
-docker compose stop server worker backup
-docker compose exec -T database dropdb --username handbook --force handbook
-docker compose exec -T database createdb --username handbook handbook
-docker compose exec -T database pg_restore --username handbook --dbname handbook --exit-on-error < before-update.dump
-git switch --detach v0.24.0
-docker compose run --rm admin ingest
-docker compose up --detach --wait --force-recreate
-```
-
-After this, there are no backups until you update again.
 
 ## Watch it
 

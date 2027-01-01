@@ -13,7 +13,7 @@ name: handbook
 x-ours: &ours
   # A release that has been tested and scanned. Its number belongs to this file, so the program and
   # its installation always fit together. Nothing is built here: what runs on a server has been tested.
-  image: ${ASSISTANT_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.25.0}
+  image: ${ASSISTANT_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/assistant:0.26.0}
   # Everything else is in this file, or in the folder "secrets".
   env_file: settings.env
   # The database and the program are on the same computer, in a network that nobody else is in. So
@@ -51,7 +51,7 @@ services:
   # connections that are far too slow.
   proxy:
     <<: *careful
-    image: ${PROXY_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/proxy:0.25.0}
+    image: ${PROXY_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/proxy:0.26.0}
     environment:
       HANDBOOK_ADDRESS: ${HANDBOOK_ADDRESS:?Write the address of your assistant into deploy/.env}
       CERTIFICATE: ${CERTIFICATE:-}
@@ -181,7 +181,7 @@ services:
   # --- The database ---
 
   database:
-    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.25.0}
+    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.26.0}
     <<: *careful
     user: postgres
     init: true
@@ -210,7 +210,7 @@ services:
   # bring one back. It may read everything, so it has no way to the internet. Take the folder with the
   # backups to another computer yourself.
   backup: &backup
-    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.25.0}
+    image: ${DATABASE_IMAGE:-ghcr.io/skeleteonviper/rag-zero-to-production/database:0.26.0}
     <<: *careful
     user: "10001:10001" # like the assistant, so that it can read the handbook
     init: true

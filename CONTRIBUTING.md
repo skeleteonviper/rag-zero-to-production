@@ -31,7 +31,7 @@ uv run handbook evaluate --check
 
 The tests create their own database and remove it, so they never touch your stored handbook.
 
-**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0013 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
+**Changing a table?** Never edit a published file in `migrations/versions/`. Create a new one with `uv run alembic revision --rev-id 0014 -m "add something"` (use the next number), and write both `upgrade` and `downgrade`.
 
 **Only add to the tables.** After a bad release, people go back to the version before, and that program must work with your new tables. So do not remove or rename anything, do not change the type of a column, and give a new column that must not be empty a `DEFAULT`. Is something no longer needed? First release a version that does not use it. Remove it in the version after that. `tests/test_releases.py` accepts only what is harmless. Is your change right anyway? Then add it to `CHECKED_BY_HAND` there, with the reason.
 

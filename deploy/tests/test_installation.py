@@ -11,6 +11,7 @@ hangs.
 import json
 import os
 import re
+import secrets
 import shutil
 import ssl
 import subprocess
@@ -18,12 +19,14 @@ import threading
 import time
 import tomllib
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from crowd import invent_people, use_together
 
 DEPLOY = Path(__file__).parents[1]
 HANDBOOK = "https://handbook.localhost"
@@ -31,6 +34,13 @@ NAME = "handbook-test"  # so that it never touches a real installation or a tria
 OWN_PAGE = {"Sec-Fetch-Site": "same-origin"}
 RELEASES = "ghcr.io/skeleteonviper/rag-zero-to-production"
 MOST_REQUESTS = 100  # from one address in a minute
+
+# For the test with many people at the same time. To measure a computer, name other numbers:
+#   LOAD_PEOPLE=10,50,100 uv run pytest deploy --no-cov -s -k many_people
+LOAD_PEOPLE = [int(number) for number in os.environ.get("LOAD_PEOPLE", "20").split(",")]
+LOAD_SECONDS = float(os.environ.get("LOAD_SECONDS", "20"))
+LOAD_PLACES = 32  # the most that QUESTIONS_AT_ONCE allows
+LOAD_MODEL_SECONDS = 3.0  # like a fast hosted model
 
 # What somebody could try who has broken into the server.
 READ_ALL = (
@@ -43,9 +53,11 @@ READ_ALL = (
 class Models(BaseHTTPRequestHandler):
     """Plays the answer model and the embedding model, in the format of Ollama and OpenAI."""
 
+    protocol_version = "HTTP/1.1"  # keeps a connection open for the next question, like real ones
     may_answer = threading.Event()
     is_asked = threading.Event()
     port = 0  # known as soon as it runs
+    seconds = 0.0  # how long it thinks
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -59,6 +71,7 @@ class Models(BaseHTTPRequestHandler):
         else:
             self.is_asked.set()
             self.may_answer.wait(120)
+            time.sleep(self.seconds)
             message = {"role": "assistant", "content": "Dogs may come on Fridays [1]"}
             reply = {"choices": [{"message": message, "finish_reason": "stop"}]}
         content = json.dumps(reply).encode()
@@ -69,6 +82,12 @@ class Models(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         """Say nothing."""
+
+
+class ModelServer(ThreadingHTTPServer):
+    """Lets many come at the same moment. Normally, only 5 may wait, and others are refused."""
+
+    request_queue_size = 128
 
 
 class Installation:
@@ -83,16 +102,9 @@ class Installation:
         )
         (self.handbook / "pets.md").write_text("# Pets\nDogs may come on Fridays.")
         (self.handbook / "bosses" / "pay.md").write_text("# Pay\nThe secret band is B-7000.")
-        more = folder / "more.yaml"
-        # The same stand-in for all programs that talk to models. And a limit that a slow computer
-        # can reach too.
-        settings = {
-            "MODEL_URL": models,
-            "EMBEDDING_MODEL_URL": models,
-            "REQUESTS_PER_ADDRESS_PER_MINUTE": MOST_REQUESTS,
-        }
-        programs = {name: {"environment": settings} for name in ("server", "worker", "admin")}
-        more.write_text(json.dumps({"services": programs}))  # JSON is also right in YAML
+        self._models = models
+        self._more = more = folder / "more.yaml"
+        self.choose()
         self._command = [
             *("docker", "compose", "--project-name", NAME, "--env-file", "try/env"),
             *("--file", "compose.yaml", "--file", "compose.try.yaml", "--file", str(more)),
@@ -101,6 +113,20 @@ class Installation:
             "HANDBOOK_FILES": str(self.handbook),
             "KEEP_BACKUPS_DAYS": "30",
         }
+
+    def choose(self, **settings: object) -> None:
+        """Choose the settings of our programs. They use them after the next start."""
+        # The same stand-in for all programs that talk to models. And a limit that a slow computer
+        # can reach too.
+        always = {
+            "MODEL_URL": self._models,
+            "EMBEDDING_MODEL_URL": self._models,
+            "REQUESTS_PER_ADDRESS_PER_MINUTE": MOST_REQUESTS,
+        }
+        programs = {
+            name: {"environment": always | settings} for name in ("server", "worker", "admin")
+        }
+        self._more.write_text(json.dumps({"services": programs}))  # JSON is also right in YAML
 
     def compose(self, *arguments: str, may_fail: bool = False) -> str:
         """Run a command, and return what it prints."""
@@ -139,7 +165,7 @@ def installation(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Installat
     """Everything is built, started and has the handbook. It is removed at the end."""
     Models.may_answer.set()
     # The containers must reach it. So it listens to more than this computer, but only for the test.
-    models = ThreadingHTTPServer(("0.0.0.0", 0), Models)  # noqa: S104
+    models = ModelServer(("0.0.0.0", 0), Models)  # noqa: S104
     Models.port = models.server_port
     threading.Thread(target=models.serve_forever, daemon=True).start()
     folder = tmp_path_factory.mktemp("installation")
@@ -515,6 +541,89 @@ def test_an_older_version_works_with_a_newer_database(
 
 def test_the_command_for_administrators(installation: Installation) -> None:
     assert "ben@example.com" in installation.compose("run", "--rm", "admin", "users")
+
+
+# --- Many people at the same time ---
+
+
+@contextmanager
+def prepared_for_many(installation: Installation) -> Iterator[None]:
+    """All people come from one address here, and ask much. So these limits must not count.
+
+    And there is a real handbook to search in. With a single page, the reranker has nothing to do.
+    Afterwards, everything is as before, because the tests of the backups follow.
+    """
+    pages = [
+        installation.handbook / page.name
+        for page in (DEPLOY.parent / "data" / "handbook").glob("*.md")
+    ]
+    for page in pages:
+        shutil.copy(DEPLOY.parent / "data" / "handbook" / page.name, page)
+    installation.compose("run", "--rm", "admin", "ingest")
+    installation.choose(
+        QUESTIONS_AT_ONCE=LOAD_PLACES,
+        REQUESTS_PER_ADDRESS_PER_MINUTE=1_000_000,
+        QUESTIONS_PER_PERSON_PER_HOUR=1_000_000,  # also counts new conversations
+        QUESTIONS_PER_PERSON_PER_DAY=1_000_000,
+        QUESTIONS_PER_DAY=0,
+    )
+    installation.compose("up", "--detach", "--wait")
+    Models.seconds = LOAD_MODEL_SECONDS
+    try:
+        yield
+    finally:
+        Models.seconds = 0.0
+        # The next start makes new containers, and with the old ones, their log is gone.
+        log = installation.compose("logs", "--no-color", "server", "proxy", may_fail=True)
+        problems = [
+            line for line in log.splitlines() if re.search(r" (WARNING|ERROR) |\"error\"", line)
+        ]
+        print("\n".join(problems)[:20_000])  # the first one is the cause of the others
+        for page in pages:
+            page.unlink()
+        installation.choose()
+        installation.compose("run", "--rm", "admin", "ingest", "--remove-many")
+        installation.compose("up", "--detach", "--wait")
+
+
+def test_many_people(installation: Installation, trusted: ssl.SSLContext) -> None:
+    """The model always needs the same time here. So whatever is slow is our own."""
+    with prepared_for_many(installation):
+        for people in LOAD_PEOPLE:
+            measure(installation, trusted, people)
+
+
+def measure(installation: Installation, trusted: ssl.SSLContext, people: int) -> None:
+    """Let so many people use the assistant, print what they notice, and check it."""
+    tokens = [secrets.token_urlsafe(32) for _ in range(people)]
+    installation.compose(
+        *("exec", "-T", "database", "psql", "--username", "handbook", "--command"),
+        invent_people(tokens),
+    )
+    with httpx.Client(
+        transport=ThisComputer(verify=trusted, limits=httpx.Limits(max_connections=None)),
+        base_url=HANDBOOK,
+        headers=OWN_PAGE,
+        timeout=60,
+    ) as client:
+        result = use_together(client, tokens, LOAD_SECONDS)
+
+    page, answer = result.most("page"), result.most("answer")
+    half = result.most("answer", 0.5)
+    print(
+        f"\n{people} people: {len(result.seconds['answer'])} answers, and {result.replies[503]}"
+        f" times all places were taken. 19 of 20 pages came in {page:.2f} s. Half of the answers"
+        f" came in {half:.2f} s, and 19 of 20 in {answer:.2f} s. The model alone needs"
+        f" {LOAD_MODEL_SECONDS:.0f} s."
+    )
+    # When all places are taken, people are asked to try again. Nothing else may go wrong.
+    assert result.replies.keys() <= {200, 201, 503}
+    # Each person asks one question at a time, so here there is a place for everybody.
+    if people <= LOAD_PLACES:
+        assert result.replies[503] == 0
+    # Far more than it needs, because this also runs on slow computers that do other things.
+    assert page < 5
+    assert half < LOAD_MODEL_SECONDS + 10
 
 
 # --- Backups. The last one damages them, so nothing comes after it ---

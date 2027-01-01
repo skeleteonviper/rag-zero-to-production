@@ -2,7 +2,7 @@
 
 [project]
 name = "handbook-assistant"
-version = "0.25.0"
+version = "0.26.0"
 description = "Answers employees' questions from the company handbook, with sources."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -82,7 +82,7 @@ select = [
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "deploy"]
+files = ["src", "tests", "deploy", "tools"]
 mypy_path = "tests"
 
 [[tool.mypy.overrides]]
@@ -91,7 +91,8 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"] # lets tests import support.py and api_support.py
+# lets tests import support.py and api_support.py, and in deploy/ crowd.py
+pythonpath = ["tests", "deploy/tests"]
 markers = [
     "browser: needs Chrome or Edge on this computer",
     "database: needs the programs in compose.yaml: the database and the login service",

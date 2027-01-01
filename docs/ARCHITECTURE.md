@@ -1,6 +1,6 @@
 # Architecture
 
-How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the finished application we are building towards.
+How the code is organised today, and the rules that keep it that way. The [README](../README.md) shows the same in one picture.
 
 ## The flows
 
@@ -135,7 +135,7 @@ prepare   runs before each start: new tables, then "handbook accounts". The only
 | `monitoring/` | Prometheus, Grafana and Jaeger: how to start them, their settings, the rules for alerts, and the tests of these rules. The application never uses this folder |
 | `deploy/` | Everything to run the assistant on a server, a trial of the same on your own computer (`compose.try.yaml`), what our own images of the proxy and the database are made of (`proxy/`, `database/`), the scan of the images (`scan.sh`), and the test of the whole installation. [Deployment](DEPLOYMENT.md) says how to use it |
 | `lessons/` | One guide and video per lesson. The application never uses this folder |
-| `tools/` | Scripts that make the lesson videos, and the original of the travel policy PDF |
+| `tools/` | Scripts that make the lesson videos, the original of the travel policy PDF, and the measurement of the search (`load/`) |
 | `docs/` | Documents about the whole project |
 
 `compose.yaml` starts the database on your own computer, and a login service with test users, described in `dex.yaml`. With `--profile monitoring`, it also starts Prometheus, Grafana and Jaeger. `Dockerfile` builds the image for a server, and `.dockerignore` names the only files that may get into it. In `.github/workflows/`, `checks.yml` runs the checks on every change, `scan.yml` looks for known problems in packages and images on every change, and every night also in the newest release, and `release.yml` tests, scans, publishes and signs the images when somebody pushes a tag such as `v0.24.0`. `answer-quality.yml` asks the real model all questions when somebody starts it.

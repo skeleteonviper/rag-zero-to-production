@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 26 walkthrough: Load test and launch review</title>
+<!--
+  The source of walkthrough.webm. Open it in a browser to watch it without sound
+  (space pauses). The voice is added when the video is recorded by tools/video/record.mjs.
+
+  This page holds what is special about this lesson: its pictures and its script.
+  tools/video/stage.js plays it, and explains the data- attributes used for timing.
+-->
+<link rel="stylesheet" href="../../../tools/video/stage.css">
+<link rel="stylesheet" href="../../../tools/video/shapes.css">
+</head>
+<body>
+<div id="top"><b>Lesson 26: Load test and launch review</b><div id="steps"><span>1 Problem</span><span>2 Measure</span><span>3 Limits</span><span>4 Decide</span></div></div>
+
+<!-- 1. Monday morning, 500 people -->
+<div class="scene" id="problem">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">"Ask our new assistant!"</div><div class="sub">an e-mail to 500 colleagues</div></div>
+  <div class="box mid badbox" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big bad">What happens in the next five minutes?</div><div class="sub">we have only tried it with one or two people</div></div>
+  <div class="box mid" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big ">And is it ready?</div><div class="sub">it is easy to say yes, because we are proud of it</div></div>
+</div>
+
+<!-- 2. The slowest part decides -->
+<div class="scene" id="picture">
+  <img src="../limit.svg" alt="People come to the assistant. It has up to 32 places, a fast search and a slow model. Whoever finds no place is asked to try again" style="position:absolute;left:100px;top:0;width:1000px;height:480px;object-fit:cover;object-position:0 0px">
+</div>
+
+<!-- 3. First, our own programs -->
+<div class="scene" id="crowd">
+  <table><tr><th>People at once</th><th>Half of the answers within</th></tr>
+    <tr class=""><td>the model alone</td><td>3.0 seconds</td></tr>
+    <tr class="on" data-in="1:0"><td>30</td><td>3.2 seconds</td></tr>
+    <tr class="" data-in="2:0"><td>60</td><td>4.1 seconds</td></tr>
+    <tr class="" data-in="3:0"><td>120</td><td>6.3 seconds, and many must try again</td></tr>
+  </table>
+</div>
+
+<!-- 4. And it found a mistake of ours -->
+<div class="scene" id="bug">
+  <div>
+    <div class="label" style="left:20px;top:0px">One question, at exactly the wrong moment</div>
+    <div class="box mid" style="left:20px;top:44px;width:344px;height:180px"><div class="big " style="font-size:36px">proxy</div><div class="sub">"the door is still open"</div></div>
+    <div class="arrow" style="left:364px;top:100px;width:64px">→</div>
+    <div class="box mid badbox" style="left:428px;top:44px;width:344px;height:180px"><div class="big bad" style="font-size:36px">server</div><div class="sub">closes it after 5 seconds</div></div>
+    <div class="arrow" style="left:772px;top:100px;width:64px">→</div>
+    <div class="box mid badbox" style="left:836px;top:44px;width:344px;height:180px"><div class="big bad" style="font-size:36px">person</div><div class="sub">"The assistant is starting"</div></div>
+  </div>
+  <div data-in="1:0">
+    <div class="label" style="left:20px;top:240px">Now the proxy closes first</div>
+    <div class="box mid goodbox" style="left:20px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">proxy</div><div class="sub">after 60 seconds</div></div>
+    <div class="arrow" style="left:364px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:428px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">server</div><div class="sub">after 75 seconds</div></div>
+    <div class="arrow" style="left:772px;top:340px;width:64px">→</div>
+    <div class="box mid goodbox" style="left:836px;top:284px;width:344px;height:180px"><div class="big good" style="font-size:36px">person</div><div class="sub">gets the answer</div></div>
+  </div>
+</div>
+
+<!-- 5. Then, a very large handbook -->
+<div class="scene" id="search">
+  <table><tr><th>Pages, about</th><th>One search</th></tr>
+    <tr class="on"><td>3,000</td><td>0.14 seconds</td></tr>
+    <tr class="" data-in="1:0"><td>17,000</td><td>0.72 seconds: our limit</td></tr>
+    <tr class="" data-in="2:0"><td>33,000</td><td>1.63 seconds</td></tr>
+  </table>
+</div>
+
+<!-- 6. And the real model -->
+<div class="scene" id="model">
+  <table><tr><th>At the same moment</th><th>The last answer came after</th></tr>
+    <tr class=""><td>1 question</td><td>97 seconds</td></tr>
+    <tr class=""><td>2 questions</td><td>6 minutes</td></tr>
+    <tr class=""><td>4 questions</td><td>10 minutes</td></tr>
+  </table>
+</div>
+
+<!-- 7. From seconds to people -->
+<div class="scene" id="formula">
+  <div class="box mid" style="left:20px;top:5px;width:1160px;height:142px"><div class="big ">500 people, 2 questions each in an hour</div><div class="sub">1,000 questions</div></div>
+  <div class="box mid" data-in="1:0" style="left:20px;top:169px;width:1160px;height:142px"><div class="big ">5 seconds for each answer</div><div class="sub">5,000 seconds of work in an hour</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:333px;width:1160px;height:142px"><div class="big good">5,000 ÷ 3,600 = 1.4 at the same moment</div><div class="sub">plan for twice as many</div></div>
+</div>
+
+<!-- 8. Is it ready? -->
+<div class="scene" id="decide">
+  <table><tr><th>For what</th><th>Decision</th></tr>
+    <tr class="on"><td>learning and trying it out</td><td>yes</td></tr>
+    <tr class="on" data-in="1:0"><td>a trial with a small group</td><td>yes, after a short list</td></tr>
+    <tr class="" data-in="2:0"><td>the whole company</td><td>not yet</td></tr>
+  </table>
+</div>
+
+<!-- 9. What to remember -->
+<div class="scene" id="takeaway">
+  <div class="box mid goodbox" style="left:20px;top:5px;width:1160px;height:101px"><div class="big good">Measure each part alone</div><div class="sub">the slowest one decides</div></div>
+  <div class="box mid goodbox" data-in="1:0" style="left:20px;top:128px;width:1160px;height:101px"><div class="big good">Write down the limits</div><div class="sub">and what stays dangerous</div></div>
+  <div class="box mid goodbox" data-in="2:0" style="left:20px;top:251px;width:1160px;height:101px"><div class="big good">Say "not yet" when it is true</div><div class="sub">somebody must be able to say no</div></div>
+  <div class="box mid" data-in="3:0" style="left:20px;top:374px;width:1160px;height:101px"><div class="big ">That was the last lesson</div><div class="sub">measure, change one thing, measure again</div></div>
+</div>
+
+<script>
+const POSTER = { lesson: "Lesson 26", title: "Load test and launch review", line: "What it can take, and if it is ready" };
+
+// The script of the video. See stage.js for what each part means.
+const SCENES = [
+  { id: "problem", step: 1, captions: [
+    { show: "An e-mail to everybody.", say: "It is Monday morning. Somebody writes to five hundred colleagues: ask our new assistant.", seconds: 7.25 },
+    { show: "What happens now?", say: "What happens in the next five minutes? We do not know. So far, we have only tried it with one or two people.", seconds: 9 },
+    { show: "And is it ready?", say: "And there is a second question: is it ready at all?", seconds: 4.5 }] },
+  { id: "picture", step: 2, captions: [
+    { show: "Everybody needs a place.", say: "Every question needs a place in our server, then the search, and then the model. Whoever finds no place is asked to try again.", seconds: 9.25 },
+    { show: "Find the slowest part.", say: "The slowest part decides how many people we can help. If you make another part faster, nobody notices. So we measure each part alone.", seconds: 10.5 }] },
+  { id: "crowd", step: 2, captions: [
+    { show: "A model that always needs 3 seconds.", say: "First, we replace the model with a stand-in that always needs three seconds. So everything above that is our own.", seconds: 8.25 },
+    { show: "30 people: fine.", say: "Then we invent people who ask again and again. With thirty of them, our old laptop is fine.", seconds: 7.25 },
+    { show: "60: the processor is busy.", say: "With sixty, its processor is fully busy.", seconds: 4.5 },
+    { show: "120: many must try again.", say: "With a hundred and twenty, many are asked to try again. But nothing breaks.", seconds: 6.5 }] },
+  { id: "bug", step: 2, captions: [
+    { show: "One question ran into a closing door.", say: "And the test found a mistake of ours. Our server closed an unused connection after five seconds. The proxy in front of it did not know that, and sent a question into a door that was just closing.", seconds: 13.25 },
+    { show: "Now the order is right.", say: "With one person, you hardly ever see this. In a company, it would happen again and again. Now the proxy always closes first.", seconds: 10.25 }] },
+  { id: "search", step: 2, captions: [
+    { show: "3,000 pages: no problem.", say: "Then we fill the database with a very large handbook. With three thousand pages, the search is very fast.", seconds: 8.5 },
+    { show: "17,000 pages: our limit.", say: "With seventeen thousand pages, it usually needs less than one second. We write this down as our limit.", seconds: 8 },
+    { show: "More: then build an index.", say: "Beyond that, you need a special index. It is faster, but it may miss something. Nobody needs it yet, so we do not build it.", seconds: 10.25 }] },
+  { id: "model", step: 3, captions: [
+    { show: "This model answers one after the other.", say: "Now with the real free model on our laptop. One question needs about a minute and a half. With four at the same moment, the last person waits ten minutes.", seconds: 11.25 },
+    { show: "So the model is the limit.", say: "So our own programs are not the limit. The model is. For a company, you need a faster one.", seconds: 8.25 }] },
+  { id: "formula", step: 3, captions: [
+    { show: "500 people, 1,000 questions.", say: "How many people is that? Five hundred people ask two questions each in the busiest hour. That is a thousand questions.", seconds: 9.25 },
+    { show: "Five seconds each.", say: "If each answer needs five seconds, that is five thousand seconds of work.", seconds: 6 },
+    { show: "About one or two at once.", say: "An hour has three thousand six hundred seconds. So only one or two questions run at the same moment. Plan for twice as many.", seconds: 10 }] },
+  { id: "decide", step: 4, captions: [
+    { show: "For learning: yes.", say: "So, is it ready? For learning and trying it out, yes.", seconds: 5.75 },
+    { show: "For a small trial: yes, after a list.", say: "For a trial with a small group, and documents that are not confidential: yes, after a short list.", seconds: 8 },
+    { show: "For everybody: not yet.", say: "For the whole company: not yet. It has never run on a real server with real people, and nobody from outside has tried to break in.", seconds: 9.5 }] },
+  { id: "takeaway", captions: [
+    { show: "Measure each part alone.", say: "Remember: measure each part alone. The slowest one decides.", seconds: 6 },
+    { show: "Write down the limits.", say: "Write down the limits, and the risks that stay.", seconds: 4.25 },
+    { show: "Say \"not yet\".", say: "And say not yet, when it is true.", seconds: 3.75 },
+    { show: "That was the last lesson.", say: "That was the last lesson. We began with one file, and a model that did not know our documents. What you can take with you is the habit: measure, change one thing, and measure again.", seconds: 12.75 }] },
+];
+</script>
+<script src="../../../tools/video/stage.js"></script>
+</body>
+</html>
