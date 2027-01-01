@@ -1,6 +1,6 @@
 # Lesson 25 walkthrough in words
 
-Everything the video [lesson 25 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/25_backups_and_incidents/video/) says and shows, as text. It lasts 2 minutes 46 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
+Everything the video [lesson 25 walkthrough](https://skeleteonviper.github.io/rag-zero-to-production/lessons/25_backups_and_incidents/video/) says and shows, as text. It lasts 2 minutes 51 seconds. Captions are in **bold**, followed by the spoken words and what the picture shows.
 
 ## The data is gone
 
@@ -55,7 +55,7 @@ Voice: And let another computer fetch a copy. Otherwise, the backup burns togeth
 
 ## It reads everything, so it may do very little
 
-**1:09 It cannot change anything.**
+**1:09 It cannot change a table.**
 
 Voice: This program may read everything, so it is a good target. It cannot change a single table.
 
@@ -70,13 +70,13 @@ Voice: What it stores is encrypted.
 
 **1:19 And it cannot send it away.**
 
-Voice: And it has no way to the internet. So nobody can use it to send our data away.
+Voice: And it has no way to the internet. So nobody can use it to send our data away. But it can delete the backups in its own folder, so keep a copy somewhere else.
 
 - no way to the internet | cannot send it away
 
 ## Everything is lost, and comes back
 
-**1:26 One command.**
+**1:31 One command.**
 
 Voice: Now we delete the whole database, and bring it back with one command.
 
@@ -86,7 +86,7 @@ On the screen:
 > docker compose run --rm restore
 ```
 
-**1:32 The old one stays.**
+**1:37 The old one stays.**
 
 Voice: It builds the restored database next to the old one, and changes the names only at the end. So a mistake here destroys nothing.
 
@@ -100,19 +100,19 @@ as handbook_before_20270101_093000.
 
 ## What a backup does not know
 
-**1:41 Who was blocked is back.**
+**1:46 Who was blocked is back.**
 
 Voice: But be careful. The backup does not know what happened after it. Somebody who was blocked yesterday can get in again.
 
 "Somebody was blocked yesterday: block them again"
 
-**1:50 Who was deleted is back too.**
+**1:55 Who was deleted is back too.**
 
 Voice: And people whose data was deleted are back too. So both must be done again, before we open the door.
 
 "Somebody asked us to delete everything: delete it again"
 
-**1:57 And we say it openly.**
+**2:02 And we say it openly.**
 
 Voice: And the page with your data says how long the backups keep it.
 
@@ -120,37 +120,37 @@ Voice: And the page with your data says how long the backups keep it.
 
 ## What now, at three in the night?
 
-**2:02 An alert is only half the help.**
+**2:07 An alert is only half the help.**
 
 Voice: At three in the night, an alert alone is only half the help. So each one leads to its own steps in our incident guide.
 
 Each alert leads to its own steps: alert (the disk is nearly full) → guide (look here, then do this) → done when (a question gets an answer)
 
-**2:11 Write it down before.**
+**2:16 Write it down before.**
 
 Voice: It also says what to do about a stolen password, or a document in the wrong hands. And afterwards we ask what made the mistake possible, and not who made it.
 
 ## What to remember
 
-**2:22 Test every backup.**
+**2:27 Test every backup.**
 
 Voice: Remember: a backup counts only when you have brought it back.
 
 "Test the backup, every day: a hope is not a backup"
 
-**2:27 Keep a copy elsewhere.**
+**2:32 Keep a copy elsewhere.**
 
 Voice: Keep a copy somewhere else, and the password too.
 
 "Keep a copy somewhere else: and the password too"
 
-**2:32 Write down what to do.**
+**2:37 Write down what to do.**
 
 Voice: And write down what to do, before you need it.
 
 "Write down what to do: before you need it"
 
-**2:36 Next, lesson 26: the last one.**
+**2:41 Next, lesson 26: the last one.**
 
 Voice: Next, in lesson twenty-six, the last one, we find out how many people the assistant can help at once, and if it is ready.
 

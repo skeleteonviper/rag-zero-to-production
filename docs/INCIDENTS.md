@@ -94,7 +94,7 @@ A model does not answer, so we leave it alone for a while. People still get help
 
 - A model on this server: `systemctl status ollama`, and `free -h` for the memory. A hosted one: does the company that runs it report a problem? Has the key ended, or the money?
 - We try again by ourselves, but only when somebody asks something. So ask something new.
-- It stays down for a day? Use another model, as [Settings](../.env.example) explains. Afterwards, [measure the answers](../lessons/03_measure_before_improving/README.md), because every model is different.
+- It stays down for a day? Use another model, as [Settings](../.env.example) explains. Afterwards, [measure the answers](../lessons/03_measure_quality/README.md), because every model is different.
 
 ### TooBusy
 
@@ -181,7 +181,7 @@ No program notices this. Only people do.
 1. Which pages did the answer use? They are below it. Is the document itself wrong? Correct the document, and everything else follows.
 2. The document is right, but the answer is not: `docker compose run --rm admin search "the same question"` shows what we have found. If the right piece is missing, it is the search. If it is there, it is the model.
 3. Could somebody be harmed by it, for example because it is about safety or money? Tell the people who have asked, and take the document out until it is clear.
-4. Add the question to the [exam](../lessons/03_measure_before_improving/README.md). So the same mistake cannot come back unnoticed.
+4. Add the question to the [exam](../lessons/03_measure_quality/README.md). So the same mistake cannot come back unnoticed.
 
 ### A document reaches the wrong people
 

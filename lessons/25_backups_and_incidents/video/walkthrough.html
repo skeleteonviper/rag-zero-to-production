@@ -99,9 +99,9 @@ const SCENES = [
     { show: "Then the test.", say: "Then we read the backup back, build a whole new database from it, and compare how many rows each table has. Only then it counts. Otherwise, there is an alert.", seconds: 12.25 },
     { show: "And a copy somewhere else.", say: "And let another computer fetch a copy. Otherwise, the backup burns together with the server.", seconds: 7.5 }] },
   { id: "rights", step: 2, captions: [
-    { show: "It cannot change anything.", say: "This program may read everything, so it is a good target. It cannot change a single table.", seconds: 7.25 },
+    { show: "It cannot change a table.", say: "This program may read everything, so it is a good target. It cannot change a single table.", seconds: 7.25 },
     { show: "The folder is encrypted.", say: "What it stores is encrypted.", seconds: 3.25 },
-    { show: "And it cannot send it away.", say: "And it has no way to the internet. So nobody can use it to send our data away.", seconds: 6.5 }] },
+    { show: "And it cannot send it away.", say: "And it has no way to the internet. So nobody can use it to send our data away. But it can delete the backups in its own folder, so keep a copy somewhere else.", seconds: 11.5 }] },
   { id: "restore", step: 3, captions: [
     { show: "One command.", say: "Now we delete the whole database, and bring it back with one command.", seconds: 5.75 },
     { show: "The old one stays.", say: "It builds the restored database next to the old one, and changes the names only at the end. So a mistake here destroys nothing.", seconds: 9.25 }] },
