@@ -27,7 +27,14 @@ This is the real application. You need [uv](https://docs.astral.sh/uv/getting-st
 
 **On a Mac?** With an Apple chip, you need macOS 14 or newer. With an Intel chip, set `RERANKER_PROVIDER=none` and `SEARCH_LIMIT=5` in `.env` (see below), or use a hosted reranker.
 
-**Once, to set up:** copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD` in it. Then:
+**Once, to set up:** download the project:
+
+```
+git clone https://github.com/skeleteonviper/rag-zero-to-production
+cd rag-zero-to-production
+```
+
+Copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD` in it. Then:
 
 ```
 ollama pull qwen3.5:4b
@@ -117,7 +124,7 @@ py -3.12 lessons/01_tiny_rag/tiny_rag.py "How many days of annual leave do I get
 
 On Mac or Linux, use `python3.12` instead of `py -3.12`.
 
-Prefer watching? Each finished lesson has a short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
+Prefer watching? Each lesson has a short video, starting with [lesson 1](lessons/01_tiny_rag/README.md).
 
 ## How to follow the course
 
